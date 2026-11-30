@@ -36,10 +36,20 @@ export function mountActionCharts(host,{load,getScope,onInquiry=()=>{},onLead=()
  }
  function chart(title,note,rows){const panel=node('section',undefined,'action-chart-card');panel.append(node('h3',title),node('p',note));const max=Math.max(1,...rows.map(r=>r.items.length));for(const row of rows){const button=node('button',undefined,'action-chart-bar');button.type='button';button.disabled=!row.items.length;button.setAttribute('aria-label',`${row.label} ${row.items.length}条，查看明细`);button.append(node('span',row.label),node('b',row.items.length+'条'));const track=node('span',undefined,'action-chart-track'),fill=node('i');fill.style.width=(row.items.length/max*100)+'%';track.append(fill);button.append(track);button.onclick=()=>showDetails(title+' / '+row.label,row.items);panel.append(button)}if(!rows.length)panel.append(node('p','当前范围暂无记录'));grid.append(panel)}
  function countryChart(countries){
-  const panel=node('section',undefined,'action-chart-card country-distribution');panel.append(node('h3','客户国家分布'),node('p','统计期新增记录；客户数按关联公司去重，未关联公司单列待核对。官方询盘、个人商机、业务员未转化线索分别统计；预计金额保留原币种，不换算、不跨币种相加。点击每行查看对应原始记录。'));
-  const wrap=node('div',undefined,'action-chart-table'),table=node('table'),head=node('tr');for(const t of ['国家','记录类型','客户数','询盘数 / 商机数 / 线索数','预计金额','明细'])head.append(node('th',t));const thead=node('thead'),body=node('tbody');thead.append(head);
-  for(const c of countries)for(const group of c.groups){const tr=node('tr');for(const v of [c.label,group.origin,group.customers+'家'+(group.unlinked?' · '+group.unlinked+'条公司待核对':''),group.count+'条'+(group.origin==='未转化潜客'?'线索':group.origin==='官方询盘'?'询盘':group.origin==='个人商机'?'商机':'记录'),formatEstimate(group.items)])tr.append(node('td',v));const td=node('td'),b=node('button','查看明细');b.type='button';b.setAttribute('aria-label',c.label+' '+group.origin+' '+group.count+'条，查看明细');b.onclick=()=>showDetails(c.label+' / '+group.origin,group.items);td.append(b);tr.append(td);body.append(tr)}
-  table.append(thead,body);wrap.append(table);panel.append(wrap);if(!countries.length)panel.append(node('p','当前范围暂无记录'));grid.append(panel);
+  const panel=node('section',undefined,'action-chart-card country-distribution');panel.append(node('h3','客户国家分布'),node('p','统计期新增记录。横条长度按记录数比较，各类型独立展示；悬停或键盘聚焦显示客户数、商机数及原币种预计金额，点击查看明细。未关联公司单列待核对，不按名称猜测去重；类型间客户数不可直接相加。'));
+  const plots=node('div',undefined,'country-chart-grid');
+  for(const origin of ['官方询盘','个人商机','未转化潜客','来源待核对']){
+   const rows=countries.flatMap(c=>c.groups.filter(g=>g.origin===origin).map(g=>({...g,label:c.label}))).sort((a,b)=>b.count-a.count||a.label.localeCompare(b.label,'zh-CN'));
+   if(!rows.length&&origin==='来源待核对')continue;
+   const plot=node('section',undefined,'country-chart-plot');plot.setAttribute('aria-label',origin+'国家分布');plot.append(node('h4',origin==='未转化潜客'?'业务员线索（未转化）':origin));const max=Math.max(1,...rows.map(r=>r.count));
+   for(const group of rows){
+    const button=node('button',undefined,'country-chart-bar');button.type='button';button.setAttribute('aria-label',group.label+' '+origin+' '+group.count+'条，查看明细');
+    const description=group.label+' · '+origin+'；客户数：'+group.customers+'家'+(group.unlinked?'，'+group.unlinked+'条公司待核对':'')+'；'+(origin==='未转化潜客'?'线索数：'+group.count+'条；商机数：0条（未转化）':origin==='官方询盘'?'询盘数：'+group.count+'条（不代表已转化商机）':'商机数：'+group.count+'条')+'；预计金额：'+formatEstimate(group.items);
+    button.setAttribute('aria-description',description);const label=node('span',group.label,'country-chart-label'),count=node('b',group.count+'条'),track=node('span',undefined,'country-chart-track'),fill=node('i');fill.style.width=(100*group.count/max)+'%';track.append(fill);const tooltip=node('span',description,'country-chart-tooltip');tooltip.setAttribute('role','tooltip');button.append(label,count,track,tooltip);button.onclick=()=>showDetails(group.label+' / '+origin,group.items);plot.append(button);
+   }
+   if(!rows.length)plot.append(node('p','当前范围暂无记录'));plots.append(plot);
+  }
+  panel.append(plots);grid.append(panel);
  }
  async function refreshData(){if(busy)return;const seq=++sequence,scope=getScope();busy=true;refresh.disabled=true;grid.replaceChildren();detail.hidden=true;status.textContent='正在按原权限读取并核对…';try{const data=await load(scope);if(seq!==sequence||JSON.stringify(getScope())!==JSON.stringify(scope))return;const model=buildActionCharts({...data,scope});snapshot={names:new Map(data.profiles.map(p=>[p.id,p.full_name]))};
   const dist=model.distribution.flatMap(r=>['official','personal','lead','unknown'].map(k=>({label:r.label+' · '+originName(k),items:r[k]}))).filter(r=>r.items.length);

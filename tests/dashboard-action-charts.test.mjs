@@ -49,3 +49,11 @@ test('country row drilldown matches counts and retains country, original amount 
  const old=globalThis.document;globalThis.document={createElement:t=>new N(t)};
  try{const host=new N('main');let opened;const control=mountActionCharts(host,{getScope:()=>scope,load:async()=>({profiles,inquiries:[row('sa',{company_id:'c',target_country:'Saudi Arabia',estimated_amount:123,currency:'USD'})],origins:new Map([['sa','official']]),leads:[]}),onInquiry:id=>opened=id});await control.refresh();const b=walk(host).find(n=>n['aria-label']==='沙特阿拉伯 官方询盘 1条，查看明细');assert.ok(b);b.onclick();assert.ok(walk(host).some(n=>n.textContent==='USD 123'));walk(host).find(n=>n.textContent==='查看商机').onclick();assert.equal(opened,'sa');}finally{globalThis.document=old}
 });
+
+test('country charts separate types, size bars by record count, expose hover/focus metrics and preserve click drilldown',async()=>{
+ const old=globalThis.document;globalThis.document={createElement:t=>new N(t)};
+ try{const host=new N('main');const control=mountActionCharts(host,{getScope:()=>scope,load:async()=>({profiles,inquiries:[row('a',{company_id:'c',target_country:'Saudi Arabia',estimated_amount:100,currency:'USD'}),row('b',{company_id:'c',target_country:'沙特',estimated_amount:200,currency:'CNY'})],origins:new Map([['a','official'],['b','official']]),leads:[{id:'l',sales_id:'s',recorded_at:'2026-11-02',country:'沙特',estimated_amount:10,currency:'CNY'}]})});await control.refresh();
+ const all=walk(host);assert.ok(all.some(n=>n['aria-label']==='官方询盘国家分布'));assert.ok(all.some(n=>n['aria-label']==='未转化潜客国家分布'));const official=all.find(n=>n['aria-label']==='沙特阿拉伯 官方询盘 2条，查看明细');assert.match(official['aria-description'],/客户数：1家/);assert.match(official['aria-description'],/CNY 200；USD 100/);const lead=all.find(n=>n['aria-label']==='沙特阿拉伯 未转化潜客 1条，查看明细');assert.match(lead['aria-description'],/商机数：0条（未转化）/);assert.ok(walk(official).some(n=>n.style.width==='100%'));official.onclick();assert.ok(walk(host).some(n=>n.textContent==='沙特阿拉伯 / 官方询盘 · 2条'));
+ const css=fs.readFileSync(new URL('../assets/dashboard-action-charts.css',import.meta.url),'utf8');assert.match(css,/:hover \.country-chart-tooltip/);assert.match(css,/:focus-visible \.country-chart-tooltip/);assert.match(css,/\.country-chart-grid\{grid-template-columns:1fr/);
+ }finally{globalThis.document=old}
+});

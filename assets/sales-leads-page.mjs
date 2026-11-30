@@ -42,7 +42,7 @@ async function load({refreshPersonal=true}={}){
   if(refreshPersonal)try{await personalWorkflow.refresh()}catch(error){personalFailure='本人线索列表';status('个人线索加载失败，可独立重试：'+leadRequestMessage(error))}
  }
  render();
- if(personalWorkflow&&!requestedLeadOpened&&requestedLead&&/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(requestedLead)){requestedLeadOpened=true;await personalWorkflow.open(requestedLead)}
+ if(!requestedLeadOpened&&requestedLead&&/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(requestedLead)){requestedLeadOpened=true;if(personalWorkflow)await personalWorkflow.open(requestedLead);else if(data.leads.some(row=>row.id===requestedLead))showLead(requestedLead)}
  if(pendingSavedFocus){const id=pendingSavedFocus;pendingSavedFocus=null;if(personalWorkflow)await personalWorkflow.open(id);else showLead(id)}
  $('#rules').textContent=data.rules.map(r=>`${r.effective_on}起：工作日${r.daily_min}条，${r.remind_at}提醒，周${r.weekly_day} ${r.weekly_at}统计；${r.reason}`).join('\n');
  weeklyReview ||= mountWeeklyCustomerReview($('#weekly-customer'),{rpc});
@@ -151,7 +151,7 @@ try{
  const {createClient}=await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.57.4/+esm');db=createClient('https://plhverjihjilnuhlhlxi.supabase.co','sb_publishable_uDiOI4MTIoHbsQDAqHsH1A_4Db3Hmmw');
  const {data:{user},error}=await db.auth.getUser();if(error||!user)throw Error('请先返回CRM登录，再打开此工作台');
  document.querySelectorAll('select[name=currency]').forEach(s=>{s.innerHTML=Object.entries(estimateCurrencies).map(([code,name])=>`<option value="${code}">${name} ${code}</option>`).join('')});
- $('#to').value=localDay();$('#from').value=$('#to').value.slice(0,8)+'01';$('#lead-form [name=acquired_on]').value=localDay();$('#lead-form [name=source]').innerHTML=Object.entries(sources).map(([k,v])=>`<option value="${k}">${v}</option>`).join('');
+ $('#to').value=localDay();$('#from').value=$('#to').value.slice(0,8)+'01';const recorded=new URLSearchParams(location.search).get('recorded');if(requestedLead&&/^\d{4}-\d{2}-\d{2}$/.test(recorded||'')&&Number.isFinite(Date.parse(recorded+'T00:00:00Z'))&&new Date(recorded+'T00:00:00Z').toISOString().slice(0,10)===recorded){$('#from').value=recorded;$('#to').value=recorded;}$('#lead-form [name=acquired_on]').value=localDay();$('#lead-form [name=source]').innerHTML=Object.entries(sources).map(([k,v])=>`<option value="${k}">${v}</option>`).join('');
  for(const id of ['lead-form','contact-form','estimate-form'])rememberForm(id);
  await load();
  const destination=location.hash==='#lead-details'?$('#lead-details'):location.hash==='#entry'&&!$('#entry').hidden?$('#entry'):location.hash==='#lead-dashboard'?$('#lead-dashboard'):location.hash==='#weekly-customer'&&!$('#weekly-customer').hidden?$('#weekly-customer'):null;destination?.scrollIntoView({block:'start'});

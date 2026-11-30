@@ -1,0 +1,39 @@
+import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';
+import {buildActionCharts,mountActionCharts} from '../assets/dashboard-action-charts.mjs';
+const now=Date.parse('2026-11-30T04:00:00Z'),scope={from:Date.parse('2026-11-01T00:00:00+08:00'),to:now};
+const profiles=[{id:'s',full_name:'业务员甲',team:'工程'},{id:'other',full_name:'业务员乙',team:'业务'}];
+const row=(id,extra={})=>({id,owner_id:'s',title:id,status:'quoted',validity:'valid',created_at:'2026-11-02T00:00:00Z',...extra});
+test('provenance, period, team, archives and lead conversions stay distinct without duplicate business rows',()=>{
+ const inquiries=[row('official'),row('personal'),row('unknown'),row('archived',{archived_at:'2026-11-20'}),row('foreign',{owner_id:'other'}),row('old',{created_at:'2025-01-01'})];
+ const result=buildActionCharts({inquiries,profiles,scope:{...scope,team:'工程'},origins:new Map([['official','official'],['personal','personal']]),leads:[{id:'l',sales_id:'s',recorded_at:'2026-11-02'}, {id:'l',sales_id:'s',recorded_at:'2026-11-02'}, {id:'converted',sales_id:'s',recorded_at:'2026-11-02',inquiry_id:'personal'}],now});
+ assert.equal(result.distribution.length,1);const d=result.distribution[0];assert.equal(d.official.length,1);assert.equal(d.personal.length,1);assert.equal(d.unknown.length,1);assert.equal(d.lead.length,1);
+ assert.equal(result.due.flatMap(x=>x.items).length,4);assert.equal(result.stagnation.at(-1).items.length,4);
+});
+test('Shanghai due buckets are exclusive and closed or invalid opportunities never remind',()=>{
+ const result=buildActionCharts({profiles,scope,inquiries:[row('past',{next_follow_up_at:'2026-11-30T03:00:00Z'}),row('today',{next_follow_up_at:'2026-11-30T10:00:00Z'}),row('week',{next_follow_up_at:'2026-12-03T00:00:00Z'}),row('later',{next_follow_up_at:'2026-12-20T00:00:00Z'}),row('missing'),row('won',{status:'won'}),row('invalid',{validity:'invalid'})],now});
+ assert.deepEqual(result.due.map(x=>x.items.map(r=>r.id)),[['past'],['today'],['week'],['later'],['missing']]);
+});
+test('latest actual entry to the current stage sets age, never updated_at, creation date, other-stage or future history',()=>{
+ const result=buildActionCharts({profiles,scope,inquiries:[row('a',{updated_at:'2026-11-30'}),row('b')],history:[{inquiry_id:'a',to_status:'quoted',entered_at:'2026-10-01'},{inquiry_id:'a',to_status:'quoted',entered_at:'2026-11-22T04:00:00Z'},{inquiry_id:'a',to_status:'quoted',entered_at:'2027-01-01'},{inquiry_id:'b',to_status:'contacted',entered_at:'2026-11-01'}],now});
+ assert.equal(result.stagnation[1].items[0].days,8);assert.equal(result.stagnation[4].items[0].id,'b');
+});
+test('unsupported lead filters never imply lead zero, and selected member excludes unassigned rows',()=>{
+ const result=buildActionCharts({profiles,scope:{...scope,sales:'s',product:'door'},inquiries:[row('unassigned',{owner_id:null,product_category:'door'}),row('a',{product_category:'door'})],leads:[{id:'l',sales_id:'s',recorded_at:'2026-11-02'}],now});
+ assert.equal(result.leadFilterUnsupported,true);assert.equal(result.distribution.length,1);assert.equal(result.distribution[0].lead.length,0);
+});
+class N{constructor(tag){this.tag=tag;this.children=[];this.style={};this.classList={add(){}}}append(...x){this.children.push(...x)}replaceChildren(...x){this.children=x}setAttribute(k,v){this[k]=v}}
+const walk=n=>[n,...n.children.flatMap(walk)];
+test('real controller rejects stale async results, renders safe text and opens exact detail IDs only on user click',async()=>{
+ const old=globalThis.document;globalThis.document={createElement:t=>new N(t)};
+ try{const host=new N('main');let selected={...scope},resolve,opens=[];const controller=mountActionCharts(host,{getScope:()=>selected,load:()=>new Promise(r=>resolve=r),onInquiry:id=>opens.push(id)});controller.update();const pending=controller.refresh();selected={...scope,sales:'other'};controller.update();resolve({profiles,inquiries:[row('stale')],origins:new Map(),history:[],leads:[]});await pending;assert.equal(walk(host).some(n=>n.textContent==='stale'),false);
+ const good=mountActionCharts(host,{getScope:()=>scope,load:async()=>({profiles,inquiries:[row('<script>bad</script>')],origins:new Map(),history:[],leads:[]}),onInquiry:id=>opens.push(id)});await good.refresh();assert.deepEqual(opens,[]);const bar=walk(host).find(n=>n['aria-label']?.includes('来源待核对'));bar.onclick();const detailButton=walk(host).find(n=>n.textContent==='查看商机');detailButton.onclick();assert.deepEqual(opens,['<script>bad</script>']);assert.equal(walk(host).some(n=>n.tag==='script'),false);
+ }finally{globalThis.document=old}
+});
+test('both entrypoints reuse existing RLS/provenance and bounded lead RPC; no new widget preference key, writes or network AI',()=>{
+ for(const f of ['index.html','grace.html']){const s=fs.readFileSync(new URL('../'+f,import.meta.url),'utf8');assert.match(s,/mountActionCharts/);assert.match(s,/sales_lead_workspace/);assert.match(s,/scope.to-scope.from>366/);assert.match(s,/\.is\("archived_at",null\)/);assert.doesNotMatch(s,/data-dashboard-widget="customer-actions"/)}
+ const s=fs.readFileSync(new URL('../assets/dashboard-action-charts.mjs',import.meta.url),'utf8');assert.doesNotMatch(s,/innerHTML|fetch\(|\.update\(|\.insert\(|sendMail|localStorage/);
+});
+test('lead drilldown carries original recorded day; owner/manager uses existing visible lead view without conversion or writes',()=>{
+ for(const f of ['index.html','grace.html']){const s=fs.readFileSync(new URL('../'+f,import.meta.url),'utf8');assert.match(s,/sales-leads.html\?lead=.*&recorded=/)}
+ const s=fs.readFileSync(new URL('../assets/sales-leads-page.mjs',import.meta.url),'utf8');assert.match(s,/if\(personalWorkflow\)await personalWorkflow.open\(requestedLead\);else if\(data.leads.some/);assert.match(s,/toISOString\(\).slice\(0,10\)===recorded/);assert.match(s,/\$\('#from'\).value=recorded/);
+});

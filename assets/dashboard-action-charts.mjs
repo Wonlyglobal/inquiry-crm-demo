@@ -1,0 +1,45 @@
+// Read-only views over existing authorized data. No new client permissions or writes.
+const day = v => new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(v));
+const ms=v=>v&&Number.isFinite(Date.parse(v))?Date.parse(v):null;
+const open=r=>!['won','lost'].includes(r.status)&&r.validity!=='invalid'&&!r.archived_at&&!r.merged_into_id&&!r.excluded_from_dashboard;
+const stages={pending_assignment:'待分配',received:'收到询盘',qualified:'有效询盘',contacted:'已联系',quoted:'已报价',sample_sent:'已寄样',negotiating:'谈判',won:'成交',lost:'丢单'};
+const originName=o=>({official:'官方询盘',personal:'个人商机',lead:'未转化潜客'}[o]||'来源待核对');
+export function buildActionCharts({inquiries=[],origins=new Map(),profiles=[],history=[],leads=[],scope={},now=Date.now()}){
+ const allowed=new Set(profiles.filter(p=>(!scope.team||p.team===scope.team)&&(!scope.sales||p.id===scope.sales)).map(p=>p.id));
+ const scoped=inquiries.filter(r=>!r.archived_at&&!r.merged_into_id&&!r.excluded_from_dashboard&&(!scope.sales&&!scope.team&&!r.owner_id||allowed.has(r.owner_id))&&(!scope.country||r.target_country===scope.country)&&(!scope.source||(r.primary_source||r.source)===scope.source)&&(!scope.product||r.product_category===scope.product)&&(!scope.deal||(r.deal_type||'first_order')===scope.deal));
+ const detail=r=>({id:r.id,kind:'inquiry',owner:r.owner_id,title:r.title||'未命名商机',company:(Array.isArray(r.companies)?r.companies[0]?.name:r.companies?.name)||'',origin:originName(origins.get(r.id)),status:stages[r.status]||'阶段待核对',time:r.next_follow_up_at||null});
+ const groups=new Map();const add=(key,label,kind,item)=>{if(!groups.has(key))groups.set(key,{key,label,official:[],personal:[],lead:[],unknown:[]});groups.get(key)[kind].push(item)};
+ const names=new Map(profiles.map(p=>[p.id,p.full_name||'未命名业务员']));
+ for(const r of scoped){if(ms(r.created_at)===null||ms(r.created_at)<scope.from||ms(r.created_at)>scope.to)continue;const origin=origins.get(r.id);add(r.owner_id||'unassigned',names.get(r.owner_id)||'尚未分配',origin==='official'?'official':origin==='personal'?'personal':'unknown',detail(r))}
+ const distinct=new Set();
+ if(!scope.product&&!scope.deal)for(const l of leads){if(!l.id||distinct.has(l.id)||l.inquiry_id||l.converted_at||!allowed.has(l.sales_id)||scope.country&&l.country!==scope.country||scope.source&&l.source!==scope.source)continue;distinct.add(l.id);const recorded=ms(l.recorded_at);if(recorded===null||recorded<scope.from||recorded>scope.to)continue;add(l.sales_id,names.get(l.sales_id)||'未命名业务员','lead',{id:l.id,kind:'lead',owner:l.sales_id,title:l.company||l.contact||'未命名潜客',origin:'未转化潜客',status:'待开发',time:l.recorded_at})}
+ const today=day(now),until=now+7*86400000;
+ const due=[['overdue','已逾期'],['today','今日剩余'],['week','未来7天'],['later','7天以后'],['none','未安排 / 时间待核对']].map(([key,label])=>({key,label,items:[]}));
+ const buckets=[['0-7','不足7天'],['7-14','7–13天'],['14-30','14–29天'],['30+','30天及以上'],['unknown','进入时间待核对']].map(([key,label])=>({key,label,items:[]}));
+ const currentHistory=new Map();for(const h of history){const at=ms(h.entered_at);if(at===null||at>now)continue;const key=h.inquiry_id+':'+h.to_status;if(!currentHistory.has(key)||at>currentHistory.get(key))currentHistory.set(key,at)}
+ for(const r of scoped.filter(open)){
+  const item=detail(r),at=ms(r.next_follow_up_at);let dueIndex=at===null?4:at<now?0:day(at)===today?1:at<until?2:3;due[dueIndex].items.push(item);
+  // Never substitute updated_at/creation time for actual entry into current stage.
+  const entered=currentHistory.get(r.id+':'+r.status),days=entered===undefined?null:Math.floor((now-entered)/86400000);const index=days===null?4:days<7?0:days<14?1:days<30?2:3;buckets[index].items.push({...item,entered:entered===undefined?null:new Date(entered).toISOString(),days});
+ }
+ return {distribution:[...groups.values()].sort((a,b)=>a.label.localeCompare(b.label,'zh-CN')),due,stagnation:buckets,leadFilterUnsupported:!!(scope.product||scope.deal),asOf:new Date(now).toISOString()};
+}
+const node=(tag,text,cls)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e};
+export function mountActionCharts(host,{load,getScope,onInquiry=()=>{},onLead=()=>{}}){
+ let sequence=0,busy=false,snapshot=null,lastScope='';
+ host.replaceChildren();host.classList.add('action-charts');
+ const toolbar=node('div',undefined,'action-chart-toolbar'),title=node('b','客户与跟进分析'),refresh=node('button','刷新三张图'),status=node('p','点击刷新，按当前筛选读取已授权数据。');refresh.type='button';toolbar.append(title,refresh);const grid=node('div',undefined,'action-chart-grid'),detail=node('section',undefined,'action-chart-detail');detail.hidden=true;host.append(toolbar,status,grid,detail);
+ function showDetails(label,items){detail.replaceChildren();detail.hidden=false;const top=node('div',undefined,'action-chart-toolbar'),heading=node('h3',label+' · '+items.length+'条'),close=node('button','收起明细');close.type='button';close.onclick=()=>detail.hidden=true;top.append(heading,close);detail.append(top);let page=0;const body=node('div',undefined,'action-chart-table'),pager=node('div',undefined,'action-chart-toolbar');detail.append(body,pager);
+  function render(){body.replaceChildren();const table=node('table'),head=node('tr');for(const text of ['客户 / 需求','业务员','类型','阶段','时间 / 停留','操作'])head.append(node('th',text));const thead=node('thead');thead.append(head);const tbody=node('tbody');for(const item of items.slice(page*20,page*20+20)){const tr=node('tr');for(const value of [[item.company,item.title].filter(Boolean).join(' · '),snapshot.names.get(item.owner)||'尚未分配',item.origin,item.status,item.days===null?'进入时间待核对':item.days!==undefined?item.days+'天 · 进入阶段 '+item.entered:item.time?(item.kind==='lead'?'登记：':'下次跟进：')+new Date(item.time).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',hour12:false})+'（北京时间）':'未安排'])tr.append(node('td',value));const cell=node('td'),button=node('button',item.kind==='lead'?'查看线索':'查看商机');button.type='button';button.onclick=()=>item.kind==='lead'?onLead(item.id,item):onInquiry(item.id);cell.append(button);tr.append(cell);tbody.append(tr)}table.append(thead,tbody);body.append(table);pager.replaceChildren();const prev=node('button','上一页'),next=node('button','下一页');prev.type=next.type='button';prev.disabled=page===0;next.disabled=(page+1)*20>=items.length;prev.onclick=()=>{page--;render()};next.onclick=()=>{page++;render()};pager.append(node('span',`第${page+1}/${Math.max(1,Math.ceil(items.length/20))}页`),prev,next)}render();detail.scrollIntoView?.({block:'nearest',behavior:'smooth'});
+ }
+ function chart(title,note,rows){const panel=node('section',undefined,'action-chart-card');panel.append(node('h3',title),node('p',note));const max=Math.max(1,...rows.map(r=>r.items.length));for(const row of rows){const button=node('button',undefined,'action-chart-bar');button.type='button';button.disabled=!row.items.length;button.setAttribute('aria-label',`${row.label} ${row.items.length}条，查看明细`);button.append(node('span',row.label),node('b',row.items.length+'条'));const track=node('span',undefined,'action-chart-track'),fill=node('i');fill.style.width=(row.items.length/max*100)+'%';track.append(fill);button.append(track);button.onclick=()=>showDetails(title+' / '+row.label,row.items);panel.append(button)}if(!rows.length)panel.append(node('p','当前范围暂无记录'));grid.append(panel)}
+ async function refreshData(){if(busy)return;const seq=++sequence,scope=getScope();busy=true;refresh.disabled=true;grid.replaceChildren();detail.hidden=true;status.textContent='正在按原权限读取并核对…';try{const data=await load(scope);if(seq!==sequence||JSON.stringify(getScope())!==JSON.stringify(scope))return;const model=buildActionCharts({...data,scope});snapshot={names:new Map(data.profiles.map(p=>[p.id,p.full_name]))};
+  const dist=model.distribution.flatMap(r=>['official','personal','lead','unknown'].map(k=>({label:r.label+' · '+originName(k),items:r[k]}))).filter(r=>r.items.length);
+  chart('业务员新增记录分布','统计期新增记录，按条统计，不等于去重公司数；已转化潜客只计商机。',dist);
+  chart('商机跟进到期分布','当前未关闭商机；不受新增周期限制。潜客的独立提醒请到客户线索查看。',model.due);
+  chart('商机阶段停留时长','当前未关闭商机；按最近进入当前阶段的记录计算，缺失不猜测。',model.stagnation);
+  status.textContent='核对截至 '+new Date(model.asOf).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',hour12:false})+'（北京时间）。'+(data.leadError?' 潜客账本未完整读取（全部历史请改选一年以内周期重试），分布图仅含商机，不能视为全部客户。':'')+(model.leadFilterUnsupported?' 产品或成交类型筛选下潜客无法同口径核对，未纳入分布图。':'');
+ }catch{if(seq===sequence){grid.replaceChildren();status.textContent='读取失败，未将缺失数据记为零。请重新刷新。'}}finally{if(seq===sequence){busy=false;refresh.disabled=false}}}
+ refresh.onclick=refreshData;
+ return {update(){const key=JSON.stringify(getScope());if(key!==lastScope){lastScope=key;sequence++;busy=false;refresh.disabled=false;grid.replaceChildren();detail.hidden=true;status.textContent='筛选或数据已变化，请点击刷新三张图。'}},refresh:refreshData};
+}

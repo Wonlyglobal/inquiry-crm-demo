@@ -1,0 +1,11 @@
+import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';
+import {countMergedInquiries} from '../assets/dashboard-merge-summary.mjs';
+test('merge hint counts unique active source records with bounded reads, without including them in deduplicated totals',async()=>{
+ let active=0,max=0,calls=[];const result=await countMergedInquiries([{id:'325'},{id:'326'},{id:'325'},{id:'320'}],async id=>{active++;max=Math.max(max,active);calls.push(id);await Promise.resolve();active--;return id==='325'?[{source_id:'327'},{source_id:'327'}]:id==='326'?[{source_id:'324'}]:[]});assert.equal(result,2);assert.equal(calls.length,3);assert.ok(max<=3);
+});
+test('merge failures and oversized scopes remain unknown rather than displaying a false zero',async()=>{
+ assert.equal(await countMergedInquiries([{id:'x'}],async()=>{throw Error('forbidden')}),null);assert.equal(await countMergedInquiries([{id:'x'}],async()=>({})),null);assert.equal(await countMergedInquiries([{id:'x'}],async()=>[{}]),null);let calls=0;assert.equal(await countMergedInquiries(Array.from({length:201},(_,id)=>({id:String(id)})),async()=>{calls++;return []}),null);assert.equal(calls,0);assert.equal(await countMergedInquiries([],async()=>[]),0);
+});
+test('both entrypoints pin inquiry metrics and charts above saved-layout widgets and remove the obsolete hidden KPI tab',()=>{
+ for(const f of ['index.html','grace.html']){const s=fs.readFileSync(new URL('../'+f,import.meta.url),'utf8');const start=s.indexOf('id="dashboard-inquiry-overview"'),widgets=s.indexOf('id="dashboard-widgets"'),kpi=s.indexOf('id="kpi-total"'),charts=s.indexOf('id="dashboard-action-charts"');assert.ok(start>0&&start<kpi&&kpi<charts&&charts<widgets);assert.equal((s.match(/id="kpi-total"/g)||[]).length,1);assert.equal((s.match(/id="dashboard-action-charts"/g)||[]).length,1);assert.doesNotMatch(s,/data-dashboard-core-tab="core-kpis"/);assert.match(s,/const dashboardCoreTabKeys=\["sales-overview","leaderboards","pipeline-risk"\]/);assert.match(s,/actionChartsController.update\(\);void actionChartsController.refresh\(\)/);assert.match(s,/updateDashboardMergeSummary\(detailSnapshot\)/);assert.match(s,/ticket!==dashboardMergeSequence/);assert.match(s,/dashboardMergeSequence\+\+;\$\("#dashboard-merge-summary"\).textContent="合并数量待核对"/);assert.match(s,/另有 .* 条已合并来信，不重复计数/)}
+});

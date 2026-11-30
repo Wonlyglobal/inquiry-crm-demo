@@ -37,3 +37,15 @@ test('lead drilldown carries original recorded day; owner/manager uses existing 
  for(const f of ['index.html','grace.html']){const s=fs.readFileSync(new URL('../'+f,import.meta.url),'utf8');assert.match(s,/sales-leads.html\?lead=.*&recorded=/)}
  const s=fs.readFileSync(new URL('../assets/sales-leads-page.mjs',import.meta.url),'utf8');assert.match(s,/if\(personalWorkflow\)await personalWorkflow.open\(requestedLead\);else if\(data.leads.some/);assert.match(s,/toISOString\(\).slice\(0,10\)===recorded/);assert.match(s,/\$\('#from'\).value=recorded/);
 });
+
+test('country distribution canonicalizes aliases, deduplicates company IDs but never names, and separates lead provenance',async()=>{
+ const {buildCountryDistribution,formatEstimate}=await import('../assets/dashboard-action-charts.mjs');
+ const data=buildActionCharts({profiles,scope,inquiries:[row('a',{company_id:'c',target_country:'Saudi Arabia',estimated_amount:100,currency:'USD'}),row('b',{company_id:'c',target_country:'沙特',estimated_amount:200,currency:'CNY'}),row('c',{target_country:null,estimated_amount:0,currency:'USD'}),row('old',{target_country:'Brazil',created_at:'2025-01-01'})],origins:new Map([['a','official'],['b','official'],['c','personal']]),leads:[{id:'l',sales_id:'s',company:'same name',country:'沙特阿拉伯',recorded_at:'2026-11-02',estimated_amount:50,currency:'USD'},{id:'converted',sales_id:'s',country:'Brazil',recorded_at:'2026-11-02',inquiry_id:'a'}],now});
+ const sa=data.countries.find(c=>c.label==='沙特阿拉伯');assert.equal(sa.groups.length,2);const official=sa.groups.find(g=>g.origin==='官方询盘');assert.equal(official.customers,1);assert.equal(official.count,2);assert.equal(formatEstimate(official.items),'CNY 200；USD 100');assert.equal(sa.groups.find(g=>g.origin==='未转化潜客').unlinked,1);assert.equal(data.countries.length,2);assert.equal(formatEstimate(data.countries.find(c=>c.key==='__missing').groups[0].items),'USD 0');
+ assert.equal(buildCountryDistribution([{id:'1',kind:'lead',origin:'未转化潜客',title:'same'},{id:'2',kind:'lead',origin:'未转化潜客',title:'same'}])[0].groups[0].customers,0);
+ assert.match(formatEstimate([{amount:null,currency:'USD'},{amount:-1,currency:'USD'},{amount:2,currency:null}]),/3条/);
+});
+test('country row drilldown matches counts and retains country, original amount and exact record identity',async()=>{
+ const old=globalThis.document;globalThis.document={createElement:t=>new N(t)};
+ try{const host=new N('main');let opened;const control=mountActionCharts(host,{getScope:()=>scope,load:async()=>({profiles,inquiries:[row('sa',{company_id:'c',target_country:'Saudi Arabia',estimated_amount:123,currency:'USD'})],origins:new Map([['sa','official']]),leads:[]}),onInquiry:id=>opened=id});await control.refresh();const b=walk(host).find(n=>n['aria-label']==='沙特阿拉伯 官方询盘 1条，查看明细');assert.ok(b);b.onclick();assert.ok(walk(host).some(n=>n.textContent==='USD 123'));walk(host).find(n=>n.textContent==='查看商机').onclick();assert.equal(opened,'sa');}finally{globalThis.document=old}
+});

@@ -1,5 +1,9 @@
 // Display/filter grouping only; original country values are never rewritten.
 export const countryAliases={
+ "poland": "波兰",
+ "波兰": "波兰",
+ "hong kong": "中国香港",
+ "中国香港": "中国香港",
  "brasil": "巴西",
  "brazil": "巴西",
  "巴西": "巴西",

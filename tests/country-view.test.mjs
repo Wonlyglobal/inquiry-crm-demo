@@ -16,3 +16,10 @@ test('country customer sort/filter preserve provenance and do not mutate the sup
  assert.equal(filterCustomerDirectory(rows,{country:'肯尼亚',origin:'official',sort:'country'}).length,1);
  assert.deepEqual(filterCustomerDirectory(rows,{sort:'country'}).map(x=>countryView(x.company.country).key),['加纳','肯尼亚','肯尼亚']);assert.equal(JSON.stringify(rows),before);
 });
+test('explicit Poland and Hong Kong labels are canonical, without inferring ambiguous destinations',()=>{
+ for(const value of ['Poland','波兰'])assert.equal(countryView(value).label,'波兰');
+ for(const value of ['Hong Kong','中国香港'])assert.equal(countryView(value).label,'中国香港');
+ assert.notEqual(countryView('中国香港').key,countryView('中国').key);
+ assert.match(countryView('poland / eu').key,/^__review:/);
+ assert.equal(countryView('未知').key,'__missing');
+});

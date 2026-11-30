@@ -1,4 +1,4 @@
-import {countryView} from './country-view.mjs?v=20261125-1';
+import {countryView} from './country-view.mjs?v=20261130-2';
 // Read-only views over existing authorized data. No new client permissions or writes.
 const day = v => new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(v));
 const ms=v=>v&&Number.isFinite(Date.parse(v))?Date.parse(v):null;

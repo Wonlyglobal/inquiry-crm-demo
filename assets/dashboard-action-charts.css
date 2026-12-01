@@ -55,3 +55,13 @@
 #dashboard-inquiry-ledger table{min-width:1580px}#dashboard-inquiry-ledger td:first-child{white-space:nowrap}#dashboard-inquiry-ledger td:nth-child(7),#dashboard-inquiry-ledger td:nth-child(8),#dashboard-inquiry-ledger td:nth-child(9){min-width:220px;max-width:310px;white-space:pre-line}#dashboard-inquiry-ledger td p{margin:5px 0}#dashboard-inquiry-ledger td small{font-size:11px;color:var(--muted)}#dashboard-inquiry-ledger .ledger-note{padding:8px 0;border-bottom:1px solid var(--line)}
 
 #dashboard-inquiry-ledger .ledger-source{display:inline-block;padding:3px 7px;border-radius:6px;font-size:11px;font-weight:700;background:#f5eddc;color:#77500d;margin-bottom:4px}#dashboard-inquiry-ledger .ledger-source-manual{background:#e0eee7;color:#17533e}#dashboard-inquiry-ledger .ledger-source-email,#dashboard-inquiry-ledger .ledger-source-whatsapp{background:#e4edf7;color:#245f8d}#dashboard-inquiry-ledger .ledger-note>small{display:block}#dashboard-inquiry-ledger .ledger-note p{font-size:12px;line-height:1.5}
+
+/* Compact inquiry overview: four columns, no secondary histories. */
+#dashboard-inquiry-ledger .compact-inquiry-ledger table{min-width:0;table-layout:fixed;margin-top:12px}
+#dashboard-inquiry-ledger .compact-inquiry-ledger th:nth-child(1){width:15%}
+#dashboard-inquiry-ledger .compact-inquiry-ledger th:nth-child(2){width:50%}
+#dashboard-inquiry-ledger .compact-inquiry-ledger th:nth-child(3){width:22%}
+#dashboard-inquiry-ledger .compact-inquiry-ledger th:nth-child(4){width:13%}
+#dashboard-inquiry-ledger .compact-inquiry-ledger td{min-width:0;max-width:none;line-height:1.5;padding:10px;white-space:normal}
+#dashboard-inquiry-ledger .compact-inquiry-ledger{max-height:none}
+@media(max-width:600px){#dashboard-inquiry-ledger{padding:10px}#dashboard-inquiry-ledger .compact-inquiry-ledger td,#dashboard-inquiry-ledger .compact-inquiry-ledger th{padding:7px 4px;font-size:12px}}

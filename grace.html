@@ -2765,6 +2765,7 @@ import {recoveryIntent,recoveryRedirect,cleanRecoveryUrl,observePasswordRecovery
         document.querySelector('#boot').textContent='Grace 正在准备…';
       }
       import {savedWebsiteSignals,signalFieldText,signalSaveFields,generatedWebsiteSignals,renderWebsiteSignalEvidence} from './assets/website-english-signals.mjs?v=20261102-en1';
+      import {trendPeriod} from "./assets/dashboard-trend-period.mjs?v=20261201-period1";
       import {mountActionCharts} from "./assets/dashboard-action-charts.mjs?v=20261201-layout5";
       import {officialInquiryRows,inquiryOrigins} from './assets/official-inquiries.mjs?v=20261104-directory1';
       import {buildCustomerDirectory,mountCustomerDirectory} from './assets/customer-directory.mjs?v=20261125-country1';
@@ -6041,10 +6042,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
       }
       const sumWonCny=(rows)=>rows.reduce((sum,row)=>sum+(amountCny(row,true)||0),0);
       function renderTrendCharts(rows){
-        const grain=dashboardState.trendGrain||"day",now=new Date(),buckets=[];
-        const keyFor=(date)=>{const d=new Date(date);return grain==="day"?`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`:grain==="month"?`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}`:`${d.getFullYear()}`};
-        const count=grain==="day"?30:grain==="month"?12:5;
-        for(let i=count-1;i>=0;i--){const d=new Date(now);if(grain==="day")d.setDate(now.getDate()-i);else if(grain==="month")d.setMonth(now.getMonth()-i,1);else d.setFullYear(now.getFullYear()-i,0,1);buckets.push({key:keyFor(d),label:grain==="day"?`${d.getMonth()+1}/${d.getDate()}`:grain==="month"?`${d.getFullYear()}/${d.getMonth()+1}`:`${d.getFullYear()}`,inquiries:0,assigned:0,fast:0,sales:0})}
+        const {grain,buckets,keyFor}=trendPeriod(dashboardRange(),dashboardState.trendGrain||"day");
         const map=new Map(buckets.map(x=>[x.key,x]));
         rows.forEach(x=>{const created=map.get(keyFor(x.created_at));if(created)created.inquiries++;const assigned=map.get(keyFor(x.assigned_at));if(x.validity==="valid"&&assigned&&x.assigned_at){assigned.assigned++;if(x.first_valid_contact_at&&new Date(x.first_valid_contact_at)-new Date(x.assigned_at)<=1800000)assigned.fast++}const won=map.get(keyFor(x.won_at||x.created_at));if(won&&x.status==="won")won.sales+=amountCny(x,true)||0});
         if($("#dashboard-data-scope")?.value!=="legacy") historicalOrdersForFilters().forEach(order=>{const bucket=order.ordered_at&&map.get(keyFor(order.ordered_at));if(bucket)bucket.sales+=Number(order.amount_wan||0)*10000});

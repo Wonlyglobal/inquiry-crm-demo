@@ -38,13 +38,15 @@ export function followupSummaryZh(f={}){
  if(deniedPlan)parts.push('原文否定准备报价或报价计划，不能认定已报价');
  else if(preparing)parts.push('提及正在准备或计划提供报价，尚不能认定已报价');
  else if(notQuoted)parts.push('提及尚未报价或未发送报价');
- else if(/(?:please\s+)?find.{0,35}(?:attached.{0,20})?(?:quotation|quote)|(?:quotation|quote).{0,12}(?:is\s+)?attached|(?:已发送|附上|附件).{0,12}报价/isu.test(text))parts.push('提及报价或报价附件，实际发送及审批情况需核对');
+ else if(/\b(?:please\s+(?:send|provide|quote|share|offer)|request\s+for|we\s+(?:need|request))[^.!?\n]{0,65}(?:price|pricing|quote|quotation)|请(?:直接)?报价|请报.{0,12}(?:单价|价格)/isu.test(text))parts.push(f.direction==='inbound'?'客户询价请求，不代表我方已报价':'邮件包含询价要求，不能据此认定我方已报价');
+ else if(/(?:please\s+)?find.{0,35}(?:attached.{0,20})?(?:quotation|quote)|(?:quotation|quote).{0,12}(?:is\s+)?attached|(?:已发送|附上|附件).{0,12}报价/isu.test(text))parts.push(f.direction==='inbound'?'客户来信提及报价或附件，不代表我方已报价':'提及报价或报价附件，实际发送及审批情况需核对');
  if(/\b(?:no reply|not replied|awaiting.{0,15}reply|waiting.{0,20}response)\b|未回复|等待.{0,8}回复/iu.test(text))parts.push('记录提及等待回复；不代表邮箱已完整核验');
  if(/phishing|scam|fraud|钓鱼|诈骗/iu.test(text))parts.push('记录人提示疑似钓鱼或欺诈风险，尚非独立核验结论');
  if(/(?:contact(?:ed)?|建联|联系).{0,30}(?:whatsapp|wechat|微信)|(?:whatsapp|wechat|微信).{0,30}(?:contact|建联|联系)/isu.test(text))parts.push('提及通过微信或WhatsApp联系');
  const selected=[];for(const [pattern,label] of [[/Wooden Doors/i,'木门'],[/Security Doors/i,'安全门'],[/Fire Doors/i,'防火门'],[/Smart Locks/i,'智能锁']])if(pattern.test(body.interests||''))selected.push(label);if(selected.length)parts.push('客户选择产品：'+selected.join('、'));
  const spanish=[];const hinged=text.match(/(\d+)\s+puertas?\s+abatibles?/i),sliding=text.match(/(\d+)\s+(?:puertas?\s+)?correderas?/i);if(hinged)spanish.push(hinged[1]+'樘平开门');if(sliding)spanish.push(sliding[1]+'樘推拉门');if(spanish.length)parts.push('需求数量：'+spanish.join('、'));
  const demand=chineseInquirySummary({original_message:text});
+ if(demand.source==='需人工核对'&&!preparing&&!notQuoted&&!deniedPlan)parts.push('中文业务要点尚未可靠归纳，需展开原文核对'+(demand.text.includes('否定或条件')?'条件与限制':'业务要点'));
  if(!preparing&&!notQuoted&&!deniedPlan&&demand.source!=='需人工核对'&&!/^需求暂未可靠/.test(demand.text))parts.push((source.kind==='manual'?'记录涉及：':'邮件内容涉及：')+demand.text.replace(/数量未明确[。；]?/g,'').replace(/[；。]+$/,''));
  if(!parts.length)parts.push('暂未可靠提取中文业务要点，请展开原文核对');
  if(f.customer_feedback&&f.customer_feedback!==f.content){const feedback=String(f.customer_feedback).trim();if(/[\u3400-\u9fff]/u.test(feedback)&&!/[A-Za-z]{18}|@|https?:/u.test(feedback)&&!rawMail.test(feedback))parts.push('记录的客户反馈：'+feedback.slice(0,160));}

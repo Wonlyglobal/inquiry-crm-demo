@@ -1,6 +1,6 @@
 import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';import {marketRegion,regionalShares} from '../assets/dashboard-region-share.mjs';
 test('regional shares reuse the configured business geography without reassigning countries or owners',()=>{
- for(const [country,region] of [['Saudi Arabia','中东'],['阿联酋','中东'],['吉尔吉斯斯坦','中亚'],['Kazakhstan','中亚'],['Indonesia','东南亚'],['越南','东南亚'],['Brazil','美洲'],['加拿大','美洲'],['波兰','欧洲'],['西班牙','欧洲'],['科索沃','欧洲'],['Gabon','其他地区'],['Sri Lanka','其他地区'],['中国香港','其他地区'],['未知','区域待核对'],['India / China','区域待核对'],['Russia','区域待核对']])assert.equal(marketRegion(country),region,country);
+ for(const [country,region] of [['Saudi Arabia','中东'],['阿联酋','中东'],['吉尔吉斯斯坦','中亚'],['Kazakhstan','中亚'],['Indonesia','东南亚'],['越南','东南亚'],['Brazil','美洲'],['加拿大','美洲'],['波兰','欧洲'],['西班牙','欧洲'],['科索沃','欧洲'],['Gabon','非洲'],['Sri Lanka','南亚'],['中国香港','东亚'],['蒙古','东亚'],['Australia','大洋洲'],['NZ','大洋洲'],['未知','区域待核对'],['India / China','区域待核对'],['Russia','区域待核对']])assert.equal(marketRegion(country),region,country);
  assert.equal(fs.readFileSync(new URL('../assets/sales-territory.mjs',import.meta.url),'utf8'),fs.readFileSync(new URL('../supabase/functions/_shared/sales-territory.mjs',import.meta.url),'utf8'));
 });
 test('every provenance has its own denominator and each record belongs to exactly one region',()=>{

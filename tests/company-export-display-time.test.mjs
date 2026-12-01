@@ -1,0 +1,2 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {exportDisplayTime} from '../assets/company-export-ui.mjs';
+test('export audit times are shown as Beijing wall time with honest missing and invalid states',()=>{assert.equal(exportDisplayTime('2026-11-30T16:00:00Z'),'2026/12/01 00:00:00（北京时间）');assert.equal(exportDisplayTime(null),'时间待补充');assert.equal(exportDisplayTime('not a date'),'时间待核对');});

@@ -45,7 +45,7 @@ export function followupSummaryZh(f={}){
  const selected=[];for(const [pattern,label] of [[/Wooden Doors/i,'木门'],[/Security Doors/i,'安全门'],[/Fire Doors/i,'防火门'],[/Smart Locks/i,'智能锁']])if(pattern.test(body.interests||''))selected.push(label);if(selected.length)parts.push('客户选择产品：'+selected.join('、'));
  const spanish=[];const hinged=text.match(/(\d+)\s+puertas?\s+abatibles?/i),sliding=text.match(/(\d+)\s+(?:puertas?\s+)?correderas?/i);if(hinged)spanish.push(hinged[1]+'樘平开门');if(sliding)spanish.push(sliding[1]+'樘推拉门');if(spanish.length)parts.push('需求数量：'+spanish.join('、'));
  const demand=chineseInquirySummary({original_message:text});
- if(demand.source!=='需人工核对'&&!/^需求暂未可靠/.test(demand.text))parts.push((source.kind==='manual'?'记录涉及：':'邮件内容涉及：')+demand.text.replace(/数量未明确[。；]?/g,'').replace(/[；。]+$/,''));
+ if(!preparing&&!notQuoted&&!deniedPlan&&demand.source!=='需人工核对'&&!/^需求暂未可靠/.test(demand.text))parts.push((source.kind==='manual'?'记录涉及：':'邮件内容涉及：')+demand.text.replace(/数量未明确[。；]?/g,'').replace(/[；。]+$/,''));
  if(!parts.length)parts.push('暂未可靠提取中文业务要点，请展开原文核对');
  if(f.customer_feedback&&f.customer_feedback!==f.content){const feedback=String(f.customer_feedback).trim();if(/[\u3400-\u9fff]/u.test(feedback)&&!/[A-Za-z]{18}|@|https?:/u.test(feedback)&&!rawMail.test(feedback))parts.push('记录的客户反馈：'+feedback.slice(0,160));}
  return {text:[...new Set(parts)].join('；')+'。',basis:'本机规则摘要，须结合原文；不自动改变阶段',source};

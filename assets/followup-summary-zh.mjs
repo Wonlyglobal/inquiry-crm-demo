@@ -22,7 +22,9 @@ export function followupSummaryZh(f={}){
  if(quoted||source.kind==='unknown'&&wholeMail(original))parts.push('含转发或引用邮件，不能据此认定业务员已实际回复');
  const preparing=/\b(?:preparing|will\s+(?:prepare|send|provide)|plan\s+to|going\s+to).{0,70}(?:quot(?:e|ation)|proposal)|(?:将|准备|计划|稍后).{0,20}报价/isu.test(text);
  const notQuoted=/\b(?:not|never|haven['’]?t|have\s+not|cannot|can['’]?t).{0,35}(?:sent|provided|attached|quote|quotation)|(?:未|没有|还没|尚未).{0,12}(?:发送报价|报价)/isu.test(text);
- if(preparing)parts.push('提及正在准备或计划提供报价，尚不能认定已报价');
+ const deniedPlan=/\b(?:not|never|no longer|isn['’]?t|aren['’]?t|won['’]?t).{0,20}(?:prepar|plan)|(?:不再|不|未).{0,8}(?:准备|计划).{0,12}报价/isu.test(text);
+ if(deniedPlan)parts.push('原文否定准备报价或报价计划，不能认定已报价');
+ else if(preparing)parts.push('提及正在准备或计划提供报价，尚不能认定已报价');
  else if(notQuoted)parts.push('提及尚未报价或未发送报价');
  else if(/(?:please\s+)?find.{0,35}(?:attached.{0,20})?(?:quotation|quote)|(?:quotation|quote).{0,12}(?:is\s+)?attached|(?:已发送|附上|附件).{0,12}报价/isu.test(text))parts.push('提及报价或报价附件，实际发送及审批情况需核对');
  if(/\b(?:no reply|not replied|awaiting.{0,15}reply|waiting.{0,20}response)\b|未回复|等待.{0,8}回复/iu.test(text))parts.push('记录提及等待回复；不代表邮箱已完整核验');

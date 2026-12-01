@@ -6978,6 +6978,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         }
       }
       async function openInquiryDetailUnsafe(id) {
+        $("#detail-audit-list").replaceChildren();$("#detail-audit-count").textContent="正在读取当前询盘记录…";
         const unreadSnapshot = [...(inquiryUnreadItems.get(id) || [])], unreadUserId = profile?.id;
         detailOriginView = $("#sales-profile-page").classList.contains("hidden")
           ? ($(".nav[data-view].active")?.dataset.view || "dashboard")
@@ -7440,6 +7441,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
           supabase.from("communication_summaries").select("id,source_message_id,summary_zh,latest_customer_request,confirmed_items,pending_items,objections,commitments,risks,recommended_next_step,recommended_follow_up_at,summary_scope,message_count,provider,generation_trigger,created_at").eq("inquiry_id",id).order("created_at",{ascending:false}),
           supabase.from("audit_logs").select("id,actor_id,action,reason,before_data,after_data,created_at").eq("entity_type","inquiry").eq("entity_id",id).order("created_at",{ascending:false}).limit(200),
         ]);
+        if(currentInquiry?.id!==id)return;
         const messages = messagesResult.data;
         if (messagesResult.error) throw messagesResult.error;
         renderAuditTrail(audits||[]);

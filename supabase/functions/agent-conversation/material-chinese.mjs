@@ -1,6 +1,7 @@
 import {wantsFactOriginal} from './catalog-fact-answer.mjs';
 // Presentation only. Original evidence, versions, access checks and audit remain intact.
 const TERMS={
+ 'Basalt Gold':'玄武岩金','Remote sensing':'远感识别','Remote unlock':'远程开锁','Sentry door viewer':'哨兵猫眼','PIN':'密码','Interior screen':'内屏','Motion snapshot':'移动抓拍',
  'Dimensions (excluding handle)':'不含手柄尺寸','Compatible lock bodies':'兼容锁体','Compatible lock cores':'兼容锁芯','Compatible lock body':'兼容锁体','Compatible lock core':'兼容锁芯',
  'Standard features':'标准功能','Signature features':'特色功能','Optional colours':'可选颜色','Front panel':'前面板','Rear panel':'后面板','Door leaf thickness':'门扇厚度','Frame thickness':'门框厚度','Frame material':'门框材质',
  'Remote-sensing Recognition':'远感识别','Remote-Sensing True Smart Lock':'远感真智能锁','Face Recognition Smart Lock':'人脸识别智能锁','AI Smart Display':'AI智能显示屏','Sentinel Door Viewer':'哨兵猫眼','24/7 Real-Time Monitoring':'全天候实时监控','3D Face Recognition':'3D人脸识别','Palm Vein Recognition':'掌静脉识别','Remote Unlocking':'远程开锁','Remote Video':'远程视频','HD Rear Display':'高清后显示屏','HD Display':'高清显示屏','Smart Video Door Viewer':'智能视频猫眼','Loitering Snapshot':'逗留抓拍','Auto-opener Optional':'自动开门器可选','Mains Supply':'市电供电','Mains Power':'市电供电','Auto-open':'自动开门','M1 Encrypted Card':'M1加密卡','M1 Card':'M1卡','Wechat Official Account':'微信公众号','Fingerprint':'指纹','Passcode':'密码','Video Intercom':'视频对讲','Door Viewer':'猫眼','Video storage':'视频存储','Inside release':'室内开启','Whole-home':'全屋联动','Unlocking':'开锁方式',

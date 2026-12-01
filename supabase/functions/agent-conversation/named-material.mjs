@@ -23,6 +23,8 @@ export function namedMaterialRequest(question=''){
  if(FILE.test(suffix)||FILE.test(q.slice(0,match.index)))return null;
  const before=q.slice(0,match.index)+(quoted?'':unquoted[0].slice(0,unquoted[0].indexOf(raw)));
  const rest=suffix.trim();
+ const pageModels=rest.match(/^第\s*(\d{1,3})\s*页[^。！？?]{0,24}(?:型号|哪几款)/u);
+ if(pageModels&&Number(pageModels[1])>0)return {name:raw,kind:'model_page',page:Number(pageModels[1]),subject:rest};
  if(/(?:根据|结合|参照|基于).*(?:写|起草|翻译|设计)|(?:对比|比较|写一封|写一段|起草)/u.test(before+rest))return null;
  const content=rest.match(/^(?:\s*(?:文件|资料)?\s*(?:里|中|内)(?:的)?|\s*的)\s*[，,：:\s]?[“"「]?([^，,。？?；;”"」]+)(?:[”"」])?/u);
  if(content){

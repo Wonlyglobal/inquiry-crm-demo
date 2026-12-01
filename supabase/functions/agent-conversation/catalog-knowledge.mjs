@@ -14,6 +14,8 @@ const CATALOG_NAMES={c1:'工程画册',c2:'零售画册',c3:'静音木门画册'
 const CATEGORY_NAMES={smart_lock:'智能锁',smart_door:'智能门',security_door:'防盗门',wooden_door:'木门',hospital_door:'医院门',school_door:'学校门',refuge_door:'避难门',fire_window:'防火窗',lock_body:'锁体',lock_core:'锁芯',hinge:'合页',door_viewer:'猫眼',other:'其他'};
 const CATEGORY_WORDS=[['smart_lock',/智能锁|指纹锁|人脸锁|门锁|smart ?lock/i],['smart_door',/智能门|smart ?door/i],['security_door',/防盗门|入户门|钢门|security ?door/i],['wooden_door',/木门|静音门|室内门|wooden ?door/i],['hospital_door',/医院门|医疗门|病房门/],['school_door',/学校门|教室门/],['refuge_door',/避难门|避难间/],['fire_window',/防火窗/],['lock_body',/锁体/],['lock_core',/锁芯/],['hinge',/合页|铰链/],['door_viewer',/猫眼/]];
 const SPEC_WORDS=/资料|产品信息|信息|产品介绍|了解|画册|型号|参数|规格|尺寸|厚度|等级|锁体|锁芯|门扇|门框|面板|颜色|配色|色号|认证|安装|维护|质保|适用|条件|标准|国标|功能|配置|开锁方式|屏幕|供电|电池|续航|区别|对比|差别|哪款|哪些|有什么|多少|是什么|介绍/;
+const SMART_LOCK_CATALOG_COMPARISON=/(?:智能锁|smart ?lock)/i;
+const CROSS_CATALOGUE_WORDS=/交叉(?:比对|对照|核对)|(?:多(?:个|份|本)?|各本|不同|两本|三本)画册.*(?:比对|对比|对照|比较)|(?:比对|对照|对比|比较).*(?:多个|不同|两本|三本)画册/;
 const FILE_REQUEST=/发(给)?我|发一下|下载|文件|资料包|链接|PDF|pdf|原图|图片|视频/;
 const fileDelivery=q=>FILE_REQUEST.test(q.replace(/视频存储|video storage/gi,''))&&!(/页码|出处|引用|来源|\bpages?\b|citations?|cite|references?/i.test(q)&&!/下载|发给|发送|发我|发一下|原图|资料包|链接|download|send/i.test(q));
 const FACT_TOPICS=[['patents',/专利/],['rnd',/研发(投入|团队|人员|中心|基地)?/],['capacity',/产能|年产/],['factory',/智能工厂|未来工厂|5G工厂/],['design_awards',/设计奖项|设计奖|设计荣誉/],['bases',/生产基地|工厂|基地/],['listing',/上市|股票|605268/],['brand_value',/品牌价值/],['awards',/获奖|奖项|红点|iF/i],['challenge',/开锁挑战|百万挑战|挑战/],['landmarks',/地标|标杆项目|案例|项目业绩/],['developers',/开发商|地产商|百强/],['service',/服务网点|售后|服务团队/],['lock_core',/锁芯|C级|GA\/T/],['triple_protection',/三防分离|三重防护/],['remote_sensing',/远感|雷达/],['standards',/标准/],['fire_window',/防火窗/],['coating',/涂装|附着力|磷化/],['founding',/成立|创立|哪一年/]];
@@ -103,6 +105,7 @@ export function catalogPrecheck(question){
  if(materialVersion(q))return false;
  if(fileDelivery(q))return false;
  if(catalogueWordingQuestion(q))return true;
+ if(SMART_LOCK_CATALOG_COMPARISON.test(q)&&CROSS_CATALOGUE_WORDS.test(q))return true;
  if(overviewQuestion(q)||projectQuestion(q))return true;
  if(/王力|我们|我司|wonly/i.test(q)&&FACT_TOPICS.some(([,re])=>re.test(q)))return true;
  if(bareModel(q))return true;
@@ -139,6 +142,7 @@ export function catalogIntent(question,catalog){
  const codes=q.match(/\b[A-Za-z]{1,3}-?\d{2,4}[A-Za-z]?\b/g)||[];
  const candidates=[...new Set((catalog.products||[]).map(p=>p.model).filter(m=>typeof m==='string'&&codes.some(c=>new RegExp('^'+esc(c.replace(/-/g,''))+'(?:[ \-_]+|$)','i').test(m.replace(/^(\w+)-(\d+)/,'$1$2')))))];
  if(candidates.length)return {kind:'model_choices',models:candidates.slice(0,8)};
+ if(categories.length===1&&categories[0]==='smart_lock'&&CROSS_CATALOGUE_WORDS.test(q))return {kind:'list',categories};
  if(categories.length&&/型号|有哪些|哪几款|系列|产品线/.test(q))return {kind:'list',categories};
  if(facts.length)return {kind:'facts',topics:facts};
  if(/画册/.test(q)){const words=(q.match(/[A-Za-z][A-Za-z0-9.\-]{2,}/g)||[]).filter(w=>!/^(the|and|for|wonly)$/i.test(w));if(words.length)return {kind:'search',words:words.slice(0,5)}}

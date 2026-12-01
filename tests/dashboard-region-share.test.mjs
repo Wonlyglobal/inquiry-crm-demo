@@ -1,0 +1,8 @@
+import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';import {marketRegion,regionalShares} from '../assets/dashboard-region-share.mjs';
+test('regional shares reuse the configured business geography without reassigning countries or owners',()=>{
+ for(const [country,region] of [['Saudi Arabia','中东'],['阿联酋','中东'],['吉尔吉斯斯坦','中亚'],['Kazakhstan','中亚'],['Indonesia','东南亚'],['越南','东南亚'],['Brazil','美洲'],['加拿大','美洲'],['波兰','欧洲'],['西班牙','欧洲'],['科索沃','欧洲'],['Gabon','其他地区'],['Sri Lanka','其他地区'],['中国香港','其他地区'],['未知','区域待核对'],['India / China','区域待核对'],['Russia','区域待核对']])assert.equal(marketRegion(country),region,country);
+ assert.equal(fs.readFileSync(new URL('../assets/sales-territory.mjs',import.meta.url),'utf8'),fs.readFileSync(new URL('../supabase/functions/_shared/sales-territory.mjs',import.meta.url),'utf8'));
+});
+test('every provenance has its own denominator and each record belongs to exactly one region',()=>{
+ const a={id:'a',kind:'inquiry',origin:'官方询盘',country:'Saudi Arabia'},items=[a,a,{id:'b',kind:'inquiry',origin:'官方询盘',country:'波兰'},{id:'c',kind:'inquiry',origin:'官方询盘',country:null},{id:'d',kind:'inquiry',origin:'官方询盘',country:'Gabon'},{id:'p',kind:'inquiry',origin:'个人商机',country:'Mexico'},{id:'l',kind:'lead',origin:'未转化潜客',country:'Vietnam'}];const data=regionalShares(items),official=data[0];assert.equal(official.total,4);assert.equal(official.groups.reduce((n,g)=>n+g.count,0),4);assert.equal(official.groups.reduce((n,g)=>n+g.percent,0),100);assert.equal(official.groups[0].items[0],a);assert.equal(data[1].groups.find(g=>g.label==='美洲').percent,100);assert.equal(data[2].groups.find(g=>g.label==='东南亚').percent,100);assert.equal(data[3].groups[0].percent,null);
+});

@@ -1,3 +1,4 @@
+import {renderInquiryLedger} from './dashboard-inquiry-ledger.mjs?v=20261201-1';
 import {isSalesContributor} from './staff-participation.mjs?v=20261201-1';
 import {regionalShares} from './dashboard-region-share.mjs?v=20261201-regions2';
 import {countryProducts,contactCountryEvidence} from './country-contact-evidence.mjs?v=20261201-1';
@@ -15,7 +16,7 @@ const originName=o=>({official:'官方询盘',personal:'个人商机',lead:'未�
 export function buildActionCharts({inquiries=[],origins=new Map(),profiles=[],history=[],leads=[],scope={},now=Date.now()}){
  const allowed=new Set(profiles.filter(p=>p.active!==false&&(!scope.team||p.team===scope.team)&&(!scope.sales||p.id===scope.sales)).map(p=>p.id));
  const scoped=inquiries.filter(r=>!r.archived_at&&!r.merged_into_id&&!r.excluded_from_dashboard&&(!scope.sales&&!scope.team&&!r.owner_id||allowed.has(r.owner_id))&&(!scope.country||r.target_country===scope.country)&&(!scope.source||(r.primary_source||r.source)===scope.source)&&(!scope.product||r.product_category===scope.product)&&(!scope.deal||(r.deal_type||'first_order')===scope.deal));
- const detail=r=>({employeeSize:employeeSize(Array.isArray(r.companies)?r.companies[0]:r.companies),research:companyResearchCoverage(Array.isArray(r.companies)?r.companies[0]:r.companies),demand:demandInsight(r),original:r.original_message||r.demand_summary||'',id:r.id,kind:'inquiry',owner:r.owner_id,title:r.title||'未命名商机',companyId:r.company_id,country:r.target_country,amount:r.estimated_amount,currency:r.currency,recorded:r.created_at,company:(Array.isArray(r.companies)?r.companies[0]?.name:r.companies?.name)||'',origin:originName(origins.get(r.id)),status:stages[r.status]||'阶段待核对',time:r.next_follow_up_at||null});
+ const detail=r=>({employeeSize:employeeSize(Array.isArray(r.companies)?r.companies[0]:r.companies),research:companyResearchCoverage(Array.isArray(r.companies)?r.companies[0]:r.companies),demand:demandInsight(r),original:r.original_message||r.demand_summary||'',id:r.id,kind:'inquiry',no:r.inquiry_no,receipt:r.receipt_at,owner:r.owner_id,title:r.title||'未命名商机',companyId:r.company_id,country:r.target_country,amount:r.estimated_amount,currency:r.currency,recorded:r.created_at,company:(Array.isArray(r.companies)?r.companies[0]?.name:r.companies?.name)||'',origin:originName(origins.get(r.id)),status:stages[r.status]||'阶段待核对',time:r.next_follow_up_at||null});
  const groups=new Map();const add=(key,label,kind,item)=>{if(!groups.has(key))groups.set(key,{key,label,official:[],personal:[],lead:[],unknown:[]});groups.get(key)[kind].push(item)};
  const names=new Map(profiles.map(p=>[p.id,p.full_name||'未命名业务员']));
  for(const r of scoped){if(ms(r.created_at)===null||ms(r.created_at)<scope.from||ms(r.created_at)>scope.to)continue;const origin=origins.get(r.id);add(r.owner_id||'unassigned',names.get(r.owner_id)||'尚未分配',origin==='official'?'official':origin==='personal'?'personal':'unknown',detail(r))}
@@ -36,7 +37,7 @@ export function buildActionCharts({inquiries=[],origins=new Map(),profiles=[],hi
 }
 function photoAvatar(element,person){const raw=String(person.avatar_url||'');if(!/^https:\/\//i.test(raw))return;const image=document.createElement('img');image.src=raw;image.alt=(person.full_name||'成员')+'头像';image.referrerPolicy='no-referrer';image.onerror=()=>{element.textContent=(person.full_name||'?').slice(0,1)};element.replaceChildren(image)}
 const node=(tag,text,cls)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e};
-export function mountActionCharts(host,{load,getScope,onInquiry=()=>{},onLead=()=>{}}){
+export function mountActionCharts(host,{load,getScope,onInquiry=()=>{},onLead=()=>{},ledgerHost=null}){
  let sequence=0,busy=false,snapshot=null,lastScope='',selectedStaffId=null,regionalOrigin='官方询盘',activeView='overview',sections=new Map();const viewButtons=[];const applyView=()=>{for(const [key,nodes] of sections)for(const n of nodes)n.hidden=key!==activeView;for(const [key,b] of viewButtons)b.setAttribute('aria-pressed',String(key===activeView));detail.hidden=true;};
  host.replaceChildren();host.classList.add('action-charts');
  const toolbar=node('div',undefined,'action-chart-toolbar'),title=node('b','团队与市场分析'),refresh=node('button','刷新分析图表'),status=node('p','点击刷新，按当前筛选读取已授权数据。');refresh.type='button';toolbar.append(title,refresh);const themes=node('div',undefined,'chart-theme-tabs');for(const [key,label] of [['overview','询盘与人员'],['country','国家分布'],['followup','跟进分析'],['insights','公司规模与需求']]){const b=node('button',key==='overview'?'团队总览':key==='country'?'市场结构':label);b.type='button';b.setAttribute('aria-label',label);b.onclick=()=>{activeView=key;applyView();if(key==='insights')sourceSelection?.()};viewButtons.push([key,b]);themes.append(b)}toolbar.append(themes);let sourceSelection;const grid=node('div',undefined,'action-chart-grid'),detail=node('section',undefined,'action-chart-detail');detail.hidden=true;host.append(toolbar,status,grid,detail);
@@ -84,7 +85,7 @@ export function mountActionCharts(host,{load,getScope,onInquiry=()=>{},onLead=()
   }
   panel.append(plots);grid.append(panel);
  }
- async function refreshData(){if(busy)return;const seq=++sequence,scope=getScope();busy=true;refresh.disabled=true;grid.replaceChildren();detail.hidden=true;status.textContent='正在按原权限读取并核对…';try{const data=await load(scope);if(seq!==sequence||JSON.stringify(getScope())!==JSON.stringify(scope))return;const model=buildActionCharts({...data,scope});snapshot={names:new Map(data.profiles.map(p=>[p.id,p.full_name]))};
+ async function refreshData(){if(busy)return;const seq=++sequence,scope=getScope();busy=true;refresh.disabled=true;grid.replaceChildren();detail.hidden=true;status.textContent='正在按原权限读取并核对…';if(ledgerHost)ledgerHost.textContent='询盘跟进总表：正在按当前筛选核对…';try{const data=await load(scope);if(seq!==sequence||JSON.stringify(getScope())!==JSON.stringify(scope))return;const model=buildActionCharts({...data,scope});snapshot={names:new Map(data.profiles.map(p=>[p.id,p.full_name]))};renderInquiryLedger(ledgerHost,{model,names:snapshot.names,onInquiry,receiptError:data.receiptError});
   sections=new Map();ownerDistribution(model.distribution);regionalChart(model.countries,data.leadError||model.leadFilterUnsupported);grid.children[grid.children.length-1].className+=" regional-share-overview";staffCards(model,data.profiles,scope,data.targetCards,data.leadError||model.leadFilterUnsupported,data.targetPeople||[]);sections.set("overview",[...grid.children]);let sectionStart=grid.children.length;
   chart('商机跟进到期分布','当前未关闭商机；不受新增周期限制。潜客的独立提醒请到客户线索查看。',model.due);
   chart('商机阶段停留时长','当前未关闭商机；按最近进入当前阶段的记录计算，缺失不猜测。',model.stagnation);
@@ -94,7 +95,7 @@ export function mountActionCharts(host,{load,getScope,onInquiry=()=>{},onLead=()
   const selectSource=()=>{for(const group of sourcePanels)for(const panel of group.nodes)panel.hidden=activeView!=='insights'||group.origin!==sourceSelect.value;detail.hidden=true};if(sourcePanels.length){sourceSelect.value=sourcePanels[0].origin;selectSource();sourceSelect.onchange=selectSource}else sourceToolbar.hidden=true;
   sections.set('insights',[...grid.children].slice(sectionStart));sourceSelection=selectSource;applyView();if(activeView==='insights')selectSource();
   status.textContent='核对截至 '+new Date(model.asOf).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',hour12:false})+'（北京时间）。'+(data.leadError?' 潜客账本未完整读取（全部历史请改选一年以内周期重试），分布图仅含商机，不能视为全部客户。':'')+(model.leadFilterUnsupported?' 产品或成交类型筛选下潜客无法同口径核对，未纳入分布图。':'');
- }catch{if(seq===sequence){grid.replaceChildren();status.textContent='读取失败，未将缺失数据记为零。请重新刷新。'}}finally{if(seq===sequence){busy=false;refresh.disabled=false}}}
+ }catch{if(seq===sequence){if(ledgerHost)ledgerHost.textContent='询盘跟进总表读取失败，请刷新重试；未将失败当成无询盘。';grid.replaceChildren();status.textContent='读取失败，未将缺失数据记为零。请重新刷新。'}}finally{if(seq===sequence){busy=false;refresh.disabled=false}}}
  refresh.onclick=refreshData;
  return {update(){const key=JSON.stringify(getScope());if(key!==lastScope){lastScope=key;sequence++;busy=false;refresh.disabled=false;grid.replaceChildren();detail.hidden=true;status.textContent='筛选或数据已变化，请点击刷新分析图表。'}},refresh:refreshData};
 }

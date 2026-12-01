@@ -12,18 +12,29 @@ export function followupSource(f={}){
  }
  return {kind:'unknown',label:'来源待核对',reason:'缺少可靠来源标记；不根据记录人或沟通方式猜测'};
 }
+export function followupBody(value=''){
+ const original=String(value).replace(/\r/g,'').trim();
+ const form=/Form Submission Data|A new form has been submitted|Details below\./i.test(original);
+ if(form){const message=original.match(/(?:^|\n)[ \t]*Message[ \t]*[:：]?[ \t]*(?:\n[ \t]*)?([\s\S]*?)(?=\n[ \t]*(?:Source|Journey(?:[ _]session|[ _]events)?|User[ _]journey|Page[ _]url|Recipient)[ \t]*(?::|：|\n)|$)/i)?.[1];
+  if(message?.trim())return {text:message.trim(),form:true,quoted:false,interests:original.match(/(?:^|\n)[ \t]*Interests[ \t]*[:：]?[ \t]*\n[ \t]*([^\n]+)/i)?.[1]?.trim()||''};
+  return {text:'',form:true,quoted:false,interests:''};
+ }
+ const first=prefix(original);if(first)return {text:first,quoted:first!==original,form:false};
+ const greeting=original.match(/(?:^|\n)[ \t]*((?:Dear|Hello|Greetings|Estimados|Hola|Bonjour)\b[\s\S]*)/i)?.[1];
+ return {text:greeting?prefix(greeting):'',quoted:true,form:false};
+}
 export function followupSummaryZh(f={}){
- const source=followupSource(f),original=String(f.content||''),first=prefix(original),quoted=first!==original.trim(),text=first||original;
+ const source=followupSource(f),original=String(f.content||''),body=followupBody(original),first=prefix(original),quoted=body.quoted,text=body.text;
  // A Chinese manual note is already the primary evidence; keep its qualifiers verbatim.
  if(source.kind==='manual'&&/[\u3400-\u9fff]/u.test(first)&&!/[A-Za-z]{18}/.test(first)&&!/@|https?:/.test(first)){
   const clean=first.replace(/\s+/g,' ').trim();return {text:clean.length>220?clean.slice(0,220)+'…':clean,basis:'原备注中文摘录，原文保留',source};
  }
- const parts=[];
+ const parts=[];if(body.form)parts.push('网站表单中的客户自述需求');
  if(quoted)parts.push('含转发或引用邮件，不能据此认定业务员已实际回复');
  else if(source.kind==='unknown'&&wholeMail(original))parts.push('整封邮件原文记录，不能据此认定为业务员主动跟进');
  const preparing=/\b(?:preparing|will\s+(?:prepare|send|provide)|plan\s+to|going\s+to).{0,70}(?:quot(?:e|ation)|proposal)|(?:将|准备|计划|稍后).{0,20}报价/isu.test(text);
- const notQuoted=/\b(?:not|never|haven['’]?t|have\s+not|cannot|can['’]?t).{0,35}(?:sent|provided|attached|quote|quotation)|(?:未|没有|还没|尚未).{0,12}(?:发送报价|报价)/isu.test(text);
- const deniedPlan=/\b(?:not|never|no longer|isn['’]?t|aren['’]?t|won['’]?t).{0,20}(?:prepar|plan)|(?:不再|不|未).{0,8}(?:准备|计划).{0,12}报价/isu.test(text);
+ const notQuoted=/\b(?:not|never|haven['’]?t|have\s+not)\b[^\n.!?]{0,20}\b(?:sent|provided|attached|issued)\b[^\n.!?]{0,30}\b(?:quote|quotation)\b|\b(?:cannot|can['’]?t)\s+(?:quote|provide[^\n]{0,15}(?:quote|quotation))\b|(?:未|没有|还没|尚未).{0,12}(?:发送报价|报价)/isu.test(text);
+ const deniedPlan=/\b(?:not|never|no longer|isn['’]?t|aren['’]?t|won['’]?t)\b.{0,20}(?:prepar|plan)|(?:不再|不|未).{0,8}(?:准备|计划).{0,12}报价/isu.test(text);
  if(deniedPlan)parts.push('原文否定准备报价或报价计划，不能认定已报价');
  else if(preparing)parts.push('提及正在准备或计划提供报价，尚不能认定已报价');
  else if(notQuoted)parts.push('提及尚未报价或未发送报价');
@@ -31,6 +42,8 @@ export function followupSummaryZh(f={}){
  if(/\b(?:no reply|not replied|awaiting.{0,15}reply|waiting.{0,20}response)\b|未回复|等待.{0,8}回复/iu.test(text))parts.push('记录提及等待回复；不代表邮箱已完整核验');
  if(/phishing|scam|fraud|钓鱼|诈骗/iu.test(text))parts.push('记录人提示疑似钓鱼或欺诈风险，尚非独立核验结论');
  if(/(?:contact(?:ed)?|建联|联系).{0,30}(?:whatsapp|wechat|微信)|(?:whatsapp|wechat|微信).{0,30}(?:contact|建联|联系)/isu.test(text))parts.push('提及通过微信或WhatsApp联系');
+ const selected=[];for(const [pattern,label] of [[/Wooden Doors/i,'木门'],[/Security Doors/i,'安全门'],[/Fire Doors/i,'防火门'],[/Smart Locks/i,'智能锁']])if(pattern.test(body.interests||''))selected.push(label);if(selected.length)parts.push('客户选择产品：'+selected.join('、'));
+ const spanish=[];const hinged=text.match(/(\d+)\s+puertas?\s+abatibles?/i),sliding=text.match(/(\d+)\s+(?:puertas?\s+)?correderas?/i);if(hinged)spanish.push(hinged[1]+'樘平开门');if(sliding)spanish.push(sliding[1]+'樘推拉门');if(spanish.length)parts.push('需求数量：'+spanish.join('、'));
  const demand=chineseInquirySummary({original_message:text});
  if(demand.source!=='需人工核对'&&!/^需求暂未可靠/.test(demand.text))parts.push((source.kind==='manual'?'记录涉及：':'邮件内容涉及：')+demand.text.replace(/数量未明确[。；]?/g,'').replace(/[；。]+$/,''));
  if(!parts.length)parts.push('暂未可靠提取中文业务要点，请展开原文核对');

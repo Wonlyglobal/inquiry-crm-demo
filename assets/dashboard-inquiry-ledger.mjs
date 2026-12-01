@@ -1,4 +1,4 @@
-import {followupSummaryZh} from './followup-summary-zh.mjs?v=20261201-1';
+import {followupSummaryZh} from './followup-summary-zh.mjs?v=20261201-body2';
 import {mailReplyText} from './inquiry-mail-replies.mjs?v=20261127-1';
 import {countryView} from './country-view.mjs?v=20261130-2';
 const make=(tag,text)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;return e};

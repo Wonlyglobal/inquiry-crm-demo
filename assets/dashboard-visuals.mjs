@@ -1,5 +1,5 @@
 // SVG charts use the exact row arrays passed to drilldown; no second aggregation.
-const palette=['#386f9b','#378365','#c19642','#8a73a4','#b66a58','#678e94','#7d8467'];
+const palette=['#386f9b','#378365','#c19642','#8a73a4','#b66a58','#678e94','#7d8467','#b48d24','#4d8f99','#77675e'];
 const svg=(tag,attrs={},text)=>{const n=document.createElementNS('http://www.w3.org/2000/svg',tag);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,String(v));if(text!==undefined)n.textContent=text;return n};
 const interactive=(element,label,fn)=>{element.setAttribute('role','button');element.setAttribute('tabindex','0');element.setAttribute('aria-label',label);element.append(svg('title',{},label));element.onclick=fn;element.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();fn()}};return element};
 export function donutChart(rows,onSelect,label){

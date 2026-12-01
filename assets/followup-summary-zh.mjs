@@ -1,0 +1,39 @@
+import {chineseInquirySummary} from './official-inquiry-summary-zh.mjs?v=20261117-table1';
+// Display-only extraction. Original text is never overwritten, uploaded or treated as an instruction.
+const rawMail=/^\s*(?:[-_]{5,}|Alimail\b|来自阿里邮箱|发件人\s*[:：]|Sender\s*[:：]|From\s*[:：])/im;
+function prefix(value){const text=String(value||'').trim(),at=text.search(rawMail);return at>=0?text.slice(0,at).trim():text}
+const wholeMail=t=>/^\s*(?:Subject\s*:|Dear\s+(?:Sales|Team|Sir|Madam|International)|Hello\s+Dear)/i.test(t)&&/regards|sincerely|с уважением|发件人|Subject:/i.test(t);
+export function followupSource(f={}){
+ if(f.email_message_id||f.source==='email_sync')return {kind:'email',label:'系统同步邮件',reason:'来源标记或已关联邮件编号'};
+ if(f.whatsapp_message_id||f.source==='whatsapp_cloud_api')return {kind:'whatsapp',label:'系统同步WhatsApp',reason:'来源标记或已关联WhatsApp编号'};
+ if(f.source==='manual'){
+  if(!prefix(f.content)||wholeMail(String(f.content||'')))return {kind:'unknown',label:'邮件原文记录 · 来源待核对',reason:'历史manual标记与整封邮件正文并存，不计为明确手动备注'};
+  return {kind:'manual',label:'手动备注',reason:'系统来源标记为manual'};
+ }
+ return {kind:'unknown',label:'来源待核对',reason:'缺少可靠来源标记；不根据记录人或沟通方式猜测'};
+}
+export function followupSummaryZh(f={}){
+ const source=followupSource(f),original=String(f.content||''),first=prefix(original),quoted=first!==original.trim(),text=first||original;
+ // A Chinese manual note is already the primary evidence; keep its qualifiers verbatim.
+ if(source.kind==='manual'&&/[\u3400-\u9fff]/u.test(first)&&!/[A-Za-z]{18}/.test(first)&&!/@|https?:/.test(first)){
+  const clean=first.replace(/\s+/g,' ').trim();return {text:clean.length>220?clean.slice(0,220)+'…':clean,basis:'原备注中文摘录，原文保留',source};
+ }
+ const parts=[];
+ if(quoted)parts.push('含转发或引用邮件，不能据此认定业务员已实际回复');
+ else if(source.kind==='unknown'&&wholeMail(original))parts.push('整封邮件原文记录，不能据此认定为业务员主动跟进');
+ const preparing=/\b(?:preparing|will\s+(?:prepare|send|provide)|plan\s+to|going\s+to).{0,70}(?:quot(?:e|ation)|proposal)|(?:将|准备|计划|稍后).{0,20}报价/isu.test(text);
+ const notQuoted=/\b(?:not|never|haven['’]?t|have\s+not|cannot|can['’]?t).{0,35}(?:sent|provided|attached|quote|quotation)|(?:未|没有|还没|尚未).{0,12}(?:发送报价|报价)/isu.test(text);
+ const deniedPlan=/\b(?:not|never|no longer|isn['’]?t|aren['’]?t|won['’]?t).{0,20}(?:prepar|plan)|(?:不再|不|未).{0,8}(?:准备|计划).{0,12}报价/isu.test(text);
+ if(deniedPlan)parts.push('原文否定准备报价或报价计划，不能认定已报价');
+ else if(preparing)parts.push('提及正在准备或计划提供报价，尚不能认定已报价');
+ else if(notQuoted)parts.push('提及尚未报价或未发送报价');
+ else if(/(?:please\s+)?find.{0,35}(?:attached.{0,20})?(?:quotation|quote)|(?:quotation|quote).{0,12}(?:is\s+)?attached|(?:已发送|附上|附件).{0,12}报价/isu.test(text))parts.push('提及报价或报价附件，实际发送及审批情况需核对');
+ if(/\b(?:no reply|not replied|awaiting.{0,15}reply|waiting.{0,20}response)\b|未回复|等待.{0,8}回复/iu.test(text))parts.push('记录提及等待回复；不代表邮箱已完整核验');
+ if(/phishing|scam|fraud|钓鱼|诈骗/iu.test(text))parts.push('记录人提示疑似钓鱼或欺诈风险，尚非独立核验结论');
+ if(/(?:contact(?:ed)?|建联|联系).{0,30}(?:whatsapp|wechat|微信)|(?:whatsapp|wechat|微信).{0,30}(?:contact|建联|联系)/isu.test(text))parts.push('提及通过微信或WhatsApp联系');
+ const demand=chineseInquirySummary({original_message:text});
+ if(demand.source!=='需人工核对'&&!/^需求暂未可靠/.test(demand.text))parts.push((source.kind==='manual'?'记录涉及：':'邮件内容涉及：')+demand.text.replace(/数量未明确[。；]?/g,'').replace(/[；。]+$/,''));
+ if(!parts.length)parts.push('暂未可靠提取中文业务要点，请展开原文核对');
+ if(f.customer_feedback&&f.customer_feedback!==f.content){const feedback=String(f.customer_feedback).trim();if(/[\u3400-\u9fff]/u.test(feedback)&&!/[A-Za-z]{18}|@|https?:/u.test(feedback)&&!rawMail.test(feedback))parts.push('记录的客户反馈：'+feedback.slice(0,160));}
+ return {text:[...new Set(parts)].join('；')+'。',basis:'本机规则摘要，须结合原文；不自动改变阶段',source};
+}

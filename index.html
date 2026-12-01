@@ -1568,7 +1568,7 @@
     <script>window.CRM_EMBED=(()=>{try{return new URLSearchParams(location.search).get('embed')==='1'&&window.top!==window.self&&window.top.location.origin===location.origin}catch{return false}})();if(window.CRM_EMBED)document.documentElement.classList.add('crm-embed');</script>
     <style>.crm-embed .rail,.crm-embed .top,.crm-embed #ai-assistant-open,.crm-embed #ai-assistant-panel,.crm-embed #world-switch{display:none!important}.crm-embed .app{display:block!important;padding:8px!important;min-height:0!important}.crm-embed .main{padding:0 4px 16px!important}</style>
     <link rel="stylesheet" href="./assets/customer-directory.css?v=20261104-1">
-  <link rel="stylesheet" href="assets/dashboard-action-charts.css?v=20261201-follow2">
+  <link rel="stylesheet" href="assets/dashboard-action-charts.css?v=20261201-zh3">
   <link rel="stylesheet" href="assets/inquiry-mail-conversation.css?v=20261127-2">
 </head>
   <body>
@@ -2776,8 +2776,8 @@ import {recoveryIntent,recoveryRedirect,cleanRecoveryUrl,observePasswordRecovery
       import {savedWebsiteSignals,signalFieldText,signalSaveFields,generatedWebsiteSignals,renderWebsiteSignalEvidence} from './assets/website-english-signals.mjs?v=20261102-en1';
       import {trendPeriod} from "./assets/dashboard-trend-period.mjs?v=20261201-period1";
       import {isSalesContributor} from "./assets/staff-participation.mjs?v=20261201-1";
-      import {receiptIndex,ledgerItems} from './assets/dashboard-inquiry-ledger.mjs?v=20261201-follow2';
-      import {mountActionCharts,buildActionCharts} from "./assets/dashboard-action-charts.mjs?v=ledger-follow2-20261201-useful9";
+      import {receiptIndex,ledgerItems} from './assets/dashboard-inquiry-ledger.mjs?v=20261201-zh3';
+      import {mountActionCharts,buildActionCharts} from "./assets/dashboard-action-charts.mjs?v=ledger-zh3-20261201-useful9";
       import {officialInquiryRows,inquiryOrigins} from './assets/official-inquiries.mjs?v=20261104-directory1';
       import {buildCustomerDirectory,mountCustomerDirectory} from './assets/customer-directory.mjs?v=20261125-country1';
       import {createRealtimeClient} from './assets/agent-realtime-client.mjs?v=20261019-connect3';
@@ -6297,7 +6297,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         const ledgerTargets=ledgerItems(buildActionCharts({inquiries,origins,profiles:dashboardState.profiles||[],scope}));
         const ledgerFollowups=[];let ledgerFollowupError=false;const ledgerIds=ledgerTargets.map(r=>r.id);
         const ledgerMailPromise=loadInquiryMailReplies(supabase,inquiries.filter(r=>ledgerIds.includes(r.id)),{role:profile.role,actorId:profile.id});
-        for(let offset=0;offset<ledgerIds.length;offset+=200){const ids=ledgerIds.slice(offset,offset+200);const result=await loadModuleRowsPaged((from,to)=>supabase.from("follow_ups").select("id,inquiry_id,author_id,method,content,customer_feedback,next_follow_up_at,completed_at,created_at,profiles(full_name)").in("inquiry_id",ids).order("created_at",{ascending:false}).order("id").range(from,to));if(result.error){ledgerFollowupError=true;break}ledgerFollowups.push(...(result.data||[]));}const ledgerMailStates=await ledgerMailPromise;
+        for(let offset=0;offset<ledgerIds.length;offset+=200){const ids=ledgerIds.slice(offset,offset+200);const result=await loadModuleRowsPaged((from,to)=>supabase.from("follow_ups").select("id,inquiry_id,author_id,method,content,customer_feedback,source,direction,email_message_id,whatsapp_message_id,next_follow_up_at,completed_at,created_at,profiles(full_name)").in("inquiry_id",ids).order("created_at",{ascending:false}).order("id").range(from,to));if(result.error){ledgerFollowupError=true;break}ledgerFollowups.push(...(result.data||[]));}const ledgerMailStates=await ledgerMailPromise;
         const leads=new Map();let leadError=false;
         // Keep the existing 93-day RPC contract. Annual views use at most four bounded reads.
         if(scope.to-scope.from>366*86400000)leadError=true;

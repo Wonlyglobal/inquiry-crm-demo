@@ -23,8 +23,25 @@ export function followupBody(value=''){
  const greeting=original.match(/(?:^|\n)[ \t]*((?:Dear|Hello|Greetings|Estimados|Hola|Bonjour)\b[\s\S]*)/i)?.[1];
  return {text:greeting?prefix(greeting):'',quoted:true,form:false};
 }
-export function followupSummaryZh(f={}){
+// Formatting-only normalization binds a saved Chinese demand summary to the same
+// customer email. It never matches a changed reply merely by inquiry/company ID.
+export function canonicalMailBody(value=''){
+ const [main,...trailer]=followupBody(value).text.split(/\n\s*(?:best regards|kind regards)\b/i);
+ const commercialTail=trailer.join('\n').split('\n').filter(line=>!/^[<\s]*https?:/i.test(line)&&/\b(?:order|quotation|quote|price|budget|terms|units?|doors?|warranty)\b|订单|报价|预算|保修|交期|数量/i.test(line)).join('\n');
+ const text=main+'\n'+commercialTail;
+ return text.replace(/^\s*\d+[.)]?\s*$/gm,'').replace(/^\s*\d+[.)]\s*/gm,'').replace(/^\s*[-*]+\s*$/gm,'').normalize('NFKC').toLowerCase().replace(/[−–—]/g,'-').replace(/[^\p{L}\p{N}\p{Sc}\p{Sm}.,:;/+%!?()-]/gu,'');
+}
+export function matchingRecordedSummary(f,{recordedSummary='',inquiryOriginal=''}={}){
+ if(!recordedSummary.trim()||followupSource(f).kind==='manual')return null;
+ const accepted=chineseInquirySummary({demand_summary:recordedSummary});
+ if(accepted.source!=='已录入中文摘要')return null;
+ const expected=canonicalMailBody(inquiryOriginal),actual=canonicalMailBody(f.content);
+ if(expected.length<200||actual!==expected)return null;
+ return {text:recordedSummary.trim().split(/\n\s*\n/)[0],fullText:recordedSummary.trim()};
+}
+export function followupSummaryZh(f={},context={}){
  const source=followupSource(f),original=String(f.content||''),body=followupBody(original),first=prefix(original),quoted=body.quoted,text=body.text;
+ const recorded=matchingRecordedSummary(f,context);if(recorded)return {...recorded,basis:'CRM已录入中文需求摘要；当前邮件正文一致；不代表已回复或已报价',source};
  // A Chinese manual note is already the primary evidence; keep its qualifiers verbatim.
  if(source.kind==='manual'&&/[\u3400-\u9fff]/u.test(first)&&!/[A-Za-z]{18}/.test(first)&&!/@|https?:/.test(first)){
   const clean=first.replace(/\s+/g,' ').trim();return {text:clean.length>220?clean.slice(0,220)+'…':clean,basis:'原备注中文摘录，原文保留',source};

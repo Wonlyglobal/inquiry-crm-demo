@@ -83,7 +83,7 @@ export function mountActionCharts(host,{load,getScope,onInquiry=()=>{},onLead=()
   panel.append(plots);grid.append(panel);
  }
  async function refreshData(){if(busy)return;const seq=++sequence,scope=getScope();busy=true;refresh.disabled=true;grid.replaceChildren();detail.hidden=true;status.textContent='正在按原权限读取并核对…';try{const data=await load(scope);if(seq!==sequence||JSON.stringify(getScope())!==JSON.stringify(scope))return;const model=buildActionCharts({...data,scope});snapshot={names:new Map(data.profiles.map(p=>[p.id,p.full_name]))};
-  sections=new Map();ownerDistribution(model.distribution);staffCards(model,data.profiles,scope,data.targetCards,data.leadError||model.leadFilterUnsupported,data.targetPeople||[]);sections.set("overview",[...grid.children]);let sectionStart=grid.children.length;
+  sections=new Map();ownerDistribution(model.distribution);regionalChart(model.countries,data.leadError||model.leadFilterUnsupported);grid.children[grid.children.length-1].className+=" regional-share-overview";staffCards(model,data.profiles,scope,data.targetCards,data.leadError||model.leadFilterUnsupported,data.targetPeople||[]);sections.set("overview",[...grid.children]);let sectionStart=grid.children.length;
   chart('商机跟进到期分布','当前未关闭商机；不受新增周期限制。潜客的独立提醒请到客户线索查看。',model.due);
   chart('商机阶段停留时长','当前未关闭商机；按最近进入当前阶段的记录计算，缺失不猜测。',model.stagnation);
   sections.set("followup",[...grid.children].slice(sectionStart));sectionStart=grid.children.length;regionalChart(model.countries,data.leadError||model.leadFilterUnsupported);countryChart(model.countries);sections.set("country",[...grid.children].slice(sectionStart));sectionStart=grid.children.length;

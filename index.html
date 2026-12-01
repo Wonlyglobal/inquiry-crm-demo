@@ -1568,7 +1568,7 @@
     <script>window.CRM_EMBED=(()=>{try{return new URLSearchParams(location.search).get('embed')==='1'&&window.top!==window.self&&window.top.location.origin===location.origin}catch{return false}})();if(window.CRM_EMBED)document.documentElement.classList.add('crm-embed');</script>
     <style>.crm-embed .rail,.crm-embed .top,.crm-embed #ai-assistant-open,.crm-embed #ai-assistant-panel,.crm-embed #world-switch{display:none!important}.crm-embed .app{display:block!important;padding:8px!important;min-height:0!important}.crm-embed .main{padding:0 4px 16px!important}</style>
     <link rel="stylesheet" href="./assets/customer-directory.css?v=20261104-1">
-  <link rel="stylesheet" href="assets/dashboard-action-charts.css?v=20261201-compact2">
+  <link rel="stylesheet" href="assets/dashboard-action-charts.css?v=20261201-country-products3">
   <link rel="stylesheet" href="assets/inquiry-mail-conversation.css?v=20261127-2">
 </head>
   <body>
@@ -2772,7 +2772,7 @@ import {recoveryIntent,recoveryRedirect,cleanRecoveryUrl,observePasswordRecovery
         document.querySelector('#boot').textContent='Grace 正在准备…';
       }
       import {savedWebsiteSignals,signalFieldText,signalSaveFields,generatedWebsiteSignals,renderWebsiteSignalEvidence} from './assets/website-english-signals.mjs?v=20261102-en1';
-      import {mountActionCharts} from "./assets/dashboard-action-charts.mjs?v=20261201-compact2";
+      import {mountActionCharts} from "./assets/dashboard-action-charts.mjs?v=20261201-country-products3";
       import {officialInquiryRows,inquiryOrigins} from './assets/official-inquiries.mjs?v=20261104-directory1';
       import {buildCustomerDirectory,mountCustomerDirectory} from './assets/customer-directory.mjs?v=20261125-country1';
       import {createRealtimeClient} from './assets/agent-realtime-client.mjs?v=20261019-connect3';
@@ -6986,6 +6986,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         }
       }
       async function openInquiryDetailUnsafe(id) {
+        $("#detail-audit-list").replaceChildren();$("#detail-audit-count").textContent="正在读取当前询盘记录…";
         const unreadSnapshot = [...(inquiryUnreadItems.get(id) || [])], unreadUserId = profile?.id;
         detailOriginView = $("#sales-profile-page").classList.contains("hidden")
           ? ($(".nav[data-view].active")?.dataset.view || "dashboard")
@@ -7448,6 +7449,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
           supabase.from("communication_summaries").select("id,source_message_id,summary_zh,latest_customer_request,confirmed_items,pending_items,objections,commitments,risks,recommended_next_step,recommended_follow_up_at,summary_scope,message_count,provider,generation_trigger,created_at").eq("inquiry_id",id).order("created_at",{ascending:false}),
           supabase.from("audit_logs").select("id,actor_id,action,reason,before_data,after_data,created_at").eq("entity_type","inquiry").eq("entity_id",id).order("created_at",{ascending:false}).limit(200),
         ]);
+        if(currentInquiry?.id!==id)return;
         const messages = messagesResult.data;
         if (messagesResult.error) throw messagesResult.error;
         renderAuditTrail(audits||[]);

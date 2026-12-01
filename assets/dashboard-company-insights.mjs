@@ -18,8 +18,9 @@ export function employeeSize(company={}){
 export function demandInsight(row){
  const summary=chineseInquirySummary(row);const review=summary.source==='需人工核对';
  const text=summary.text;const requested=text.match(/(?:需提供|需要)[：:]?([^；。]+)/)?.[1]||'';const labels=review?[]:['产品目录','报价','技术资料','认证及测试资料','图纸','交期','起订量','运输安排','付款及采购条款'].filter(v=>requested.split('、').includes(v));
- const products=review?[]:(text.match(/产品[：:]([^；。]+)/)?.[1]||'').split('、').filter(Boolean);
- return {summary:text,source:summary.source,products:products.length?products:['产品待归类'],labels:labels.length?labels:[review?'需求待核对':'其他 / 需求待补充']};
+ const registered=review?[]:String(row.product_category||'').split(/[;；,，、]/).map(value=>{const rules=[[/fire|防火|耐火/i,'防火门'],[/security|安全|防盗/i,'安全门'],[/smart|智能|指纹/i,'智能锁'],[/wooden|wood doors?|木门/i,'木门'],[/acoustic|隔声|隔音/i,'隔声门'],[/steel|钢质/i,'钢质门'],[/metal door|金属门/i,'金属门']];const evidence=String(row.original_message||'').split(/\n\s*(?:journey|user_journey|page_url|source)\s*[:：]/i)[0];return rules.find(([pattern])=>pattern.test(value)&&(!evidence||pattern.test(evidence)))?.[1]||''}).filter(Boolean);
+ const products=registered.length?[...new Set(registered)]:review?[]:(text.match(/产品[：:]([^；。]+)/)?.[1]||'').split('、').filter(Boolean);
+ return {summary:registered.length?'登记产品：'+registered.join('、')+'；'+text:text,source:summary.source,products:products.length?products:['产品待归类'],labels:labels.length?labels:[review?'需求待核对':'其他 / 需求待补充']};
 }
 export function companyResearchCoverage(company={}){
  company=company||{};

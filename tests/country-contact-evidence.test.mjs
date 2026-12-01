@@ -1,0 +1,7 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {contactCountryEvidence,countryProducts} from '../assets/country-contact-evidence.mjs';
+test('international phone clues retain uncertainty and never substitute ports or company name for location',()=>{
+ const uk=contactCountryEvidence('Best regards\nExample Trading Company Ltd\nTel: +44 7700 900123');assert.equal(uk.clues[0].prefix,'44');assert.match(uk.summary,/所在地仍需核实/);
+ const conflict=contactCountryEvidence('Matrix APL Hongkong\nFOB Shanghai\nWhatsApp:+62000000000 <+62%20000-0000-000>');assert.equal(conflict.clues[0].label,'印度尼西亚');assert.equal(conflict.clues.length,1);assert.match(conflict.summary,/仍需核实/);
+ assert.equal(contactCountryEvidence('FOB Ningbo / Shanghai, company name Hongkong').clues.length,0);assert.equal(contactCountryEvidence('Date 2026-11-29, Phone 1234567890').clues.length,0);assert.equal(contactCountryEvidence('Phone: +1 212 555 0100').clues.length,0);
+});
+test('country product groups preserve row identity, deduplicate repeated labels and keep multi-product demand separate',()=>{const a={id:'a',kind:'inquiry',demand:{products:['防火门','安全门','防火门']}},b={id:'b',kind:'inquiry',demand:{products:['防火门']}};const r=countryProducts([a,b,a]);assert.equal(r[0].count,2);assert.equal(r[0].items[0],a);assert.equal(r.find(x=>x.label==='安全门').count,1);assert.equal(countryProducts([{id:'unknown',kind:'lead'}])[0].label,'产品待归类')});

@@ -24,7 +24,7 @@ test('unsupported lead filters never imply lead zero, and selected member exclud
 class N{constructor(tag){this.tag=tag;this.children=[];this.style={};this.classList={add(){}}}append(...x){this.children.push(...x)}replaceChildren(...x){this.children=x}setAttribute(k,v){this[k]=v}}
 const walk=n=>[n,...n.children.flatMap(walk)];
 test('real controller rejects stale async results, renders safe text and opens exact detail IDs only on user click',async()=>{
- const old=globalThis.document;globalThis.document={createElement:t=>new N(t)};
+ const old=globalThis.document;globalThis.document={createElement:t=>new N(t),createElementNS:(_,t)=>new N(t)};
  try{const host=new N('main');let selected={...scope},resolve,opens=[];const controller=mountActionCharts(host,{getScope:()=>selected,load:()=>new Promise(r=>resolve=r),onInquiry:id=>opens.push(id)});controller.update();const pending=controller.refresh();selected={...scope,sales:'other'};controller.update();resolve({profiles,inquiries:[row('stale')],origins:new Map(),history:[],leads:[]});await pending;assert.equal(walk(host).some(n=>n.textContent==='stale'),false);
  const good=mountActionCharts(host,{getScope:()=>scope,load:async()=>({profiles,inquiries:[row('<script>bad</script>')],origins:new Map(),history:[],leads:[]}),onInquiry:id=>opens.push(id)});await good.refresh();assert.deepEqual(opens,[]);const bar=walk(host).find(n=>n['aria-label']?.includes('来源待核对'));bar.onclick();const detailButton=walk(host).find(n=>n.textContent==='查看商机');detailButton.onclick();assert.deepEqual(opens,['<script>bad</script>']);assert.equal(walk(host).some(n=>n.tag==='script'),false);
  }finally{globalThis.document=old}
@@ -46,14 +46,34 @@ test('country distribution canonicalizes aliases, deduplicates company IDs but n
  assert.match(formatEstimate([{amount:null,currency:'USD'},{amount:-1,currency:'USD'},{amount:2,currency:null}]),/3条/);
 });
 test('country row drilldown matches counts and retains country, original amount and exact record identity',async()=>{
- const old=globalThis.document;globalThis.document={createElement:t=>new N(t)};
+ const old=globalThis.document;globalThis.document={createElement:t=>new N(t),createElementNS:(_,t)=>new N(t)};
  try{const host=new N('main');let opened;const control=mountActionCharts(host,{getScope:()=>scope,load:async()=>({profiles,inquiries:[row('sa',{company_id:'c',target_country:'Saudi Arabia',estimated_amount:123,currency:'USD'})],origins:new Map([['sa','official']]),leads:[]}),onInquiry:id=>opened=id});await control.refresh();const b=walk(host).find(n=>n['aria-label']==='沙特阿拉伯 官方询盘 1条，查看明细');assert.ok(b);b.onclick();assert.ok(walk(host).some(n=>n.textContent==='USD 123'));walk(host).find(n=>n.textContent==='查看商机').onclick();assert.equal(opened,'sa');}finally{globalThis.document=old}
 });
 
 test('country charts separate types, size bars by record count, expose hover/focus metrics and preserve click drilldown',async()=>{
- const old=globalThis.document;globalThis.document={createElement:t=>new N(t)};
+ const old=globalThis.document;globalThis.document={createElement:t=>new N(t),createElementNS:(_,t)=>new N(t)};
  try{const host=new N('main');const control=mountActionCharts(host,{getScope:()=>scope,load:async()=>({profiles,inquiries:[row('a',{company_id:'c',target_country:'Saudi Arabia',estimated_amount:100,currency:'USD'}),row('b',{company_id:'c',target_country:'沙特',estimated_amount:200,currency:'CNY'})],origins:new Map([['a','official'],['b','official']]),leads:[{id:'l',sales_id:'s',recorded_at:'2026-11-02',country:'沙特',estimated_amount:10,currency:'CNY'}]})});await control.refresh();
  const all=walk(host);assert.ok(all.some(n=>n['aria-label']==='官方询盘国家分布'));assert.ok(all.some(n=>n['aria-label']==='未转化潜客国家分布'));const official=all.find(n=>n['aria-label']==='沙特阿拉伯 官方询盘 2条，查看明细');assert.match(official['aria-description'],/客户数：1家/);assert.match(official['aria-description'],/CNY 200；USD 100/);const lead=all.find(n=>n['aria-label']==='沙特阿拉伯 未转化潜客 1条，查看明细');assert.match(lead['aria-description'],/商机数：0条（未转化）/);assert.ok(walk(official).some(n=>n.style.width==='100%'));official.onclick();assert.ok(walk(host).some(n=>n.textContent==='沙特阿拉伯 / 官方询盘 · 2条'));
  const css=fs.readFileSync(new URL('../assets/dashboard-action-charts.css',import.meta.url),'utf8');assert.match(css,/:hover \.country-chart-tooltip/);assert.match(css,/:focus-visible \.country-chart-tooltip/);assert.match(css,/\.country-chart-grid\{grid-template-columns:1fr/);
+ }finally{globalThis.document=old}
+});
+test('company insight source switch isolates panels and exact drilldown safely expands original evidence',async()=>{
+ const old=globalThis.document;globalThis.document={createElement:t=>new N(t),createElementNS:(_,t)=>new N(t)};
+ try{const host=new N('main'),opens=[];const controller=mountActionCharts(host,{getScope:()=>scope,load:async()=>({profiles,history:[],leads:[],inquiries:[row('o',{original_message:'Please quote security doors. <script>private</script>'}),row('p',{original_message:'Please send a catalogue.'})],origins:new Map([['o','official'],['p','personal']])}),onInquiry:id=>opens.push(id)});await controller.refresh();
+ const select=walk(host).find(n=>n['aria-label']==='公司规模与需求数据类型');assert.equal(select.value,'官方询盘');
+ const panels=walk(host).filter(n=>n.className==='action-chart-card');const official=panels.find(n=>n.children.some(x=>x.textContent==='具体需求 · 官方询盘'));const personal=panels.find(n=>n.children.some(x=>x.textContent==='具体需求 · 个人商机'));assert.equal(official.hidden,false);assert.equal(personal.hidden,true);
+ walk(official).find(n=>n.tag==='button').onclick();assert.ok(walk(host).some(n=>n.tag==='pre'&&n.textContent.includes('<script>private</script>')));assert.equal(walk(host).some(n=>n.tag==='script'),false);walk(host).filter(n=>n.textContent==='查看商机').at(-1).onclick();assert.deepEqual(opens,['o']);
+ select.value='个人商机';select.onchange();assert.equal(official.hidden,true);assert.equal(personal.hidden,false);assert.ok(walk(host).find(n=>n.className==='action-chart-detail').hidden);
+ }finally{globalThis.document=old}
+});
+test('businessperson master/detail shows one selected profile and keeps each provenance drilldown separate',async()=>{
+ const old=globalThis.document;globalThis.document={createElement:t=>new N(t),createElementNS:(_,t)=>new N(t)};
+ try{const host=new N('main'),controller=mountActionCharts(host,{getScope:()=>scope,load:async()=>({profiles,history:[],leads:[],inquiries:[row('o'),row('p',{owner_id:'other'})],origins:new Map([['o','official'],['p','personal']]),targetCards:[]})});await controller.refresh();
+ const selector=walk(host).find(n=>n['aria-label']==='选择业务员查看数据');assert.equal(selector.children.length,2);const cards=()=>walk(host).filter(n=>n.className==='staff-card');assert.equal(cards().length,1);assert.ok(walk(cards()[0]).some(n=>n.textContent==='业务员甲'));selector.children[1].onclick();assert.equal(cards().length,1);assert.ok(walk(cards()[0]).some(n=>n.textContent==='业务员乙'));assert.ok(walk(host).some(n=>n['aria-label']==='业务员乙 个人商机 1条，查看明细'));assert.ok(walk(cards()[0]).some(n=>n.textContent==='目标未设置'));
+ }finally{globalThis.document=old}
+});
+test('owner chart paginates ten people, labels each person once per plot and shares exact underlying rows with table mode',async()=>{
+ const old=globalThis.document;globalThis.document={createElement:t=>new N(t),createElementNS:(_,t)=>new N(t)};
+ try{const host=new N('main'),ps=Array.from({length:11},(_,i)=>({id:'p'+i,full_name:'业务员'+i})),rows=ps.map(p=>row(p.id,{owner_id:p.id}));const controller=mountActionCharts(host,{getScope:()=>scope,load:async()=>({profiles:ps,history:[],leads:[],inquiries:rows,origins:new Map(rows.map(r=>[r.id,'official']))})});await controller.refresh();const panel=walk(host).find(n=>n.className?.includes('owner-distribution'));assert.equal(walk(panel).filter(n=>n.tag==='rect').length,10);const next=walk(panel).find(n=>n.textContent==='下一页业务员');next.onclick();assert.equal(walk(panel).filter(n=>n.tag==='rect').length,1);walk(panel).find(n=>n.textContent==='查看表格').onclick();assert.equal(walk(panel).find(n=>n.tag==='table').hidden,false);assert.equal(walk(panel).find(n=>n.tag==='svg').style.display,'none');
  }finally{globalThis.document=old}
 });

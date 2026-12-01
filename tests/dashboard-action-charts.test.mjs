@@ -57,3 +57,12 @@ test('country charts separate types, size bars by record count, expose hover/foc
  const css=fs.readFileSync(new URL('../assets/dashboard-action-charts.css',import.meta.url),'utf8');assert.match(css,/:hover \.country-chart-tooltip/);assert.match(css,/:focus-visible \.country-chart-tooltip/);assert.match(css,/\.country-chart-grid\{grid-template-columns:1fr/);
  }finally{globalThis.document=old}
 });
+test('company insight source switch isolates panels and exact drilldown safely expands original evidence',async()=>{
+ const old=globalThis.document;globalThis.document={createElement:t=>new N(t)};
+ try{const host=new N('main'),opens=[];const controller=mountActionCharts(host,{getScope:()=>scope,load:async()=>({profiles,history:[],leads:[],inquiries:[row('o',{original_message:'Please quote security doors. <script>private</script>'}),row('p',{original_message:'Please send a catalogue.'})],origins:new Map([['o','official'],['p','personal']])}),onInquiry:id=>opens.push(id)});await controller.refresh();
+ const select=walk(host).find(n=>n['aria-label']==='公司规模与需求数据类型');assert.equal(select.value,'官方询盘');
+ const panels=walk(host).filter(n=>n.className==='action-chart-card');const official=panels.find(n=>n.children.some(x=>x.textContent==='具体需求 · 官方询盘'));const personal=panels.find(n=>n.children.some(x=>x.textContent==='具体需求 · 个人商机'));assert.equal(official.hidden,false);assert.equal(personal.hidden,true);
+ walk(official).find(n=>n.tag==='button').onclick();assert.ok(walk(host).some(n=>n.tag==='pre'&&n.textContent.includes('<script>private</script>')));assert.equal(walk(host).some(n=>n.tag==='script'),false);walk(host).filter(n=>n.textContent==='查看商机').at(-1).onclick();assert.deepEqual(opens,['o']);
+ select.value='个人商机';select.onchange();assert.equal(official.hidden,true);assert.equal(personal.hidden,false);assert.ok(walk(host).find(n=>n.className==='action-chart-detail').hidden);
+ }finally{globalThis.document=old}
+});

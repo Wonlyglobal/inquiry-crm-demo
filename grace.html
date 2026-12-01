@@ -2729,6 +2729,7 @@
     <script type="module">
 import {readAnswerStream} from './assets/grace-answer-stream.mjs';
 import {recoveryIntent,recoveryRedirect,cleanRecoveryUrl,observePasswordRecovery} from "./assets/password-recovery.mjs?v=20261116-recovery1";
+      import {memberAvatarColor} from "./assets/member-avatar-color.mjs?v=20261201-1";
       import {monthlyDashboardRange,shanghaiMonth,bindDashboardMonth} from "./assets/dashboard-month-period.mjs?v=20261201-1";
       import {loadBrowserScript} from "./assets/browser-dependency.mjs?v=20261105-local1";
       import {trendPointText,bindTrendTooltips} from "./assets/trend-tooltip.mjs?v=20261125-2";
@@ -3034,6 +3035,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
       function setMemberAvatar(element, member, fallback = "成") {
         if (!element) return;
         element.replaceChildren();
+        element.style.background=memberAvatarColor(member);element.style.color="#fff";
         const url = String(member?.avatar_url || "").trim();
         if (url) {
           const image = document.createElement("img");

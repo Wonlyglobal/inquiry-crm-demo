@@ -1,3 +1,4 @@
+import {loadCatalogFoldout,foldoutNamingQuestion,foldoutNamingReply,foldoutPageReply} from './catalog-foldout.mjs';
 import {namedMaterialRequest,namedMaterialReply} from './named-material.mjs';
 import {learningQuestion,learningReply} from './learning-questions.mjs';
 import {companyListingTurn,companyListingAnswer} from './company-listing-turn.mjs';
@@ -382,12 +383,19 @@ async function handleAgent(req:Request,nested=false,onDelta?:(text:string)=>void
     return json({answer:reply.answer,provider:'internal',model:'learning-material',context:{route:'materials',status:reply.status}});
    }
    if(!guest&&namedFile){
-    const data=gateMaterialEvidence(await loadFullMaterials({...materialConfig,question:namedFile.kind==='content'?namedFile.subject:namedFile.name,exactName:namedFile.name,recoverConnection:true}));
-    const result=namedMaterialReply(data,namedFile,targetedMaterialAnswer);
+    const data=gateMaterialEvidence(await loadFullMaterials({...materialConfig,question:namedFile.subject||namedFile.name,exactName:namedFile.name,recoverConnection:true}));
+    const foldout=namedFile.kind==='model_page'?await loadCatalogFoldout(admin,()=>data,namedFile.name).catch(()=>null):null;
+    const result=foldout?foldoutPageReply(foldout,namedFile.page):namedMaterialReply(data,namedFile,targetedMaterialAnswer);
     const {error}=await admin.from('audit_logs').insert({actor_id:user.id,entity_type:'profile',entity_id:user.id,action,after_data:{operation:'named_material_lookup',kind:namedFile.kind,status:data.status,source_count:result?.materials.length||0,external_model_called:false},reason:'按现有物料权限查找用户指定的文件并引用可定位原文'});
     if(error)return json({error:'调用审计失败'},503);
     if(!result)return json({error:'物料库暂时未能读取，请稍后重试。',code:'material_connection_unavailable'},503);
     return json({...result,provider:'internal',model:'named-material',context:{route:'materials',material_question:input.question.slice(0,500)},ticket:await ticket({user:user.id,persona:input.persona,text:'资料查找结果已显示。',expires:Date.now()+300000},key)});
+   }
+   if(!guest&&foldoutNamingQuestion(input.question)){
+    const foldout=await loadCatalogFoldout(admin,exactName=>loadFullMaterials({...materialConfig,question:exactName,exactName})).catch(()=>null);
+    const {error}=await admin.from('audit_logs').insert({actor_id:user.id,entity_type:'profile',entity_id:user.id,action,after_data:{operation:'smart_lock_export_naming',source_count:foldout?1:0},reason:'按现有物料权限核对海外版智能锁型号命名'});
+    if(error)return json({error:'调用审计失败'},503);
+    return json({answer:foldoutNamingReply(foldout),materials:foldout?[foldout.file]:[],provider:'internal',model:'smart-lock-foldout',context:{route:'materials'}});
    }
    if(!guest&&catalogueReference){
     const answer=catalogueReference.certificationBoundary
@@ -664,7 +672,13 @@ async function handleAgent(req:Request,nested=false,onDelta?:(text:string)=>void
      }
     }
     if(answer){
-     const modelList=answeredFromPages?null:conciseCatalogList(intent,catalog,supplementary);
+     const lockList=intent?.kind==='list'&&intent.categories.length===1&&intent.categories[0]==='smart_lock';
+     const foldout=lockList?await loadCatalogFoldout(admin,exactName=>loadFullMaterials({...materialConfig,question:exactName,exactName})).catch(()=>null):null;
+     const globalModels=foldout?.products.filter(row=>foldout.exportSuffix&&row.model.endsWith(foldout.exportSuffix))||[];
+     const foldoutModels=foldout?.exportSuffix&&/海外|出口|国际版|global|overseas/i.test(catalogQuestion)?globalModels:foldout?.products||[];
+     const listCatalog=foldout&&catalog?{...catalog,products:[...foldoutModels,...catalog.products],exportSuffix:foldout.exportSuffix,sources:[foldout.source,...catalog.sources]}:catalog;
+     const modelList=answeredFromPages&&!lockList?null:conciseCatalogList(intent,listCatalog,supplementary);
+     if(foldout&&modelList)related=[{asset:foldout.file}];
      const presentedAnswer=modelList??presentMaterialAnswer(answer,input.question,catalog,{projectNames:intent?.kind==='projects'});
      const {error}=await admin.from('audit_logs').insert({actor_id:user.id,entity_type:'profile',entity_id:user.id,action,after_data:{operation:'catalog_knowledge',persona:input.persona,provider:'internal',kind:intent?.kind||'model_lookup_unavailable',models:(intent?.models||[]).slice(0,4),categories:(intent?.categories||[]).slice(0,2)},reason:'读取私有海外画册摘录，本地展示，不发送外部模型'});if(error)return json({error:'调用审计失败'},503);return json({answer:presentedAnswer,materials:related.map((r:any)=>r.asset),provider:'internal',model:'wonly-catalog',context:{route:'catalog',catalog_status:fullSearch?.status||'unavailable',material_search_status:supplementary?.status||null,search_coverage:fullSearch?.coverage||null,kind:intent?.kind||(fullSearch?'full_index_search':'model_lookup_unavailable'),edition:catalog?.sources?.[0]?.edition||null,material_question:'画册检索：'+catalogQuestion.slice(0,480),model_choices:intent?.kind==='model_choices'?intent.models:[]},ticket:await ticket({user:user.id,persona:input.persona,text:'内部检索范围、来源和缺口在窗口里。',expires:Date.now()+300000},key)});}}
    materialTurn=contextTurn;route=knowledgeRoute(materialTurn.question,input.history);if(videoSources)route.materials=true;if(guest){route={...route,mode:'general',materials:false,crm:false,seo:false,social:false,research:false,knowledge:false};}if(route.materials){route.crm=route.seo=route.social=route.research=route.knowledge=false;route.publicQuery='';}const bgIntent=route.materials?{countries:[],company:false,market:false}:backgroundIntent(materialTurn.question);if(bgIntent.market&&route.mode==='business'){route.research=route.crm=route.knowledge=true;}const skipped={status:'not_requested'};

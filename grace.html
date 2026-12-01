@@ -1568,7 +1568,7 @@
     <script>window.CRM_EMBED=(()=>{try{return new URLSearchParams(location.search).get('embed')==='1'&&window.top!==window.self&&window.top.location.origin===location.origin}catch{return false}})();if(window.CRM_EMBED)document.documentElement.classList.add('crm-embed');</script>
     <style>.crm-embed .rail,.crm-embed .top,.crm-embed #ai-assistant-open,.crm-embed #ai-assistant-panel,.crm-embed #world-switch{display:none!important}.crm-embed .app{display:block!important;padding:8px!important;min-height:0!important}.crm-embed .main{padding:0 4px 16px!important}</style>
     <link rel="stylesheet" href="./assets/customer-directory.css?v=20261104-1">
-  <link rel="stylesheet" href="assets/dashboard-action-charts.css?v=20261201-useful9">
+  <link rel="stylesheet" href="assets/dashboard-action-charts.css?v=20261201-ledger1">
   <link rel="stylesheet" href="assets/inquiry-mail-conversation.css?v=20261127-2">
 </head>
   <body>
@@ -1724,6 +1724,7 @@
             </div>
           </div>
           <div id="dashboard-load-state" class="dashboard-load-state hidden" role="status" aria-live="polite"><span id="dashboard-load-state-text"></span><button id="dashboard-retry" class="ghost" type="button">重新加载</button></div>
+          <section id="dashboard-inquiry-ledger" class="card current-dashboard-block" aria-label="询盘跟进总表"><h2>询盘跟进总表</h2><p>正在按当前筛选读取询盘…</p></section>
           <section id="dashboard-inquiry-overview" class="current-dashboard-block" aria-label="询盘与跟进概况">
             <div class="dashboard-chart-utilities"><details><summary>统计口径</summary><p id="dashboard-inquiry-period" class="hint">正在读取统计周期…</p></details><div class="dashboard-inquiry-detail-shortcut"><span>官方询盘明细</span><button type="button" class="kpi-value official-count-button" id="kpi-total" disabled aria-haspopup="dialog" aria-label="查看新增官方询盘明细">—</button><small id="dashboard-merge-summary" class="hint" role="status">合并数量待核对</small></div></div>
           <div class="kpis dashboard-kpis current-dashboard-block dashboard-kpis-retired" hidden aria-hidden="true">
@@ -2767,7 +2768,8 @@ import {recoveryIntent,recoveryRedirect,cleanRecoveryUrl,observePasswordRecovery
       import {savedWebsiteSignals,signalFieldText,signalSaveFields,generatedWebsiteSignals,renderWebsiteSignalEvidence} from './assets/website-english-signals.mjs?v=20261102-en1';
       import {trendPeriod} from "./assets/dashboard-trend-period.mjs?v=20261201-period1";
       import {isSalesContributor} from "./assets/staff-participation.mjs?v=20261201-1";
-      import {mountActionCharts} from "./assets/dashboard-action-charts.mjs?v=compact12-20261201-useful9";
+      import {receiptIndex} from './assets/dashboard-inquiry-ledger.mjs?v=20261201-1';
+      import {mountActionCharts} from "./assets/dashboard-action-charts.mjs?v=ledger1-20261201-useful9";
       import {officialInquiryRows,inquiryOrigins} from './assets/official-inquiries.mjs?v=20261104-directory1';
       import {buildCustomerDirectory,mountCustomerDirectory} from './assets/customer-directory.mjs?v=20261125-country1';
       import {createRealtimeClient} from './assets/agent-realtime-client.mjs?v=20261019-connect3';
@@ -6282,13 +6284,15 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         if(records.error||fields.error||times.error||evidence.error)throw Error("chart_read_failed");
         const byId=new Map((fields.data||[]).map(r=>[r.id,r])),evidenceById=new Map((evidence.data||[]).map(r=>[r.id,r]));const inquiries=(records.data||[]).map(r=>({...r,...byId.get(r.id),...evidenceById.get(r.id)}));
         const origins=await inquiryOrigins(inquiries,(name,args)=>supabase.rpc(name,args));
+        const receiptRows=[];let receiptError=false;const officialIds=inquiries.filter(r=>origins.get(r.id)==="official").map(r=>r.id);
+        for(let offset=0;offset<officialIds.length;offset+=200){const ids=officialIds.slice(offset,offset+200);const result=await loadModuleRowsPaged((from,to)=>supabase.from("email_intake").select("id,inquiry_id,received_at").in("inquiry_id",ids).order("id").range(from,to));if(result.error){receiptError=true;break}receiptRows.push(...(result.data||[]));}const receiptTimes=receiptIndex(receiptRows);inquiries.forEach(r=>r.receipt_at=receiptTimes.get(r.id)||null);
         const leads=new Map();let leadError=false;
         // Keep the existing 93-day RPC contract. Annual views use at most four bounded reads.
         if(scope.to-scope.from>366*86400000)leadError=true;
         else try{const date=v=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(v));let start=scope.from;while(start<=scope.to){const end=Math.min(scope.to,start+92*86400000);const result=await supabase.rpc("sales_lead_workspace",{from_day:date(start),to_day:date(end)});if(result.error||!Array.isArray(result.data?.leads))throw Error("lead_read_failed");for(const row of result.data.leads)leads.set(row.id,row);start=new Date(date(end)+"T00:00:00+08:00").getTime()+86400000;}}catch{leadError=true;leads.clear()}
-        return {inquiries:inquiries.filter(r=>origins.has(r.id)),origins,history:times.data||[],profiles:dashboardState.profiles||[],leads:[...leads.values()],leadError,targetCards:dashboardState.targetProgressCards,targetPeople:dashboardState.targetPeople||[]};
+        return {inquiries:inquiries.filter(r=>origins.has(r.id)),origins,history:times.data||[],profiles:dashboardState.profiles||[],leads:[...leads.values()],leadError,receiptError,targetCards:dashboardState.targetProgressCards,targetPeople:dashboardState.targetPeople||[]};
       }
-      function updateActionCharts(){const host=$("#dashboard-action-charts");if(!host)return;host.hidden=!["owner","sales_manager","sales"].includes(profile?.role);if(host.hidden)return;actionChartsController??=mountActionCharts(host,{getScope:actionChartsScope,load:loadActionCharts,onInquiry:id=>openInquiryDetail(id),onLead:(id,item)=>window.open('sales-leads.html?lead='+encodeURIComponent(id)+'&recorded='+encodeURIComponent(new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(item.time))),'_blank','noopener,noreferrer')});actionChartsController.update();void actionChartsController.refresh()}
+      function updateActionCharts(){const host=$("#dashboard-action-charts");if(!host)return;host.hidden=!["owner","sales_manager","sales"].includes(profile?.role);if($("#dashboard-inquiry-ledger"))$("#dashboard-inquiry-ledger").hidden=host.hidden;if(host.hidden)return;actionChartsController??=mountActionCharts(host,{ledgerHost:$("#dashboard-inquiry-ledger"),getScope:actionChartsScope,load:loadActionCharts,onInquiry:id=>openInquiryDetail(id),onLead:(id,item)=>window.open('sales-leads.html?lead='+encodeURIComponent(id)+'&recorded='+encodeURIComponent(new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(item.time))),'_blank','noopener,noreferrer')});actionChartsController.update();void actionChartsController.refresh()}
       function renderDashboard(rows, profiles, history, followups) {
         const costs=dashboardState.costs||[], targets=dashboardState.targets||[],audits=dashboardState.audits||[],rates=dashboardState.rates||[];
         dashboardState={...dashboardState,rows,profiles,history,followups,costs,targets,audits,rates};

@@ -17,3 +17,4 @@ test('line-wrapped country claims normalize before public search validation',()=
  const c=mailCompanyIdentity('Greetings from MSB Company in Riyadh, Saudi Arabia.\nWe are MSB Company, an established Saudi entity based in Riyadh, Kingdom of\nSaudi Arabia, actively seeking partnerships.');
  assert.equal(c.company,'MSB Company');assert.doesNotMatch(c.location,/[\n\r]/);assert.match(c.location,/Kingdom of Saudi Arabia/);
 });
+test('blank company and country fields never consume the next form label as an identity',()=>{const r=mailCompanyIdentity('name : Example Person\ncompany : \njob_title : \ncountry : Spain\nemail : example@example.test');assert.equal(r.company,'');assert.equal(r.status,'missing');assert.equal(r.location,'Spain');const e=mailCompanyIdentity('company : \njob_title : Sales Manager\ncountry : \nemail : example@example.test');assert.equal(e.company,'');assert.equal(e.location,'');});

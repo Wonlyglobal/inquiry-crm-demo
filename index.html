@@ -6210,7 +6210,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         const statsProfiles = [...allowedProfiles.filter(p => isSalesContributor(p))];
         if (!selectedSales) (targetPeople || []).filter(p => p.profile_id&&(!selectedTeam || p.department === selectedTeam)).forEach(person => {
           const mapped = profiles.find(p => p.id === person.profile_id);
-          if (mapped && !statsProfiles.some(p => (p.id && p.id === mapped.id) || (!p.id && p.full_name === mapped.full_name))) statsProfiles.push(mapped);
+          if (mapped && isSalesContributor(mapped) && !statsProfiles.some(p => (p.id && p.id === mapped.id) || (!p.id && p.full_name === mapped.full_name))) statsProfiles.push(mapped);
         });
         if (!statsProfiles.length && !selectedSales) directory.forEach(p => statsProfiles.push(p));
         const change = (current, previous) => previous === 0 ? (current === 0 ? 0 : null) : (current - previous) / Math.abs(previous) * 100;
@@ -6310,7 +6310,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         $("#hero-sales-period").textContent={today:"今日",week:"本周",month:"本月",quarter:"本季度",year:"本年度",all:"全部历史",custom:"自定义周期",archive_month:$("#dashboard-summary-month").value+" 月度总结"}[type]||"当前周期";
         const minSamples={today:1,week:3,month:5,quarter:10,year:20,custom:1,archive_month:5};
         const valueChange=(current,previous,lowerBetter=false)=>previous===0?(current===0?0:null):(current-previous)/Math.abs(previous)*100*(lowerBetter?-1:1);
-        const directoryProfiles=profiles.filter(p=>isSalesContributor(p)),targetDirectory=(dashboardState.targetPeople||[]).filter(p=>p.profile_id&&(!selectedTeam||p.department===selectedTeam)).map(p=>profiles.find(x=>x.id===p.profile_id)).filter(Boolean),statsProfiles=[...allowedProfiles.filter(p=>isSalesContributor(p))];
+        const directoryProfiles=profiles.filter(p=>isSalesContributor(p)),targetDirectory=(dashboardState.targetPeople||[]).filter(p=>p.profile_id&&(!selectedTeam||p.department===selectedTeam)).map(p=>profiles.find(x=>x.id===p.profile_id)).filter(isSalesContributor),statsProfiles=[...allowedProfiles.filter(p=>isSalesContributor(p))];
         if(!selectedSales)targetDirectory.forEach(p=>{if(!statsProfiles.some(x=>x.id&&x.id===p.id||!x.id&&x.full_name===p.full_name))statsProfiles.push(p)});
         if(!statsProfiles.length&&!selectedSales)directoryProfiles.forEach(p=>statsProfiles.push(p));
         const stats=statsProfiles.map(p=>{
@@ -8882,7 +8882,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
       $("#run-business-research").addEventListener("click", async () => {
         if (!currentInquiry || autonomousResearchInquiryId) return;
         const id=currentInquiry.id, button=$("#run-business-research");
-        const {mailCompanyIdentity,identitySummary}=await import("./assets/mail-company-identity.mjs?v=20261125-2");
+        const {mailCompanyIdentity,identitySummary}=await import("./assets/mail-company-identity.mjs?v=20261201-fields3");
         if(currentInquiry?.id!==id)return;
         const claimed=mailCompanyIdentity(currentInquiry.original_message||"");
         if(claimed.status==="missing"){

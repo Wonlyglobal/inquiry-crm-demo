@@ -103,30 +103,38 @@ function cataloguePages(rows,editions){
 
 export function conciseCatalogList(intent,catalog,supplementary){
  if(intent?.kind!=='list'||!catalog)return null;
+ const smartLocks=intent.categories.length===1&&intent.categories[0]==='smart_lock';
+ const suffix=smartLocks&&catalog.exportSuffix==='-G'?catalog.exportSuffix:'';
  const models=new Map();
  for(const row of catalog.products||[]){
   if(!intent.categories.includes(row.category)||typeof row.model!=='string'||!row.model.trim())continue;
-  const key=row.model.toUpperCase().replace(/[\s_-]/g,'');
-  if(!models.has(key))models.set(key,[]);
-  models.get(key).push(row);
+  const original=row.model.replace(/\s+/g,' ').trim();
+  const legacy=suffix&&row.catalog!==FOLDOUT_CATALOGUE&&!original.toUpperCase().endsWith(suffix);
+  const display=legacy?original+suffix:original;
+  const key=display.toUpperCase().replace(/[\s_-]/g,'');
+  if(!models.has(key))models.set(key,{display,rows:[]});
+  models.get(key).rows.push({...row,legacyOriginal:legacy?original:''});
  }
  if(!models.size)return '这次画册索引未找到可确认的型号，暂时不能列出；不代表没有对应产品。';
  const shown=[...models.values()].slice(0,12);
- const smartLocks=intent.categories.length===1&&intent.categories[0]==='smart_lock';
  const sources=[];
  const modelSources=[];
  const comparedCatalogues=new Set();
  const editions=new Map((catalog.sources||[]).map(({id,edition})=>[id,edition]));
- const entries=shown.map((rows,index)=>{
+ const entries=shown.map(({rows,display:model},index)=>{
   const cited=rows.filter(row=>TITLES[row.catalog]&&Number.isInteger(row.page));
   sources.push(...cited);
-  const model=rows[0].model.replace(/\s+/g,' ').trim();
   if(smartLocks){
    const {type,lines}=lockDetails(cited);
    const titles=new Set(cited.map(row=>TITLES[row.catalog]));
    if(titles.size>1)for(const title of titles)comparedCatalogues.add(title);
-   if(cited.length)modelSources.push(`来源：${model} · ${cataloguePages(cited,editions)}`);
-   return [`${index+1}. ${model}${type?`（${type}）`:''}`,...lines].join('\n');
+   if(cited.length){
+    const originalNames=[...new Set(cited.map(row=>row.legacyOriginal).filter(Boolean))];
+    modelSources.push(`来源：${model} · ${cataloguePages(cited,editions)}${originalNames.length?`（旧画册原名 ${originalNames.join('、')}）`:''}`);
+   }
+   const global=rows.some(row=>row.catalog===FOLDOUT_CATALOGUE&&catalog.exportSuffix&&row.model.endsWith(catalog.exportSuffix));
+   const label=[global?'海外版':rows.some(row=>row.legacyOriginal)?'旧画册型号，按新规则标注':'',type].filter(Boolean).join(' · ');
+   return [`${index+1}. ${model}${label?`（${label}）`:''}`,...lines].join('\n');
   }
   const feature=cited.map(row=>modelFeature(row.specs)).find(Boolean);
   return [`${index+1}. ${model}`,feature].filter(Boolean).join('\n');
@@ -135,7 +143,8 @@ export function conciseCatalogList(intent,catalog,supplementary){
  const summary=`收录 ${models.size} 个型号`+(models.size>shown.length?`，先列 ${shown.length} 个。`:'。');
  const foldoutNote=sources.some(row=>row.catalog===FOLDOUT_CATALOGUE)?'先列正式折页中的型号，再补充其他画册的型号。':'';
  const method=comparedCatalogues.size?`已对照${[...comparedCatalogues].join('、')}中的同型号资料。各画册的配置写法有差异时逐项列出。`:'';
- const intro=smartLocks?`王力海外画册${summary}${foldoutNote}${method}选型时可先比较识别方式、猫眼和远程功能，再核对锁体适配。`:`画册${summary}`;
+ const naming=catalog.exportSuffix==='-G'?'按最新命名规则，王力海外版智能锁型号统一以 -G 结尾。旧画册型号按新规则补后缀，出处保留原名。':'';
+ const intro=smartLocks?`王力海外画册${summary}${naming}${foldoutNote}${method}选型时可先比较识别方式、猫眼和远程功能，再核对锁体适配。`:`画册${summary}`;
  const status=supplementary?.status==='available'?'画册索引尚未人工核验。':'画册索引尚未人工核验，物料库补充检索未完成。';
  const citations=smartLocks&&modelSources.length?[...modelSources,`来源：${status}`]:[`来源：${refs||'已收录版本'}。${status}`];
  return `${intro}\n\n${entries.join('\n\n')}\n\n${citations.join('\n')}`;

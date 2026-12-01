@@ -1,4 +1,4 @@
-import {loadCatalogFoldout,foldoutPageReply} from './catalog-foldout.mjs';
+import {loadCatalogFoldout,foldoutNamingQuestion,foldoutNamingReply,foldoutPageReply} from './catalog-foldout.mjs';
 import {namedMaterialRequest,namedMaterialReply} from './named-material.mjs';
 import {learningQuestion,learningReply} from './learning-questions.mjs';
 import {companyListingTurn,companyListingAnswer} from './company-listing-turn.mjs';
@@ -391,6 +391,12 @@ async function handleAgent(req:Request,nested=false,onDelta?:(text:string)=>void
     if(!result)return json({error:'物料库暂时未能读取，请稍后重试。',code:'material_connection_unavailable'},503);
     return json({...result,provider:'internal',model:'named-material',context:{route:'materials',material_question:input.question.slice(0,500)},ticket:await ticket({user:user.id,persona:input.persona,text:'资料查找结果已显示。',expires:Date.now()+300000},key)});
    }
+   if(!guest&&foldoutNamingQuestion(input.question)){
+    const foldout=await loadCatalogFoldout(admin,exactName=>loadFullMaterials({...materialConfig,question:exactName,exactName})).catch(()=>null);
+    const {error}=await admin.from('audit_logs').insert({actor_id:user.id,entity_type:'profile',entity_id:user.id,action,after_data:{operation:'smart_lock_export_naming',source_count:foldout?1:0},reason:'按现有物料权限核对海外版智能锁型号命名'});
+    if(error)return json({error:'调用审计失败'},503);
+    return json({answer:foldoutNamingReply(foldout),materials:foldout?[foldout.file]:[],provider:'internal',model:'smart-lock-foldout',context:{route:'materials'}});
+   }
    if(!guest&&catalogueReference){
     const answer=catalogueReference.certificationBoundary
      ?'不能。单项锁芯测试指标不能证明所有型号都取得海外认证。请按具体型号、配置和目标市场核对有效证书或检测报告。'
@@ -668,7 +674,9 @@ async function handleAgent(req:Request,nested=false,onDelta?:(text:string)=>void
     if(answer){
      const lockList=intent?.kind==='list'&&intent.categories.length===1&&intent.categories[0]==='smart_lock';
      const foldout=lockList?await loadCatalogFoldout(admin,exactName=>loadFullMaterials({...materialConfig,question:exactName,exactName})).catch(()=>null):null;
-     const listCatalog=foldout&&catalog?{...catalog,products:[...foldout.products,...catalog.products],sources:[foldout.source,...catalog.sources]}:catalog;
+     const globalModels=foldout?.products.filter(row=>foldout.exportSuffix&&row.model.endsWith(foldout.exportSuffix))||[];
+     const foldoutModels=foldout?.exportSuffix&&/海外|出口|国际版|global|overseas/i.test(catalogQuestion)?globalModels:foldout?.products||[];
+     const listCatalog=foldout&&catalog?{...catalog,products:[...foldoutModels,...catalog.products],exportSuffix:foldout.exportSuffix,sources:[foldout.source,...catalog.sources]}:catalog;
      const modelList=answeredFromPages&&!lockList?null:conciseCatalogList(intent,listCatalog,supplementary);
      if(foldout&&modelList)related=[{asset:foldout.file}];
      const presentedAnswer=modelList??presentMaterialAnswer(answer,input.question,catalog,{projectNames:intent?.kind==='projects'});

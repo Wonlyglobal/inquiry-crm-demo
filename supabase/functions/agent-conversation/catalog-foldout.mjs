@@ -4,6 +4,18 @@ const INDEX={bucket:'agent-private-knowledge',path:'smart-lock-foldout-current-v
 const MODEL=/^[A-Z]{1,4}\s?\d{1,4}(?:\s?(?:Pro|Max|Lite|Plus))?(?:-[A-Z0-9]{1,6})?$/i;
 export const FOLDOUT_CATALOGUE='smart-lock-foldout';
 
+export function foldoutNamingQuestion(value){
+ const q=String(value||'').normalize('NFKC');
+ return /(?:智能锁|型号|海外版)/u.test(q)&&/(?:型号.*(?:命名|后缀)|(?:命名|后缀).*规则|[-－]G.{0,10}(?:什么意思|是什么意思|表示什么|代表什么)|(?:海外版|海外型号).{0,20}(?:都加|都带|后缀|怎么命名))/iu.test(q);
+}
+
+export function foldoutNamingReply(foldout){
+ if(!foldout?.exportSuffix)return '目前没有可核对的海外版型号命名资料。';
+ const models=foldout.products.filter(row=>row.model.endsWith(foldout.exportSuffix));
+ const names=models.map(row=>row.model).join('、');
+ return `按最新命名规则，王力海外版智能锁型号统一以 ${foldout.exportSuffix} 结尾。${names?`本次正式折页列出的海外版型号有 ${names}。`:''}回答会为旧画册的海外版型号补上后缀，出处保留原名。具体配置按完整型号核对。`+(models.length?`\n来源：《${foldout.file.name}》第 ${[...new Set(models.map(row=>row.page))].join('、')} 页。`:'');
+}
+
 export async function loadCatalogFoldout(admin,loadAuthorized,exactName){
  const {data,error}=await admin.storage.from(INDEX.bucket).download(INDEX.path);
  if(error||!data||data.size>24000)return null;
@@ -21,7 +33,8 @@ export async function loadCatalogFoldout(admin,loadAuthorized,exactName){
   return [{model:row.model,page:row.page,specs,category:'smart_lock',catalog:FOLDOUT_CATALOGUE}];
  });
  if(products.length!==record.products.length||!products.length)return null;
- return {products,pageCount:asset.document.pages_total,source:{id:FOLDOUT_CATALOGUE,edition:typeof asset.versionLabel==='string'?asset.versionLabel:''},file:{id:asset.id,name:asset.name,type:asset.type}};
+ const exportSuffix=record.exportSuffix==='-G'?record.exportSuffix:'';
+ return {products,exportSuffix,pageCount:asset.document.pages_total,source:{id:FOLDOUT_CATALOGUE,edition:typeof asset.versionLabel==='string'?asset.versionLabel:''},file:{id:asset.id,name:asset.name,type:asset.type}};
 }
 
 export function foldoutPageReply(foldout,page){

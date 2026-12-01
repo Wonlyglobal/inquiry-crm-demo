@@ -65,3 +65,6 @@ test('server keeps JWT/RLS, fixed model policy, bounded batch, evidence freshnes
  assert.match(html,/#dashboard-email-leaderboards \{ grid-column:1\/-1; display:grid;/);
  assert.match(html,/@media\(max-width:760px\)\{#dashboard-email-leaderboards\{grid-template-columns:minmax\(0,1fr\)\}\}/);
 });
+test('pending mail is visible without a zero-filled classification matrix or a fake ranking',()=>{
+ const ps=[{id:'pending',full_name:'待处理成员'},{id:'empty',full_name:'无同步成员'}],s={month:'2026-11',people:[{sales_id:'pending',total:16,pending:16,skipped:0,failed:0,confirmed:{},suggested:{}},{sales_id:'empty',total:0,pending:0,skipped:0,failed:0,confirmed:{},suggested:{}}]};const h=renderMailTypeRankings(ps,s,'2026-11');assert.match(h,/待分类 16 封/);assert.match(h,/先核对原文再分类/);assert.doesNotMatch(h,/0 \/ 0/);assert.match(h,/1位成员本月无已同步记录/);assert.doesNotMatch(h,/展开已有分类明细/);assert.match(h,/data-mail-type-sales="pending"/);assert.doesNotMatch(h,/data-mail-type-sales="empty"/);
+});

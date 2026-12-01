@@ -1568,7 +1568,7 @@
     <script>window.CRM_EMBED=(()=>{try{return new URLSearchParams(location.search).get('embed')==='1'&&window.top!==window.self&&window.top.location.origin===location.origin}catch{return false}})();if(window.CRM_EMBED)document.documentElement.classList.add('crm-embed');</script>
     <style>.crm-embed .rail,.crm-embed .top,.crm-embed #ai-assistant-open,.crm-embed #ai-assistant-panel,.crm-embed #world-switch{display:none!important}.crm-embed .app{display:block!important;padding:8px!important;min-height:0!important}.crm-embed .main{padding:0 4px 16px!important}</style>
     <link rel="stylesheet" href="./assets/customer-directory.css?v=20261104-1">
-  <link rel="stylesheet" href="assets/dashboard-action-charts.css?v=20261201-regions8">
+  <link rel="stylesheet" href="assets/dashboard-action-charts.css?v=20261201-useful9">
   <link rel="stylesheet" href="assets/inquiry-mail-conversation.css?v=20261127-2">
 </head>
   <body>
@@ -2774,7 +2774,8 @@ import {recoveryIntent,recoveryRedirect,cleanRecoveryUrl,observePasswordRecovery
       }
       import {savedWebsiteSignals,signalFieldText,signalSaveFields,generatedWebsiteSignals,renderWebsiteSignalEvidence} from './assets/website-english-signals.mjs?v=20261102-en1';
       import {trendPeriod} from "./assets/dashboard-trend-period.mjs?v=20261201-period1";
-      import {mountActionCharts} from "./assets/dashboard-action-charts.mjs?v=20261201-regions8";
+      import {isSalesContributor} from "./assets/staff-participation.mjs?v=20261201-1";
+      import {mountActionCharts} from "./assets/dashboard-action-charts.mjs?v=20261201-useful9";
       import {officialInquiryRows,inquiryOrigins} from './assets/official-inquiries.mjs?v=20261104-directory1';
       import {buildCustomerDirectory,mountCustomerDirectory} from './assets/customer-directory.mjs?v=20261125-country1';
       import {createRealtimeClient} from './assets/agent-realtime-client.mjs?v=20261019-connect3';
@@ -2783,7 +2784,7 @@ import {recoveryIntent,recoveryRedirect,cleanRecoveryUrl,observePasswordRecovery
       import { lastWeekRange } from './assets/agent-answers.mjs?v=20260923-1';
       import {mailboxRankingRows,renderMailboxRankings} from './assets/sales-mailbox-rankings.mjs?v=20261023-1';
 import {renderMailActivity} from './assets/mail-activity-dashboard.mjs?v=20261023-1';
-import {MAIL_TYPES,renderMailTypeRankings,renderMailTypeWorkspace} from './assets/sales-mail-types.mjs?v=20261023-3';
+import {MAIL_TYPES,renderMailTypeRankings,renderMailTypeWorkspace} from './assets/sales-mail-types.mjs?v=20261201-useful-20261023-3';
 import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReviewRequests} from './assets/sales-mail-review.mjs?v=20261023-3';
       import { mountIntelligence, mountLobbyBrief } from './assets/agent-intelligence.mjs?v=20260928-1';
       import {canUseAgentWorld as canUseOwnerAgentWorld,mountAgentWorld} from "./assets/agent-world.mjs?v=20261123-member1";
@@ -6205,8 +6206,8 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         const allowedProfiles = profiles.filter(p => (!selectedTeam || p.team === selectedTeam) && (!selectedSales || p.id === selectedSales));
         const allowedIds = new Set(allowedProfiles.map(p => p.id));
         const scoped = rows.filter(x => (!x.owner_id || allowedIds.has(x.owner_id)) && (!selectedSource || (x.primary_source || x.source) === selectedSource) && (!selectedCountry || x.target_country === selectedCountry) && (!selectedProduct || x.product_category === selectedProduct) && (!selectedDealType || (x.deal_type || "first_order") === selectedDealType) && !x.excluded_from_dashboard);
-        const directory = profiles.filter(p => ["sales", "sales_manager"].includes(p.role));
-        const statsProfiles = [...allowedProfiles.filter(p => ["sales", "sales_manager"].includes(p.role))];
+        const directory = profiles.filter(p => isSalesContributor(p));
+        const statsProfiles = [...allowedProfiles.filter(p => isSalesContributor(p))];
         if (!selectedSales) (targetPeople || []).filter(p => p.profile_id&&(!selectedTeam || p.department === selectedTeam)).forEach(person => {
           const mapped = profiles.find(p => p.id === person.profile_id);
           if (mapped && !statsProfiles.some(p => (p.id && p.id === mapped.id) || (!p.id && p.full_name === mapped.full_name))) statsProfiles.push(mapped);
@@ -6309,7 +6310,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         $("#hero-sales-period").textContent={today:"今日",week:"本周",month:"本月",quarter:"本季度",year:"本年度",all:"全部历史",custom:"自定义周期",archive_month:$("#dashboard-summary-month").value+" 月度总结"}[type]||"当前周期";
         const minSamples={today:1,week:3,month:5,quarter:10,year:20,custom:1,archive_month:5};
         const valueChange=(current,previous,lowerBetter=false)=>previous===0?(current===0?0:null):(current-previous)/Math.abs(previous)*100*(lowerBetter?-1:1);
-        const directoryProfiles=profiles.filter(p=>p.role==="sales"||p.role==="sales_manager"),targetDirectory=(dashboardState.targetPeople||[]).filter(p=>p.profile_id&&(!selectedTeam||p.department===selectedTeam)).map(p=>profiles.find(x=>x.id===p.profile_id)).filter(Boolean),statsProfiles=[...allowedProfiles.filter(p=>p.role==="sales"||p.role==="sales_manager")];
+        const directoryProfiles=profiles.filter(p=>isSalesContributor(p)),targetDirectory=(dashboardState.targetPeople||[]).filter(p=>p.profile_id&&(!selectedTeam||p.department===selectedTeam)).map(p=>profiles.find(x=>x.id===p.profile_id)).filter(Boolean),statsProfiles=[...allowedProfiles.filter(p=>isSalesContributor(p))];
         if(!selectedSales)targetDirectory.forEach(p=>{if(!statsProfiles.some(x=>x.id&&x.id===p.id||!x.id&&x.full_name===p.full_name))statsProfiles.push(p)});
         if(!statsProfiles.length&&!selectedSales)directoryProfiles.forEach(p=>statsProfiles.push(p));
         const stats=statsProfiles.map(p=>{

@@ -1,4 +1,4 @@
-import {mailCompanyIdentity} from './mail-company-identity.mjs?v=20261125-2';
+import {mailCompanyIdentity} from './mail-company-identity.mjs?v=20261201-fields3';
 // Display-only fallback. Never persist claims or use them for automatic assignment.
 export function claimedInquiryCountry(inquiry={},aliases={}){
  if(String(inquiry.target_country||'').trim())return null;

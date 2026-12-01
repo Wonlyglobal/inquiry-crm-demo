@@ -26,3 +26,8 @@ test('company counts deduplicate by ID within provenance and each drilldown reta
  const result=buildActionCharts({inquiries:[r('a'),r('b'),r('p')],origins:new Map([['a','official'],['b','official'],['p','personal']]),profiles:[{id:'s'}],scope:{from:Date.parse('2026-11-01'),to:Date.parse('2026-12-01')},leads:[{id:'l',sales_id:'s',recorded_at:'2026-11-22',company:'Same',demand:'Please quote security doors'}]});
  const official=result.insights[0];assert.equal(official.sizes[0].count,1);assert.deepEqual(official.sizes[0].items.map(i=>i.id),['a','b']);assert.equal(official.demand[0].count,2);assert.equal(result.insights[1].sizes[0].count,1);assert.equal(result.insights[2].sizes[0].label,'公司未关联 / 规模待补充');assert.equal(result.insights[2].records[0].id,'l');
 });
+test('explicit registered product categories identify wooden doors without inventing demand from unrelated company business',()=>{
+ assert.deepEqual(demandInsight({product_category:'Wooden Doors',original_message:'interests: Wooden Doors\nmessage: Tengo un proyecto y necesito 7 puertas'}).products,['木门']);assert.deepEqual(demandInsight({product_category:'Steel doors; Security doors',original_message:'Please quote steel doors and security doors.'}).products,['钢质门','安全门']);assert.deepEqual(demandInsight({product_category:'Fire doors',original_message:'We do not need fire doors.'}).products,['产品待归类']);assert.deepEqual(demandInsight({main_business:'Wooden Doors'}).products,['产品待归类']);
+});
+
+test('generic original demand cannot be upgraded to smart locks by an unsupported saved category',()=>{assert.deepEqual(demandInsight({product_category:'智能锁',original_message:'Please share your latest product catalogue and pricing.'}).products,['产品待归类'])});

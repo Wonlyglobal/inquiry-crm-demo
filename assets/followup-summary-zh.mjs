@@ -19,7 +19,8 @@ export function followupSummaryZh(f={}){
   const clean=first.replace(/\s+/g,' ').trim();return {text:clean.length>220?clean.slice(0,220)+'…':clean,basis:'原备注中文摘录，原文保留',source};
  }
  const parts=[];
- if(quoted||source.kind==='unknown'&&wholeMail(original))parts.push('含转发或引用邮件，不能据此认定业务员已实际回复');
+ if(quoted)parts.push('含转发或引用邮件，不能据此认定业务员已实际回复');
+ else if(source.kind==='unknown'&&wholeMail(original))parts.push('整封邮件原文记录，不能据此认定为业务员主动跟进');
  const preparing=/\b(?:preparing|will\s+(?:prepare|send|provide)|plan\s+to|going\s+to).{0,70}(?:quot(?:e|ation)|proposal)|(?:将|准备|计划|稍后).{0,20}报价/isu.test(text);
  const notQuoted=/\b(?:not|never|haven['’]?t|have\s+not|cannot|can['’]?t).{0,35}(?:sent|provided|attached|quote|quotation)|(?:未|没有|还没|尚未).{0,12}(?:发送报价|报价)/isu.test(text);
  const deniedPlan=/\b(?:not|never|no longer|isn['’]?t|aren['’]?t|won['’]?t).{0,20}(?:prepar|plan)|(?:不再|不|未).{0,8}(?:准备|计划).{0,12}报价/isu.test(text);

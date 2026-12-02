@@ -788,6 +788,9 @@
       .customer-core-overflow { margin:10px 2px 0; color:var(--muted); font-size:11px; }
       .pipeline-dropdown-row td { padding:0!important; background:#f5f9f6; }
       .pipeline-inline { padding:16px 18px 18px; border-top:1px solid var(--line); }
+      [data-detail-section="followup"] .detail-grid { align-items:start; }
+      #detail-stage-editor { margin-top:20px; }
+      #detail-stage-editor > summary { cursor:pointer; font-weight:700; padding:12px 0; }
       .pipeline-inline-actions { display:flex; gap:8px; flex-wrap:wrap; }
       .pipeline-inline-head { flex-wrap:wrap; display:flex; justify-content:space-between; gap:12px; align-items:center; margin-bottom:12px; }
       .pipeline-inline-stages { display:grid; grid-template-columns:repeat(9,minmax(92px,1fr)); gap:7px; overflow:auto; padding-bottom:4px; }
@@ -2594,6 +2597,7 @@
             <button id="add-follow" class="primary">保存跟进</button>
           </div>
 
+          <details id="detail-stage-editor"><summary>阶段与商机资料</summary>
           <div class="detail-grid">
             <div class="field">
               <label>当前阶段</label
@@ -2676,6 +2680,7 @@
               <button id="register-for-assignment" class="primary">已登记并提醒主管</button>
             </div>
           </div>
+          </details>
           <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:22px"><div><h4 style="margin:0">客户跟进助手</h4><p class="hint" style="margin:6px 0 0">依据该客户全部已关联收发邮件生成，并保留每次更新记录。</p></div><button id="refresh-follow-assistant" class="ghost" type="button">更新总结</button></div>
           <section id="detail-lead-history" class="quality-panel" hidden></section>
           <div id="detail-follow-assistant" class="next-action-card" style="margin-top:12px"><div><span>自动汇总客户收发信</span><b>暂无可总结的邮件</b><p>收到或发出邮件后，系统会更新客户诉求、风险和建议动作。</p></div></div>
@@ -6985,6 +6990,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
       const normalizeDealType=value=>value==="repeat"||value==="repeat_order"?"repeat_order":"first_order";
       function showInquiryWorkflow(action="followup") {
         setDetailTab("followup");
+        if(action==="stage")$("#detail-stage-editor").open=true;
         const target=action==="stage"?$("#detail-status"):$("#follow-content");
         const anchor=action==="stage"?target:$("#detail-followup-editor");
         anchor.scrollIntoView({block:"start",behavior:"smooth"});
@@ -7057,6 +7063,9 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         const marketHiddenDetailTabs=profile.role==="marketing"
           ? new Set(["outreach","followup","mail-conversation",...(marketAssignedScope?["qualification","audit"]:[])])
           : new Set();
+        if(profile.role==="sales")["attribution","journey","events"].forEach(key=>marketHiddenDetailTabs.add(key));
+        $('.detail-tab[data-detail-tab="followup"]').textContent=profile.role==="sales"?"记录跟进":"分配与跟进";
+        ["#detail-quick-followup","#detail-quick-stage"].forEach(key=>$(key).classList.toggle("hidden",profile.role==="marketing"||crmReadOnly));
         if(crmReadOnly)marketHiddenDetailTabs.add("mail-conversation");
         $$(".detail-tab[data-detail-tab]").forEach(tab=>tab.classList.toggle("hidden",marketHiddenDetailTabs.has(tab.dataset.detailTab)));
         $("#detail-open-mail-conversation").classList.toggle("hidden",profile.role==="marketing"||crmReadOnly);
@@ -7324,7 +7333,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         $("#sales-profile-page").classList.add("hidden");
         $("#detail-modal").classList.remove("hidden");
         acknowledgeInquiryUpdates(id, unreadSnapshot, unreadUserId).catch(error=>console.warn("更新已读状态失败",error));
-        setDetailTab("research");
+        setDetailTab(profile.role==="sales"&&inquiry.owner_id===profile.id&&inquiry.validity==="valid"?"followup":"research");
         const detailHash = `#inquiry/${id}`;
         if (location.hash !== detailHash)
           history.pushState({ inquiryId: id }, "", detailHash);

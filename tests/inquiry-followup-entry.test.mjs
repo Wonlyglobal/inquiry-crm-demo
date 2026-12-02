@@ -26,3 +26,15 @@ for(const file of ['index.html','grace.html']){
   assert.equal((html.match(/id="follow-next"/g)||[]).length,1);
  });
 }
+test('sales navigation hides only peripheral pages and keeps followup actionable',()=>{
+ for(const file of ['index.html','grace.html']){
+  const s=fs.readFileSync(new URL('../'+file,import.meta.url),'utf8');
+  const start=s.indexOf('        if(profile.role==="sales")["attribution"'),end=s.indexOf('        if(crmReadOnly)',start);
+  assert.ok(start>0&&end>start);
+  for(const role of ['sales','owner','marketing']){
+   const state={profile:{role},crmReadOnly:false,marketHiddenDetailTabs:new Set(),$:()=>({textContent:'',classList:{toggle(){}}})};
+   vm.runInNewContext(s.slice(start,end),state);
+   assert.deepEqual([...state.marketHiddenDetailTabs],role==='sales'?['attribution','journey','events']:[]);
+  }
+ }
+});

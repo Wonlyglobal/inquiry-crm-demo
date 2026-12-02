@@ -1,6 +1,6 @@
 import {createClient} from 'npm:@supabase/supabase-js@2.57.4';
 import {withReadOnlyGuard} from '../_shared/read-only.ts';
-import {collectResearch,summaryText,privateClaimKind} from './research.mjs';
+import {collectResearch,summaryText,privateClaimKind,companyResearchTarget} from './research.mjs';
 import {mailCompanyIdentity} from '../_shared/mail-company-identity.mjs';
 const cors={'Access-Control-Allow-Origin':'https://crm.foreverdoodle.com','Access-Control-Allow-Headers':'authorization,apikey,content-type,x-client-info','Content-Type':'application/json'};
 const key=(group:string,legacy:string)=>{try{return JSON.parse(Deno.env.get(group)||'{}').default||Deno.env.get(legacy)||''}catch{return Deno.env.get(legacy)||''}};
@@ -33,11 +33,10 @@ Deno.serve(withReadOnlyGuard(async(req:Request)=>{
    const saved=await admin.from('inquiry_research_attempts').insert({id:recordId,inquiry_id:inquiry.id,actor_id:user.id,company_claim:identity.company?.slice(0,120)||'原文未明确唯一公司名称',location_claim:(identity.location||'').slice(0,160),status:'completed',result:{schema:'partial-research-v1',request_id:requestId,claims,source_checks:[{source:claims.source,status:'checked_found'}],candidates:[],verification:kind,accessed_at:new Date().toISOString()}});
    if(saved.error)throw Error('claims_save_failed');const check=await client.from('inquiry_research_attempts').select('id').eq('id',recordId).single();if(check.error||check.data?.id!==recordId)throw Error('claims_readback_unconfirmed');claimsSaved++;
   }
-  const names=[...new Set(identities.map(x=>x.company))];
-  const fromClaim=/待核实|待确认|未提供|unknown/i.test(company.name)&&names.length===1;
-  const target=fromClaim?{...company,name:names[0],country:identities.find(x=>x.company===names[0])?.location||company.country}:company;
+  const {target,fromClaim}=companyResearchTarget(company,claimsResult.data||[],identities);
   const report=await collectResearch(target,{resolve:async(host:string)=>{try{return await Deno.resolveDns(host,'A')}catch{return []}}});
-  if(fromClaim){report.company_registered={name:company.name,country:company.country||'',domain:company.domain||''};report.status='company_match_required';report.facts=report.facts.map((f:any)=>({...f,verification:'public_candidate',relation:'candidate_relation_unverified'}));}
+  report.company_registered={name:company.name,country:company.country||'',domain:company.domain||''};
+  if(fromClaim){report.status='company_match_required';report.facts=report.facts.map((f:any)=>({...f,verification:'public_candidate',relation:'candidate_relation_unverified'}));}
   report.summary=summaryText(report);
   const saved=await client.rpc('save_partial_company_research',{target_company:company.id,expected_updated_at:company.updated_at,report,request_id:requestId});
   if(saved.error)throw Error('report_save_failed:'+saved.error.message);

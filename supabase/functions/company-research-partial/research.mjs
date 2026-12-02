@@ -88,3 +88,9 @@ export async function collectResearch(company,{fetcher=fetch,resolve,now=new Dat
 export function summaryText(report){const official=report.facts.filter(f=>f.verification==='official_self_report'),candidate=report.facts.filter(f=>f.verification==='public_candidate');return [official.length?`官网披露（未作独立工商核验）：${official[0].fact}`:candidate.length?`候选公司公开资料（与客户关联待确认）：${candidate[0].fact}`:'本次未取得可采用的公开公司画像。',`已保存${official.length}条官网披露、${candidate.length}条候选资料；独立核验${report.independently_verified_facts.length}条。`,...report.gaps.map(g=>`${g.reason}；下一步：${g.next_action}。`)].join('\n')}
 
 export function privateClaimKind(inquiry){return ['email','website'].includes(inquiry.source)&&!/业务员导入|批量导入|Excel导入|登记记录/i.test(String(inquiry.original_message||''))?'customer_claim':'crm_record_unverified'}
+
+export function companyResearchTarget(company,inquiries,identities){
+ const names=[...new Set(identities.map(x=>x.company).filter(Boolean))],countries=[...new Set(inquiries.map(x=>String(x.target_country||'').trim()).filter(x=>x.length<=80&&/^[\p{L} .,'’/-]+$/u.test(x)))];
+ const fromClaim=/待核实|待确认|未提供|unknown/i.test(company.name)&&names.length===1;
+ return {fromClaim,target:{...company,name:fromClaim?names[0]:company.name,country:company.country||(countries.length===1?countries[0]:'')}};
+}

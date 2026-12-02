@@ -29,11 +29,14 @@ import {createWakeConversation} from './agent-wake.mjs?v=20261001-onewake';
 import {openCatalogViewer} from './agent-catalog-viewer.mjs?v=20261020-layout4';
 import {createTimeline,priceChart,dataChart} from './agent-timeline.mjs?v=20261023-stats1';
 // Explicit 百炼 dialogue only. Never receives CRM context or local assistant history.
-export function mountConversation(host,{invoke,getPersona,onMessage,onMode,onTranscript,isAllowed,onSelectPersona,onStatus,onMaterials,onOpenRequest=null,getResponseCard=null,timelineRoot=null,materialRow=null,materialFile=null,crmAnswer=null,crmChart=null,autoVoice=true,restoreWritingDrafts=false,phoneInputFactory=preparePhoneInput,phoneCapture=capturePhoneTurn,realtimeFactory=null,realtimeRequest=null}){
+export function mountConversation(host,{invoke,getPersona,onMessage,onMode,onTranscript,isAllowed,onSelectPersona,onStatus,onMaterials,onOpenRequest=null,getResponseCard=null,timelineRoot=null,materialRow=null,materialFile=null,crmAnswer=null,crmChart=null,autoVoice=true,restoreWritingDrafts=false,enterpriseSpace=false,phoneInputFactory=preparePhoneInput,phoneCapture=capturePhoneTurn,realtimeFactory=null,realtimeRequest=null}){
  const el=(tag,text)=>{const n=document.createElement(tag);n.textContent=text;return n};
  let phone=null,phoneServiceReady=false;
  const bar=el('div','');bar.className='agent-conversation-tools';
- const mode=el('select','');mode.setAttribute('aria-label','回答方式');for(const [v,t] of [['local','CRM资料分析'],['bailian','智能推理']]){const o=el('option',t);o.value=v;mode.append(o)}
+ const mode=el('select','');mode.setAttribute('aria-label','回答方式');
+ const answerModes=enterpriseSpace?[['bailian','企业问答']]:[['local','CRM资料分析'],['bailian','智能推理']];
+ for(const [v,t] of answerModes){const option=el('option',t);option.value=v;mode.append(option)}
+ if(enterpriseSpace)mode.value='bailian';
  const wakeButton=el('button','开启 Hello 唤醒'),installWake=el('button','安装本机语音包');
  const mic=el('button','开始语音'),stop=el('button','停止'),replay=el('button','播放回答'),check=el('button','检查连接'),status=el('span','可进行知识问答、业务分析和语音对话。');
  for(const b of [wakeButton,installWake,mic,stop,replay,check])b.type='button';status.setAttribute('role','status');

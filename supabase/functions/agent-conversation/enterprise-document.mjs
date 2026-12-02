@@ -105,7 +105,9 @@ function excerpt(chunk,plan){
  const first=lines[0];
  if(!first||unsafe.test(first))return '';
  const next=lines[1];
- const heading=field?first.replace(/^\d+[.、]\s*/,'').replace(/[：:\s]+$/,'')===field:first.length<40;
+ const label=first.replace(/^\d+[.、]\s*/,'').replace(/[：:\s]+$/,'');
+ const heading=field?(label===field||label===alias):first.length<40;
+ if(field&&heading&&(!next||unsafe.test(next)))return '';
  const line=heading&&next&&!unsafe.test(next)&&!/^第\d+页|^www\.|^https?:\/\//i.test(next)?first+' '+next:first;
  return line.length>220?line.slice(0,217)+'…':line;
 }
@@ -145,7 +147,7 @@ export function enterpriseDocumentReply(plan,responses){
    if(plan.match.page&&!plan.match.page.test(text))continue;
    // Palette values are reported only from a page where the standard and its labels are present.
    const isPalette=['palette','spot'].includes(plan.match.id);
-   const value=isPalette?paletteExcerpt(text,plan):chunks.map(c=>excerpt(c,plan)).find(t=>t.length>=12);
+   const value=isPalette?paletteExcerpt(text,plan):chunks.map(c=>excerpt(c,plan)).find(Boolean);
    if(value&&!evidence.some(e=>e.value===value))evidence.push({value,asset,page:page.page});
    if(evidence.length>=3)break;
   }

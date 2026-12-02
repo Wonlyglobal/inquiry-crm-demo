@@ -1,4 +1,4 @@
-import {splitMailText,detectMailSignals,paintMailSignals} from './mail-pipeline-signals.mjs?v=20261127-2';
+import {splitMailText,detectMailSignals,paintMailSignals} from './mail-pipeline-signals.mjs?v=20261202-concise1';
 export const conversationTime=m=>{const value=m.raw_headers?.date_source==='unavailable'?null:m.raw_headers?.original_date||(m.direction==='outbound'?m.sent_at:m.received_at)|| (m.historical?m.event_at:null);return value&&Number.isFinite(Date.parse(value))?value:''};
 const time=conversationTime;
 const header=v=>String(v||'').trim().replace(/^<|>$/g,'');
@@ -16,25 +16,24 @@ export function bodyParts(value=''){
 }
 export function paintConversation(host,messages,{formatDate=v=>new Date(v).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',hour12:false})}={}){
  host.replaceChildren();
- if(!messages.length){const p=document.createElement('p');p.textContent='暂未读取到已关联邮件。历史回补未完成或邮箱未连接时，不能据此判断没有沟通。';host.append(p);return}
+ if(!messages.length){const p=document.createElement('p');p.textContent='暂无已同步邮件';host.append(p);return}
  for(const m of messages){
   const row=document.createElement('article');row.className='inquiry-conversation-message '+(m.direction==='outbound'?'outbound':'inbound');row.setAttribute('data-conversation-record',String(m.id));
   const h=document.createElement('header'),who=document.createElement('b'),date=document.createElement('time');
   who.textContent=m.direction==='outbound'?'我方发件':/@(?:[^@.]+\.)*wonlyglobal\.com$/i.test(m.sender_email||'')?'内部转发 / 往来':'客户来信';
-  date.textContent=time(m)?formatDate(time(m))+'（北京时间）'+(!m.historical&&!m.raw_headers?.original_date?' · 原始邮件时间待核对':''):'原始收发信时间未取得（不以导入时间替代）';h.append(who,date);
+  date.textContent=time(m)?formatDate(time(m))+'（北京时间）'+(!m.historical&&!m.raw_headers?.original_date?' · 原始邮件时间待核对':''):'收发时间待核对';h.append(who,date);
   const people=document.createElement('small');people.textContent='发件人：'+(m.sender_email||'未提供')+' → 收件人：'+((m.recipient_emails||[]).join('、')||'未提供');
   const title=document.createElement('strong');title.textContent=m.subject||'无主题';
-  const source=document.createElement('small');source.textContent=m.historical?'最近90天历史回补 · 不生成旧信待办':'现有邮箱同步记录';
   const parts=bodyParts(m.body_text),body=document.createElement('p');body.textContent=(parts.text.length>1200?parts.text.slice(0,1200)+'…（预览，展开原文查看完整内容）':parts.text)||(!m.body_text?'正文未取得，请在原邮箱核对':'本封正文仅包含引用内容，请展开原文核对');
-  const original=document.createElement('details'),summary=document.createElement('summary'),pre=document.createElement('pre');summary.textContent='展开邮件原文（含引用及签名）';pre.textContent=m.body_text||'正文未取得';original.append(summary,pre);
-  original.append(source);row.append(h,people,title,body,original);
-  if(m.body_truncated||m.body_status==='unavailable'){const warning=document.createElement('p');warning.textContent=m.body_status==='unavailable'?'本封仅取得邮件头，正文尚未取得。':'正文受容量限制，仅展示部分内容，请核对原邮箱。';row.append(warning)}
+  const original=document.createElement('details'),summary=document.createElement('summary'),pre=document.createElement('pre');summary.textContent='展开原文';pre.textContent=m.body_text||'正文未取得';original.append(summary,pre);
+  row.append(h,people,title,body,original);
+  if(m.body_truncated||m.body_status==='unavailable'){const warning=document.createElement('p');warning.textContent=m.body_status==='unavailable'?'正文待同步':'正文不完整';row.append(warning)}
   host.append(row);
  }
 }
 export function mountInquiryConversation(host,{client,role,isCurrent=()=>true,getContext=()=>({}),onReviewSignal=()=>{}}={}){
  let inquiryId=null,offset=0,live=[],history=[],liveMore=true,historyMore=true,sequence=0,busy=false;
- host.innerHTML='<div class="inquiry-conversation-tools"><h4>邮件沟通记录</h4><button type="button" class="ghost" data-conversation-refresh>重新核对</button></div><p data-conversation-status role="status"></p><details><summary>邮件识别</summary><section data-mail-signals aria-label="邮件识别与流水线核对"></section></details><div data-conversation-messages></div><button type="button" class="ghost" data-conversation-more>加载更早记录</button>';
+ host.innerHTML='<div class="inquiry-conversation-tools"><h4>邮件沟通记录</h4><button type="button" class="ghost" data-conversation-refresh>重新核对</button></div><p data-conversation-status role="status"></p><section data-mail-signals aria-label="邮件进展"></section><div data-conversation-messages></div><button type="button" class="ghost" data-conversation-more>加载更早记录</button>';
  const $=s=>host.querySelector(s);
  async function load(reset=false){
   if(busy||!inquiryId)return;busy=true;$('[data-conversation-refresh]').disabled=true;$('[data-conversation-more]').disabled=true;const seq=++sequence,id=inquiryId;

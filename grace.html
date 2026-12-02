@@ -2325,7 +2325,7 @@
           <div class="detail-kpi"><span>最近沟通</span><b id="detail-kpi-last-contact">—</b></div>
           <div class="detail-kpi"><span>下次跟进</span><b id="detail-kpi-next-followup">—</b></div>
         </div>
-        <section class="form-body" aria-label="自动邮件回复情况"><div class="inquiry-conversation-tools"><h4>当前沟通进展</h4><div class="pipeline-inline-actions"><button id="detail-open-mail-conversation" class="ghost" type="button">查看邮件沟通</button></div></div><p id="detail-mail-reply-status" role="status" style="white-space:pre-line">正在核对已同步邮件…</p><details><summary>同步详情</summary><small id="detail-mail-sync-details"></small></details></section>
+        <section class="form-body" aria-label="自动邮件回复情况"><div class="inquiry-conversation-tools"><h4>当前沟通进展</h4><div class="pipeline-inline-actions"><button id="detail-open-mail-conversation" class="ghost" type="button">查看邮件沟通</button></div></div><p id="detail-mail-reply-status" role="status" style="white-space:pre-line">正在核对已同步邮件…</p></section>
         <nav class="detail-tabs" aria-label="询盘详情分区">
           <button class="detail-tab" type="button" data-detail-tab="summary">客户沟通</button>
           <button class="detail-tab active" type="button" data-detail-tab="research">客户背调</button>
@@ -2760,7 +2760,7 @@ import {recoveryIntent,recoveryRedirect,cleanRecoveryUrl,observePasswordRecovery
       import {loadBrowserScript} from "./assets/browser-dependency.mjs?v=20261105-local1";
       import {trendPointText,bindTrendTooltips} from "./assets/trend-tooltip.mjs?v=20261125-2";
       import {mountInquiryConversation,historyBackfillQueue} from "./assets/inquiry-mail-conversation.mjs?v=20261202-concise1";
-      import {signalCustomerEmails} from "./assets/mail-pipeline-signals.mjs?v=20261127-2";
+      import {signalCustomerEmails} from "./assets/mail-pipeline-signals.mjs?v=20261202-concise1";
       import {loadInquiryMailReplies,mailReplyText} from "./assets/inquiry-mail-replies.mjs?v=20261202-concise1";
       import {countryView,countryChoices,compareCountries} from "./assets/country-view.mjs?v=20261130-2";
       import {inquiryCountryText,claimedInquiryCountry} from "./assets/inquiry-country-display.mjs?v=20261125-1";
@@ -8197,7 +8197,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         panel.textContent="正在核对已同步邮件…";
         const result=await loadInquiryMailReplies(supabase,[inquiry],{role:profile.role,actorId:profile.id});
         if(sequence!==detailMailSequence||currentInquiry?.id!==inquiry.id)return;
-        const value=result.get(inquiry.id);panel.textContent=value?.label||"邮件状态待核对";$("#detail-mail-sync-details").textContent=mailReplyText(value||{label:"邮件状态待核对"},{includeSync:true})+"\n"+(historyQueue().states.get(inquiry.id)||"");
+        const value=result.get(inquiry.id);panel.textContent=value?.label||"邮件状态待核对";
       }
       setInterval(async()=>{
         if(mailRefreshBusy||document.visibilityState!=="visible")return;

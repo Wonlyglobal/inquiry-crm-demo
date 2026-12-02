@@ -1,8 +1,7 @@
 import {createClient} from 'npm:@supabase/supabase-js@2.57.4';
 import {withReadOnlyGuard} from '../_shared/read-only.ts';
 import {collectResearch,summaryText,privateClaimKind,companyResearchTarget,companyWebsiteCandidate} from './research.mjs';
-import {publicCompanySearch} from './public-search.mjs';
-import {providerJson,CHAT_URL} from '../agent-conversation/bailian.mjs';
+import {publicCompanySearch,publicSearchProvider} from './public-search.mjs';
 import {mailCompanyIdentity} from '../_shared/mail-company-identity.mjs';
 const cors={'Access-Control-Allow-Origin':'https://crm.foreverdoodle.com','Access-Control-Allow-Headers':'authorization,apikey,content-type,x-client-info','Content-Type':'application/json'};
 const key=(group:string,legacy:string)=>{try{return JSON.parse(Deno.env.get(group)||'{}').default||Deno.env.get(legacy)||''}catch{return Deno.env.get(legacy)||''}};
@@ -38,7 +37,7 @@ Deno.serve(withReadOnlyGuard(async(req:Request)=>{
   const {target,fromClaim}=companyResearchTarget(company,claimsResult.data||[],identities);
   const websiteCandidate=!company.domain?companyWebsiteCandidate(company,claimsResult.data||[]):null;
   if(websiteCandidate)target.domain=websiteCandidate.domain;
-  const report=await collectResearch(target,{discover:async(company:any)=>publicCompanySearch({company,policy:Deno.env.get('COMPANY_PUBLIC_SEARCH_POLICY'),key:Deno.env.get('DASHSCOPE_API_KEY'),provider:(body:unknown,key:string)=>providerJson(CHAT_URL,body,key),audit:async(action:string,after_data:unknown)=>{const r=await admin.from('audit_logs').insert({actor_id:user.id,entity_type:'company',entity_id:company.id||input.company_id,action,after_data,reason:'用户授权公开公司标识联网检索；只传公司名和国家给现有北京qwen-plus，不含CRM编号/名单、原邮件、联系人、报价或附件；返回网址仅为候选，必须再读取原页'});if(r.error)throw Error('search_audit_unavailable')}}),resolve:async(host:string)=>{try{return await Deno.resolveDns(host,'A')}catch{return []}}});
+  const report=await collectResearch(target,{discover:async(company:any)=>publicCompanySearch({company,policy:Deno.env.get('COMPANY_PUBLIC_SEARCH_POLICY'),key:Deno.env.get('DASHSCOPE_API_KEY'),provider:publicSearchProvider,audit:async(action:string,after_data:unknown)=>{const r=await admin.from('audit_logs').insert({actor_id:user.id,entity_type:'company',entity_id:company.id||input.company_id,action,after_data,reason:'用户授权公开公司标识联网检索；只传公司名和国家给现有北京qwen-plus，不含CRM编号/名单、原邮件、联系人、报价或附件；返回网址仅为候选，必须再读取原页'});if(r.error)throw Error('search_audit_unavailable')}}),resolve:async(host:string)=>{try{return await Deno.resolveDns(host,'A')}catch{return []}}});
   report.company_registered={name:company.name,country:company.country||'',domain:company.domain||''};
   if(websiteCandidate)report.candidates.unshift({url:'https://'+websiteCandidate.domain+'/',title:'已提供的候选官网',verification:'search_lead_unverified',source:websiteCandidate.source});
   if(fromClaim||websiteCandidate){report.status='company_match_required';report.facts=report.facts.map((f:any)=>({...f,verification:'public_candidate',relation:'candidate_relation_unverified'}));}

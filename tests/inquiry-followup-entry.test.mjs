@@ -1,0 +1,28 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import vm from 'node:vm';
+for(const file of ['index.html','grace.html']){
+ const html=fs.readFileSync(new URL('../'+file,import.meta.url),'utf8');
+ const source=html.slice(html.indexOf('      function showInquiryWorkflow('),html.indexOf('      async function openInquiryDetail(id)'));
+ test(file+' workflow entry waits for the requested inquiry and respects disabled controls',async()=>{
+  const calls=[],fields=new Map();
+  const $=key=>{if(!fields.has(key))fields.set(key,{disabled:false,classList:{contains:()=>false},scrollIntoView:()=>calls.push(['scroll',key]),focus:()=>calls.push(['focus',key]),addEventListener:()=>{}});return fields.get(key)};
+  const context=vm.createContext({$,setDetailTab:name=>calls.push(['tab',name]),toast:msg=>calls.push(['toast',msg]),currentInquiry:{id:'old'},openInquiryDetail:async id=>{calls.push(['open',id]);context.currentInquiry={id}}});
+  vm.runInContext(source,context);
+  await context.openInquiryWorkflow('new','followup');
+  assert.deepEqual(calls.slice(0,2),[['open','new'],['tab','followup']]);
+  assert.ok(calls.some(x=>x[0]==='focus'&&x[1]==='#follow-content'));
+  calls.length=0;$('#detail-status').disabled=true;
+  context.showInquiryWorkflow('stage');
+  assert.ok(calls.some(x=>x[0]==='toast'));assert.ok(!calls.some(x=>x[0]==='focus'));
+  calls.length=0;context.openInquiryDetail=async()=>{context.currentInquiry={id:'other'}};
+  await context.openInquiryWorkflow('new','stage');assert.equal(calls.length,0);
+ });
+ test(file+' followup editor precedes commercial fields without duplicate save controls',()=>{
+  const start=html.indexOf('data-detail-section="followup"'),end=html.indexOf('data-detail-section="audit"',start),section=html.slice(start,end);
+  assert.ok(section.indexOf('id="follow-content"')<section.indexOf('id="detail-status"'));
+  assert.equal((html.match(/id="add-follow"/g)||[]).length,1);
+  assert.equal((html.match(/id="follow-next"/g)||[]).length,1);
+ });
+}

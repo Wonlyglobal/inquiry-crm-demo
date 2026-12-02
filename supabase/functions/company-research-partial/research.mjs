@@ -27,9 +27,9 @@ export function matchesCompany(name,page){const ts=tokens(name);if(!ts.length||/
 const decode=v=>String(v||'').replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g,'$1').replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>');
 export function searchResults(xml,name){const out=[];for(const m of xml.matchAll(/<item>([\s\S]*?)<\/item>/gi)){const field=k=>decode(new RegExp('<'+k+'[^>]*>([\\s\\S]*?)<\\/'+k+'>','i').exec(m[1])?.[1]);try{const u=publicUrl(field('link'));const title=plain(field('title'),240);if(!/FinCEN|money services business|MySchoolBucks|MSB Technology/i.test(title)&&matchesCompany(name,title+' '+plain(field('description')))&&!out.some(x=>new URL(x.url).hostname===u.hostname))out.push({title,url:u.href,summary:plain(field('description'),400),verification:'search_lead_unverified'});}catch{}if(out.length===3)break}return out}
 function pageEvidence(page,now){
- const html=page.html,title=plain(/<title[^>]*>([\s\S]*?)<\/title>/i.exec(html)?.[1],200);
+ const html=page.html.replace(/<script\b[\s\S]*?<\/script>/gi,' ').replace(/<style\b[\s\S]*?<\/style>/gi,' ').replace(/<!--[^]*?-->/g,' ').replace(/<(?:noscript|template)\b[\s\S]*?<\/(?:noscript|template)>/gi,' '),title=plain(/<title[^>]*>([\s\S]*?)<\/title>/i.exec(html)?.[1],200);
  const description=plain(/<meta[^>]+(?:name|property)=["'](?:description|og:description)["'][^>]+content=["']([^"']+)/i.exec(html)?.[1]||/<meta[^>]+content=["']([^"']+)["'][^>]+(?:name|property)=["'](?:description|og:description)/i.exec(html)?.[1],900);
- const paragraphs=[...html.matchAll(/<(?:p|h[1-3])\b[^>]*>([\s\S]*?)<\/(?:p|h[1-3])>/gi)].map(x=>plain(x[1],700)).filter(x=>x.length>=25&&!/@|cookie|privacy policy|all rights reserved/i.test(x));
+ const paragraphs=[...html.matchAll(/<(?:p|h[1-3])\b[^>]*>([\s\S]*?)<\/(?:p|h[1-3])>/gi)].map(x=>plain(x[1],700)).filter(x=>x.length>=25&&!/@|cookie|privacy policy|all rights reserved|__proto__|=>|\b(?:let|const|var)\s+\w+\s*=/i.test(x));
  return {source_url:page.url,title,description,quotes:[...new Set([description,...paragraphs].filter(x=>x.length>=25))].slice(0,5),accessed_at:now,event_date:null};
 }
 export function reportFromPages({company,pages=[],checks=[],candidates=[],now=new Date().toISOString(),domainMatched=false}){

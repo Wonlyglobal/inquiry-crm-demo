@@ -2619,7 +2619,7 @@
             <button id="add-follow" class="primary">保存跟进</button><span id="follow-save-status" role="status" aria-live="polite"></span>
           </div>
 
-          <section aria-label="手动跟进记录" class="inquiry-manual-history"><h4>跟进记录</h4><div id="detail-manual-notes">正在读取…</div></section>
+          <section aria-label="手动跟进记录" class="inquiry-manual-history"><div class="inquiry-conversation-tools"><h4>跟进记录</h4><button id="refresh-manual-notes" class="ghost" type="button">重新读取</button></div><div id="detail-manual-notes">正在读取…</div></section>
           </div>
           <details id="detail-stage-editor"><summary>阶段与商机资料</summary>
           <div class="detail-grid">
@@ -2769,7 +2769,7 @@ import {recoveryIntent,recoveryRedirect,cleanRecoveryUrl,observePasswordRecovery
       import {loadBrowserScript} from "./assets/browser-dependency.mjs?v=20261105-local1";
       import {trendPointText,bindTrendTooltips} from "./assets/trend-tooltip.mjs?v=20261125-2";
       import {paintManualNotes} from "./assets/inquiry-note-history.mjs?v=20261202-notes1";
-      import {mountInquiryConversation,historyBackfillQueue} from "./assets/inquiry-mail-conversation.mjs?v=20261202-workspace1";
+      import {mountInquiryConversation,historyBackfillQueue} from "./assets/inquiry-mail-conversation.mjs?v=20261202-workspace2";
       import {signalCustomerEmails} from "./assets/mail-pipeline-signals.mjs?v=20261202-concise1";
       import {loadInquiryMailReplies,mailReplyText} from "./assets/inquiry-mail-replies.mjs?v=20261202-concise1";
       import {countryView,countryChoices,compareCountries} from "./assets/country-view.mjs?v=20261130-2";
@@ -7388,7 +7388,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         $("#sales-profile-page").classList.add("hidden");
         $("#detail-modal").classList.remove("hidden");
         acknowledgeInquiryUpdates(id, unreadSnapshot, unreadUserId).catch(error=>console.warn("更新已读状态失败",error));
-        setDetailTab(profile.role==="sales"&&inquiry.owner_id===profile.id&&inquiry.validity==="valid"?"followup":"research");
+        setDetailTab(profile.role==="sales"&&inquiry.owner_id===profile.id?"followup":profile.role==="marketing"?"research":"summary");
         const detailHash = `#inquiry/${id}`;
         if (location.hash !== detailHash)
           history.pushState({ inquiryId: id }, "", detailHash);
@@ -7465,7 +7465,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
       function renderLostApproval(){const box=$("#detail-lost-approval"),request=currentInquiry?.lostRequest;if(!request||request.status==="cancelled"){box.classList.add("hidden");box.innerHTML="";return}const requester=dashboardState.profiles.find(x=>x.id===request.requested_by)?.full_name||"业务员",canReview=["owner","sales_manager"].includes(profile.role)&&request.status==="pending";box.classList.remove("hidden");box.innerHTML=request.status==="pending"?`<div style="display:flex;justify-content:space-between;gap:12px;align-items:flex-start;flex-wrap:wrap"><div><b>待主管确认的丢单申请</b><p class="hint" style="margin:6px 0">${esc(requester)} · ${fmtDate(request.created_at)}</p><p style="margin:8px 0 0">${esc(request.loss_reason)}</p></div>${canReview?`<div class="form-actions" style="margin:0"><button class="ghost" id="reject-lost-request" type="button">驳回</button><button class="primary" id="approve-lost-request" type="button">确认丢单</button></div>`:`<span class="tag">等待主管审核</span>`}</div>`:`<div><b>${request.status==="approved"?"丢单申请已通过":"丢单申请已驳回"}</b><p class="hint" style="margin:6px 0">审核意见：${esc(request.review_note||"—")}</p></div>`;if(canReview){$("#approve-lost-request").onclick=()=>reviewLostRequest(true);$("#reject-lost-request").onclick=()=>reviewLostRequest(false)}}
       async function loadTimeline(id) {
         try { return await loadTimelineUnsafe(id); }
-        catch (error) { console.warn("询盘流水线加载失败", error); toast("流水线部分数据暂时未加载，请稍后重试"); return null; }
+        catch (error) { if(currentInquiry?.id===id&&!Array.isArray(currentInquiry.manualNotes))$("#detail-manual-notes").textContent="跟进记录读取失败，请点击重新读取";console.warn("询盘流水线加载失败", error); toast("流水线部分数据暂时未加载，请稍后重试"); return null; }
       }
       async function loadAllInquiryMessages(id) {
         const pageSize = 500, all = [];
@@ -9712,6 +9712,11 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         button.disabled = false;
       });
 
+      $("#refresh-manual-notes").addEventListener("click",async()=>{
+        const id=currentInquiry?.id;if(!id)return;
+        const button=$("#refresh-manual-notes");button.disabled=true;button.textContent="正在读取…";
+        try{await loadTimeline(id);}finally{button.disabled=false;button.textContent="重新读取";}
+      });
       $("#add-follow").addEventListener("click", async () => {
         if (!currentInquiry) return;
         const noteOnly=currentInquiry.validity!=="valid"||currentInquiry.invalid_review_status==="pending";

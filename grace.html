@@ -7309,6 +7309,10 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         const canEditCommercialWorkflow=profile.role==="owner"||(profile.role==="sales"&&inquiry.owner_id===profile.id);
         $("#detail-workflow-lock").classList.toggle("hidden",workflowReady);
         ["detail-status","detail-won-amount","detail-won-currency","detail-estimated-amount","detail-estimated-currency","detail-probability","detail-expected-close","detail-deal-type","detail-primary-source","detail-risk-flag","detail-won-evidence","detail-reason","save-detail","follow-method","follow-next","follow-content","follow-feedback","follow-first-contact","add-follow"].forEach(id=>{const element=$("#"+id);if(element)element.disabled=!workflowReady||!canEditCommercialWorkflow});
+        const canRecordPlainNote=canEditCommercialWorkflow&&!crmReadOnly;
+        ["follow-method","follow-content","follow-feedback","add-follow"].forEach(id=>$("#"+id).disabled=!canRecordPlainNote);
+        ["follow-next","follow-priority","follow-remind","apply-followup-defaults","edit-followup-defaults"].forEach(id=>$("#"+id).disabled=!workflowReady||!canEditCommercialWorkflow);
+        $("#detail-workflow-lock").textContent=inquiry.invalid_review_status==="pending"?"无效申请审核中：可保存普通沟通纪要；阶段、分配、下次计划及首次有效联系统计暂不可变更。":"有效性尚未确认：可保存普通沟通纪要；确认前不能推进阶段或分配负责人。";
         $("#follow-first-contact").checked=false;
         $("#follow-first-contact").disabled=!workflowReady||!canEditCommercialWorkflow||Boolean(inquiry.first_valid_contact_at);
         $("#follow-first-contact-wrap").title=inquiry.first_valid_contact_at?`已于 ${fmtDate(inquiry.first_valid_contact_at)} 记录首次有效联系`:"勾选后该跟进将作为首次响应证据";
@@ -9660,7 +9664,8 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
 
       $("#add-follow").addEventListener("click", async () => {
         if (!currentInquiry) return;
-        if(currentInquiry.validity!=="valid")return toast("只有已确认有效的询盘才能新增销售跟进");
+        const noteOnly=currentInquiry.validity!=="valid"||currentInquiry.invalid_review_status==="pending";
+        if(crmReadOnly||!["owner","sales"].includes(profile?.role))return toast("当前账号不能保存跟进纪要");
         if(profile?.role==="sales"&&currentInquiry.owner_id!==profile.id)return toast("只能跟进本人负责的询盘");
         const content = $("#follow-content").value.trim();
         if (!content) {
@@ -9668,14 +9673,14 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
           return;
         }
         const next = $("#follow-next").value;
-        if(!next&&!['won','lost'].includes(currentInquiry.status))return toast("进行中商机必须设置下次跟进时间");
+        if(!noteOnly&&!next&&!['won','lost'].includes(currentInquiry.status))return toast("进行中商机必须设置下次跟进时间");
         const reminder=$("#follow-remind").value;
-        if(reminder&&(!next||new Date(reminder)>new Date(next)))return toast("提醒时间不能晚于下次跟进时间");
-        const markFirst=$("#follow-first-contact").checked;
+        if(!noteOnly&&reminder&&(!next||new Date(reminder)>new Date(next)))return toast("提醒时间不能晚于下次跟进时间");
+        const markFirst=!noteOnly&&$("#follow-first-contact").checked;
         if(markFirst&&currentInquiry.first_valid_contact_at)return toast("该询盘已记录首次有效联系，请勿重复勾选");
         const button = $("#add-follow");
         button.disabled = true;
-        const { error } = await supabase.rpc("record_inquiry_followup_v2",{
+        const { error } = noteOnly?await supabase.rpc("record_inquiry_note",{target_inquiry_id:currentInquiry.id,follow_method:$("#follow-method").value,follow_content:content,customer_response:$("#follow-feedback").value.trim()||null}):await supabase.rpc("record_inquiry_followup_v2",{
           target_inquiry_id:currentInquiry.id,
           follow_method:$("#follow-method").value,
           follow_content:content,

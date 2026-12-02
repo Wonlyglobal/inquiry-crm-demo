@@ -1,0 +1,28 @@
+// Isolated synthetic database: no network or production data.
+import assert from 'node:assert/strict';import fs from 'node:fs';
+const {PGlite}=await import(process.argv[2]);const db=new PGlite();
+await db.exec(`create role anon;create role authenticated;create role service_role;create schema private;create schema auth;
+create function auth.uid() returns uuid language sql as $$ select nullif(current_setting('test.uid',true),'')::uuid $$;
+create table public.profiles(id uuid primary key,role text,active boolean,is_test_data boolean,data_environment text);
+create table public.inquiries(id uuid primary key,owner_id uuid,validity text,invalid_review_status text,archived_at timestamptz,merged_into_id uuid,is_test_data boolean,data_environment text,status text,first_valid_contact_at timestamptz,next_follow_up_at timestamptz);
+create table public.follow_ups(id uuid default gen_random_uuid(),inquiry_id uuid,author_id uuid,method text,content text,customer_feedback text,source text,is_first_valid_contact boolean,is_task boolean,priority text);
+create table public.audit_logs(actor_id uuid,entity_type text,entity_id uuid,action text,after_data jsonb,reason text);
+create function private.sales_lead_actor() returns public.profiles language plpgsql security definer as $$ declare a public.profiles;begin if current_setting('test.readonly',true)='true' then raise exception 'readonly';end if;select * into a from public.profiles where id=auth.uid() and active and not is_test_data and data_environment='production';if a.id is null then raise exception 'forbidden';end if;return a;end $$;
+insert into public.profiles values('00000000-0000-0000-0000-000000000001','sales',true,false,'production'),('00000000-0000-0000-0000-000000000002','owner',true,false,'production'),('00000000-0000-0000-0000-000000000003','sales_manager',true,false,'production');
+insert into public.inquiries(id,owner_id,validity,invalid_review_status,is_test_data,data_environment,status) values('00000000-0000-0000-0000-000000000010','00000000-0000-0000-0000-000000000001','valid','pending',false,'production','received');`);
+const migration=fs.readFileSync(new URL('../supabase/migrations/20261202120000_inquiry_plain_notes.sql',import.meta.url),'utf8');
+assert.match(migration,/b395ab92c0d753653867f5ad69e5ce07/);
+await db.exec(migration.replace(/do \$\$ begin[\s\S]*?end \$\$;/,''));
+const setActor=async n=>db.exec(`select set_config('test.uid','00000000-0000-0000-0000-00000000000${n}',false)`);
+const save=()=>db.query(`select public.record_inquiry_note('00000000-0000-0000-0000-000000000010','whatsapp','已联系客户，核实需求中',null)`);
+await setActor(1);const before=(await db.query('select row_to_json(i) as item from public.inquiries i')).rows[0].item;await save();
+assert.deepEqual((await db.query('select row_to_json(i) as item from public.inquiries i')).rows[0].item,before);
+assert.deepEqual((await db.query('select source,is_task,is_first_valid_contact from public.follow_ups')).rows,[{source:'manual',is_task:false,is_first_valid_contact:false}]);
+await db.exec(`update public.inquiries set validity='pending'`);await save();
+await db.exec(`update public.inquiries set owner_id=null`);await assert.rejects(save());
+await setActor(3);await assert.rejects(save());await setActor(2);await save();
+await db.exec(`select set_config('test.readonly','true',false)`);await assert.rejects(save());await db.exec(`select set_config('test.readonly','false',false)`);
+await db.exec(`update public.profiles set active=false where role='owner'`);await assert.rejects(save());await db.exec(`update public.profiles set active=true where role='owner';update public.inquiries set archived_at=now()`);await assert.rejects(save());
+assert.equal((await db.query('select count(*)::int as n from public.audit_logs')).rows[0].n,3);
+assert.equal((await db.query("select has_function_privilege('anon','public.record_inquiry_note(uuid,text,text,text)','EXECUTE') as a,has_function_privilege('service_role','public.record_inquiry_note(uuid,text,text,text)','EXECUTE') as s,has_function_privilege('authenticated','public.record_inquiry_note(uuid,text,text,text)','EXECUTE') as u")).rows[0].a,false);
+console.log('Plain note SQL scope, no inquiry mutation, manual provenance, audit and rejection checks passed');await db.close();

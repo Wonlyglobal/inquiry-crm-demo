@@ -2567,6 +2567,10 @@
         <div class="form-body detail-section hidden" data-detail-section="followup">
           <div id="detail-workflow-lock" class="notice hidden" style="margin-bottom:16px">请先在“有效性判断”中确认询盘有效；确认前不能推进阶段、分配负责人或新增跟进。</div>
           <h4 id="detail-followup-editor" tabindex="-1">记录跟进</h4><p class="hint">填写本次实际进展并保存；邮件同步记录与手动纪要分别保留。阶段变化请使用“更新阶段”。</p>
+          <div class="field">
+            <label>跟进内容 *</label
+            ><textarea id="follow-content" class="input" rows="3" placeholder="例如：已通过WhatsApp联系，客户确认规格，等待补充数量。"></textarea>
+          </div>
           <div class="detail-grid">
             <div class="field">
               <label>跟进方式</label
@@ -2588,10 +2592,6 @@
             <div class="field">
               <label>提醒时间</label><input id="follow-remind" class="input" type="datetime-local" />
             </div>
-          </div>
-          <div class="field">
-            <label>跟进内容 *</label
-            ><textarea id="follow-content" class="input" rows="3" placeholder="例如：已通过WhatsApp联系，客户确认规格，等待补充数量。"></textarea>
           </div>
           <div class="field">
             <label>客户反馈</label
@@ -2747,7 +2747,7 @@ import {recoveryIntent,recoveryRedirect,cleanRecoveryUrl,observePasswordRecovery
       import {trendPointText,bindTrendTooltips} from "./assets/trend-tooltip.mjs?v=20261125-2";
       import {mountInquiryConversation,historyBackfillQueue} from "./assets/inquiry-mail-conversation.mjs?v=20261127-3";
       import {signalCustomerEmails} from "./assets/mail-pipeline-signals.mjs?v=20261127-2";
-      import {loadInquiryMailReplies,mailReplyText} from "./assets/inquiry-mail-replies.mjs?v=20261127-1";
+      import {loadInquiryMailReplies,mailReplyText} from "./assets/inquiry-mail-replies.mjs?v=20261202-coverage1";
       import {countryView,countryChoices,compareCountries} from "./assets/country-view.mjs?v=20261130-2";
       import {inquiryCountryText,claimedInquiryCountry} from "./assets/inquiry-country-display.mjs?v=20261125-1";
       import {bindResearchGenerateEntry} from "./assets/research-generate-entry.mjs?v=20261029-1";
@@ -2778,7 +2778,7 @@ import {recoveryIntent,recoveryRedirect,cleanRecoveryUrl,observePasswordRecovery
       import {savedWebsiteSignals,signalFieldText,signalSaveFields,generatedWebsiteSignals,renderWebsiteSignalEvidence} from './assets/website-english-signals.mjs?v=20261102-en1';
       import {trendPeriod} from "./assets/dashboard-trend-period.mjs?v=20261201-period1";
       import {isSalesContributor} from "./assets/staff-participation.mjs?v=20261201-1";
-      import {receiptIndex,ledgerItems} from './assets/dashboard-inquiry-ledger.mjs?v=20261202-compact1';
+      import {receiptIndex,ledgerItems} from './assets/dashboard-inquiry-ledger.mjs?v=20261202-coverage1-20261202-compact1';
       import {mountActionCharts,buildActionCharts} from "./assets/dashboard-action-charts.mjs?v=compact1-20261201-useful9";
       import {officialInquiryRows,inquiryOrigins} from './assets/official-inquiries.mjs?v=20261104-directory1';
       import {buildCustomerDirectory,mountCustomerDirectory} from './assets/customer-directory.mjs?v=20261125-country1';

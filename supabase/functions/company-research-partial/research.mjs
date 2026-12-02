@@ -61,6 +61,12 @@ export function reportFromPages({company,pages=[],checks=[],candidates=[],now=ne
  gaps.push({field:'registration',reason:'尚未完成独立工商登记核验',next_action:'用完整法定名及国家查询当地官方登记机构'});
  return {schema:VERSION,request_id:null,researched_at:now,status:official.length?'partial':'company_match_required',company_registered:{name:company.name,country:company.country||'',domain:company.domain||''},facts:unique,independently_verified_facts:[],source_checks:checks,candidates,gaps};
 }
+export function publicSearchName(name){
+ if(/待核实|待确认|未提供|unknown|web3forms|@|https?:|\d{7,}|[\r\n]/i.test(name))return false;
+ // A registration field can contain a person's name. Do not publish that as a search query.
+ const words=text(name).split(/\s+/);if(words.length<2)return true;
+ return /hardware|doors?|locks?|windows?|systems?|solutions?|technolog|construct|engineer|develop|propert|residen|hotel|trading|traders?|enterprise|agenc|industr|limited|\bltd\b|\bllc\b|\bpvt\b|\bplc\b|\bco[ .,(]|company|group|holding|brothers?|\bsons?\b|network|alumin|glass|security|electric|furniture|suppl|craft|exclusive|store|\bgmbh\b|公司|集团|五金|门业|建材|شركة|ابواب|الابواب/i.test(name)||/[a-z][A-Z]/.test(name);
+}
 export async function collectResearch(company,{fetcher=fetch,resolve,now=new Date().toISOString(),allowSearch=true}={}){
  const pages=[],checks=[],candidates=[];let domainMatched=false;
  if(company.domain)try{
@@ -70,12 +76,13 @@ export async function collectResearch(company,{fetcher=fetch,resolve,now=new Dat
    const supporting=await Promise.all(selected.map(async u=>{try{const x=await fetchHtml(u,{fetcher,resolve});checks.push({url:x.url,status:'checked_found'});return x}catch{checks.push({url:u,status:'access_failed'});return null}}));pages.push(...supporting.filter(Boolean));
   }
  }catch{checks.push({url:String(company.domain),status:'access_failed'})}
- if(!domainMatched&&allowSearch&&!/待核实|待确认|未提供|unknown|web3forms|@|https?:|\d{7,}|[\r\n]/i.test(company.name)){
+ if(!domainMatched&&allowSearch&&publicSearchName(company.name)){
   const query='"'+text(company.name,120)+'" '+text(company.country,80);
   try{const r=await fetcher('https://www.bing.com/search?format=rss&q='+encodeURIComponent(query),{redirect:'error',signal:AbortSignal.timeout(7000)});if(!r.ok)throw Error();const xml=(await r.text()).slice(0,300000);if(!/<rss\b/i.test(xml))throw Error();candidates.push(...searchResults(xml,company.name));checks.push({url:'https://www.bing.com/search',query,status:candidates.length?'checked_found':'checked_not_found'});
    for(const c of candidates.slice(0,2))try{const p=await fetchHtml(c.url,{fetcher,resolve});pages.push(p);checks.push({url:p.url,status:'checked_found',relation:'candidate'})}catch{checks.push({url:c.url,status:'access_failed'})}
   }catch{checks.push({url:'https://www.bing.com/search',query,status:'access_failed'})}
  }
+ if(!domainMatched&&!publicSearchName(company.name))checks.push({url:'',status:'not_checked',reason:'登记名称无法明确作为公开公司标识；需补公司全称或官网，不外传疑似个人姓名'});
  return reportFromPages({company,pages,checks,candidates,now,domainMatched});
 }
 export function summaryText(report){const official=report.facts.filter(f=>f.verification==='official_self_report'),candidate=report.facts.filter(f=>f.verification==='public_candidate');return [official.length?`官网披露（未作独立工商核验）：${official[0].fact}`:candidate.length?`候选公司公开资料（与客户关联待确认）：${candidate[0].fact}`:'本次未取得可采用的公开公司画像。',`已保存${official.length}条官网披露、${candidate.length}条候选资料；独立核验${report.independently_verified_facts.length}条。`,...report.gaps.map(g=>`${g.reason}；下一步：${g.next_action}。`)].join('\n')}

@@ -47,22 +47,24 @@ export function paintConversation(host,messages,{formatDate=v=>new Date(v).toLoc
  }
 }
 export function mountInquiryConversation(host,{client,role,isCurrent=()=>true,getContext=()=>({}),onReviewSignal=()=>{}}={}){
- let inquiryId=null,offset=0,live=[],history=[],liveMore=true,historyMore=true,sequence=0,busy=false,filter='all';
+ let inquiryId=null,offset=0,live=[],history=[],liveMore=true,historyMore=true,sequence=0,busy=false,filter='all',ready=false,loadError=false,partial=false;
  host.innerHTML='<div class="inquiry-conversation-tools"><h4>邮件沟通记录</h4><button type="button" class="ghost" data-conversation-refresh>重新核对</button></div><div class="inquiry-conversation-filters" role="group" aria-label="邮件类型"><button type="button" class="ghost" data-mail-filter="all" aria-pressed="true">全部</button><button type="button" class="ghost" data-mail-filter="customer" aria-pressed="false">客户来信</button><button type="button" class="ghost" data-mail-filter="outbound" aria-pressed="false">我方发件</button><button type="button" class="ghost" data-mail-filter="internal" aria-pressed="false">内部转发</button></div><p data-conversation-status role="status"></p><section data-mail-signals aria-label="邮件进展"></section><div data-conversation-messages></div><button type="button" class="ghost" data-conversation-more>加载更早记录</button>';
  const $=s=>host.querySelector(s);
  function render(){
   const view=conversationView(mergeConversation(live,history),filter);
   const labels={all:'全部',customer:'客户来信',outbound:'我方发件',internal:'内部转发'};
   for(const button of host.querySelectorAll('[data-mail-filter]')){
-   const key=button.getAttribute('data-mail-filter');button.textContent=labels[key]+' '+view.counts[key];button.setAttribute('aria-pressed',String(key===filter));
+   const key=button.getAttribute('data-mail-filter');button.textContent=labels[key]+' '+(ready?view.counts[key]:loadError?'—':'…');button.disabled=!ready;button.setAttribute('aria-pressed',String(key===filter));
   }
+  if(!ready){$('[data-conversation-messages]').textContent=loadError?'邮件读取失败，请重试':'正在读取邮件…';return;}
   paintConversation($('[data-conversation-messages]'),view.items);
+  if(!view.items.length&&partial)$('[data-conversation-messages]').textContent='部分邮件未读取，请重试';
   if(!view.items.length&&view.counts.all)$('[data-conversation-messages]').textContent='已加载记录中暂无此类邮件';
  }
  for(const button of host.querySelectorAll('[data-mail-filter]'))button.onclick=()=>{filter=button.getAttribute('data-mail-filter');render()};
  async function load(reset=false){
   if(busy||!inquiryId)return;busy=true;$('[data-conversation-refresh]').disabled=true;$('[data-conversation-more]').disabled=true;const seq=++sequence,id=inquiryId;
-  if(reset){offset=0;live=[];history=[];liveMore=historyMore=true;render();$('[data-mail-signals]').replaceChildren()}
+  if(reset){offset=0;live=[];history=[];ready=false;loadError=false;partial=false;liveMore=historyMore=true;render();$('[data-mail-signals]').replaceChildren()}
   $('[data-conversation-status]').textContent='正在读取已授权邮件记录…';
   try{
    if(!['owner','sales_manager','sales'].includes(role))throw Error('邮件沟通内容仅负责人、主管及老板可查看');
@@ -73,6 +75,7 @@ export function mountInquiryConversation(host,{client,role,isCurrent=()=>true,ge
    if(seq!==sequence||!isCurrent(id))return;
    let errors=0;
    for(let n=0;n<results.length;n++){const r=results[n];if(r.status==='rejected'||r.value.error){errors++;continue}if(n===0){live.push(...(r.value.data||[]));liveMore=(r.value.data||[]).length===25}else{history.push(...(r.value.data?.items||[]));historyMore=!!r.value.data?.has_more}}
+   partial=errors>0;ready=errors<2||live.length+history.length>0;loadError=errors===2;
    const records=mergeConversation(live,history);render();
    const base=getContext();let signalContext={...base,role,available:false};
    try{
@@ -96,11 +99,11 @@ export function mountInquiryConversation(host,{client,role,isCurrent=()=>true,ge
    $('[data-conversation-status]').textContent=errors?'部分邮件未加载，请重试':`已加载 ${records.length} 封已关联邮件${liveMore||historyMore?'，更早记录请继续加载':''}`;
    if(!errors)offset+=25;
    $('[data-conversation-more]').hidden=!liveMore&&!historyMore;
-  }catch(error){if(seq===sequence&&isCurrent(id))$('[data-conversation-status]').textContent=error.message}
+  }catch(error){if(seq===sequence&&isCurrent(id)){ready=live.length+history.length>0;loadError=true;partial=true;render();$('[data-conversation-status]').textContent=error.message}}
   finally{if(seq===sequence){busy=false;$('[data-conversation-refresh]').disabled=false;$('[data-conversation-more]').disabled=false;}}
  }
  $('[data-conversation-refresh]').onclick=()=>load(true);$('[data-conversation-more]').onclick=()=>load();
- return {open(id){if(id!==inquiryId){inquiryId=id;sequence++;busy=false;filter='all';}return load(true)},clear(){sequence++;inquiryId=null;busy=false;live=[];history=[];$('[data-conversation-messages]').replaceChildren();$('[data-mail-signals]').replaceChildren()}};
+ return {open(id){if(id!==inquiryId){inquiryId=id;sequence++;busy=false;filter='all';}return load(true)},clear(){sequence++;inquiryId=null;busy=false;live=[];history=[];ready=false;loadError=false;partial=false;render();$('[data-conversation-messages]').replaceChildren();$('[data-mail-signals]').replaceChildren()}};
 }
 export function historyBackfillQueue({client,role,actorId,onUpdate=()=>{}}){
  const states=new Map(),entries=new Map(),pending=[];let running=0;

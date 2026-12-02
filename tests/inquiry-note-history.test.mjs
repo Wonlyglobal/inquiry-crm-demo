@@ -34,3 +34,9 @@ for(const file of ['index.html','grace.html']){
   $('#detail-status').value='won';c.syncDetailedOutcomeVisibility();assert.equal($('#detail-won-amount').hidden,false);assert.equal($('#detail-won-evidence').hidden,false);
  });
 }
+for(const file of ['index.html','grace.html'])test(file+' retry reads records without changing the unsaved draft or writing',async()=>{
+ const source=fs.readFileSync(new URL('../'+file,import.meta.url),'utf8'),a=source.indexOf('      $("#refresh-manual-notes").addEventListener('),b=source.indexOf('      $("#add-follow").addEventListener(',a),button={addEventListener:(e,fn)=>button.handler=fn},draft={value:'尚未保存的跟进内容'};let reads=0;
+ const $=key=>key==='#refresh-manual-notes'?button:draft;
+ vm.runInNewContext(source.slice(a,b),{$,currentInquiry:{id:'inquiry'},loadTimeline:async id=>{assert.equal(id,'inquiry');reads++}});
+ await button.handler();assert.equal(reads,1);assert.equal(draft.value,'尚未保存的跟进内容');assert.equal(button.disabled,false);assert.equal(button.textContent,'重新读取');
+});

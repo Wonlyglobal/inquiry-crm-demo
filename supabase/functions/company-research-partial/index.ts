@@ -20,7 +20,7 @@ Deno.serve(withReadOnlyGuard(async(req:Request)=>{
   const recent=await admin.from('audit_logs').select('id',{count:'exact',head:true}).eq('actor_id',user.id).eq('action','company_partial_research_requested').gte('created_at',new Date(Date.now()-60000).toISOString());
   if(recent.error||recent.count===null||recent.count>=20)return new Response(JSON.stringify({error:'rate_limited',retry_after:61}),{status:429,headers:cors});
   const requestId=crypto.randomUUID();
-  const audit=await admin.from('audit_logs').insert({actor_id:user.id,entity_type:'company',entity_id:company.id,action:'company_partial_research_requested',after_data:{request_id:requestId,public_query_fields:['company_name','country','domain']},reason:'用户授权背调补空；仅公开公司标识检索，无原邮件/联系人/附件外发，不调用外部AI、不发送邮件'});
+  const audit=await admin.from('audit_logs').insert({actor_id:user.id,entity_type:'company',entity_id:company.id,action:'company_partial_research_requested',after_data:{request_id:requestId,public_query_fields:['company_name','country','domain']},reason:'用户授权背调补空；仅公开公司标识检索，无原邮件/联系人/附件外发，外部AI仅在专用授权开关下传公司名和国家，不发送邮件'});
   if(audit.error)throw Error('audit_unavailable');
   // Private claims stay on inquiry-scoped history, never in a broader company/public report.
   const claimsResult=await client.from('inquiries').select('id,source,original_message,target_country,product_category,quantity,demand_summary').eq('company_id',company.id).eq('excluded_from_dashboard',false).is('archived_at',null).limit(30);

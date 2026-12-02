@@ -28,7 +28,7 @@ export function matchesCompany(name,page){
  const variants=[searchCompanyLabel(name),...String(name).matchAll(/\(([^)]{5,})\)|（([^）]{5,})）/g)].map(v=>typeof v==='string'?v:v[1]||v[2]);
  const hay=tokens(page).join(' '),compact=hay.replace(/ /g,'');
  return variants.some(v=>{const ts=tokens(v);if(!ts.length||/待核实|待确认|未提供|unknown/i.test(v))return false;
-  if(ts.length===1&&ts[0].length<=3)return new RegExp('(?:^| )'+ts[0]+' (?:company|holding|group|system|limited|ltd)(?: |$)','i').test(hay);
+  if(ts.length===1&&ts[0].length<=3)return new RegExp('(?:^| )'+ts[0]+' (?:company|holding|group|system|limited|ltd)(?: |$)','i').test(String(page).normalize('NFKD').replace(/\p{M}/gu,'').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' '));
   return ts.slice(0,4).every(t=>new RegExp('(?:^| )'+t+'(?: |$)','u').test(hay))||compact.includes(ts.slice(0,4).join(''));
  });
 }
@@ -75,7 +75,7 @@ export function reportFromPages({company,pages=[],checks=[],candidates=[],now=ne
 export function publicSearchName(name){
  if(/待核实|待确认|未提供|unknown|web3forms|@|https?:|\d{7,}|[\r\n]/i.test(name))return false;
  // A registration field can contain a person's name. Do not publish that as a search query.
- const words=text(name).split(/\s+/);if(words.length<2)return true;
+ const words=text(name).split(/\s+/);if(words.length<2)return /^[A-Z0-9]{2,12}$/.test(name)||/[a-z][A-Z]/.test(name)||/hardware|doors?|locks?|windows?|systems?|solutions?|technolog|company|holding|公司|集团|五金|门业/i.test(name);
  return /hardware|doors?|locks?|windows?|systems?|solutions?|technolog|construct|engineer|develop|propert|residen|hotel|trading|traders?|enterprise|agenc|industr|limited|\bltd\b|\bllc\b|\bpvt\b|\bplc\b|\bco[ .,(]|company|group|holding|brothers?|\bsons?\b|network|alumin|glass|security|electric|furniture|suppl|craft|exclusive|store|desenvolv|inova[cç]|com[eé]rcio|puertas?|cerraduras?|distribu|ferrament|portes?|soci[eé]t[eé]|\b(?:sarl|sas|srl|bv|ag)\b|двер|замк|\bgmbh\b|公司|集团|五金|门业|建材|شركة|ابواب|الابواب/i.test(name)||/[a-z][A-Z]/.test(name);
 }
 export async function collectResearch(company,{fetcher=fetch,resolve,now=new Date().toISOString(),allowSearch=true,discover}={}){

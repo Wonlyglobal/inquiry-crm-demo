@@ -788,7 +788,14 @@
       .customer-core-overflow { margin:10px 2px 0; color:var(--muted); font-size:11px; }
       .pipeline-dropdown-row td { padding:0!important; background:#f5f9f6; }
       .pipeline-inline { padding:16px 18px 18px; border-top:1px solid var(--line); }
-      .pipeline-inline-head { display:flex; justify-content:space-between; gap:12px; align-items:center; margin-bottom:12px; }
+      [data-detail-section="followup"] .detail-grid { align-items:start; }
+      .inquiry-glance { padding:16px 20px; }
+      .inquiry-glance p { margin:5px 0 10px; overflow-wrap:anywhere; }
+      .inquiry-glance small { color:var(--muted); }
+      #detail-stage-editor { margin-top:20px; }
+      #detail-stage-editor > summary { cursor:pointer; font-weight:700; padding:12px 0; }
+      .pipeline-inline-actions { display:flex; gap:8px; flex-wrap:wrap; }
+      .pipeline-inline-head { flex-wrap:wrap; display:flex; justify-content:space-between; gap:12px; align-items:center; margin-bottom:12px; }
       .pipeline-inline-stages { display:grid; grid-template-columns:repeat(9,minmax(92px,1fr)); gap:7px; overflow:auto; padding-bottom:4px; }
       .pipeline-inline-stage { min-width:92px; padding:10px; border:1px solid #dfe7e2; border-radius:12px; background:#fff; color:var(--muted); }
       .pipeline-inline-stage b,.pipeline-inline-stage small { display:block; }
@@ -2314,6 +2321,7 @@
           <h3 id="detail-title">询盘详情</h3>
           <div class="heading-actions detail-heading-actions"><button id="detail-review-quotes" class="ghost hidden" type="button">报价审核</button><button id="detail-direct-assignment" class="primary hidden" type="button">分配业务员</button><button id="detail-tabs-order-toggle" class="ghost" type="button">调整页签</button><button id="detail-tabs-order-reset" class="ghost hidden" type="button">恢复默认</button><button id="close-detail" class="ghost">← 返回询盘</button></div>
         </div>
+        <section class="form-body inquiry-glance" aria-label="客户概览"><div class="inquiry-conversation-tools"><h4>客户概览</h4><button id="detail-quick-edit" class="ghost" type="button">编辑资料</button></div><div class="detail-grid"><div><small>客户公司</small><p id="detail-glance-company">正在读取…</p></div><div><small>产品 / 数量</small><p id="detail-glance-demand">正在读取…</p></div></div><small>最近手动跟进</small><p id="detail-glance-followup" role="status">正在读取…</p></section>
         <div class="detail-kpis">
           <div class="detail-kpi"><span>当前阶段</span><b id="detail-kpi-stage">—</b></div>
           <div class="detail-kpi"><span>负责人</span><b id="detail-kpi-owner">—</b></div>
@@ -2322,7 +2330,7 @@
           <div class="detail-kpi"><span>最近沟通</span><b id="detail-kpi-last-contact">—</b></div>
           <div class="detail-kpi"><span>下次跟进</span><b id="detail-kpi-next-followup">—</b></div>
         </div>
-        <section class="form-body" aria-label="自动邮件回复情况"><div class="inquiry-conversation-tools"><h4>自动邮件回复情况</h4><button id="detail-open-mail-conversation" class="ghost" type="button">查看邮件沟通</button></div><p id="detail-mail-reply-status" role="status" style="white-space:pre-line">正在核对已同步邮件…</p><small>每60秒核对新同步及已回补记录；最近90天历史自动分批回补，不自动发信。点“邮件沟通”查看来往原文；未检出不代表从未回复。</small></section>
+        <section class="form-body" aria-label="自动邮件回复情况"><div class="inquiry-conversation-tools"><h4>当前沟通进展</h4><div class="pipeline-inline-actions"><button id="detail-quick-followup" class="primary" type="button">记录跟进</button><button id="detail-quick-stage" class="ghost" type="button">更新阶段</button><button id="detail-open-mail-conversation" class="ghost" type="button">查看邮件沟通</button></div></div><p id="detail-mail-reply-status" role="status" style="white-space:pre-line">正在核对已同步邮件…</p><small>每60秒核对新同步及已回补记录；最近90天历史自动分批回补，不自动发信。点“邮件沟通”查看来往原文；未检出不代表从未回复。</small></section>
         <nav class="detail-tabs" aria-label="询盘详情分区">
           <button class="detail-tab" type="button" data-detail-tab="summary">原文与整理</button>
           <button class="detail-tab active" type="button" data-detail-tab="research">客户背调</button>
@@ -2565,6 +2573,43 @@
         <section class="form-body detail-section hidden" data-detail-section="mail-conversation"><div id="inquiry-mail-conversation"></div></section>
         <div class="form-body detail-section hidden" data-detail-section="followup">
           <div id="detail-workflow-lock" class="notice hidden" style="margin-bottom:16px">请先在“有效性判断”中确认询盘有效；确认前不能推进阶段、分配负责人或新增跟进。</div>
+          <h4 id="detail-followup-editor" tabindex="-1">记录跟进</h4><p class="hint">填写本次实际进展并保存；邮件同步记录与手动纪要分别保留。阶段变化请使用“更新阶段”。</p>
+          <div class="field">
+            <label>跟进内容 *</label
+            ><textarea id="follow-content" class="input" rows="3" placeholder="例如：已通过WhatsApp联系，客户确认规格，等待补充数量。"></textarea>
+          </div>
+          <div class="detail-grid">
+            <div class="field">
+              <label>跟进方式</label
+              ><select id="follow-method" class="input">
+                <option value="email">邮件</option>
+                <option value="whatsapp">WhatsApp</option>
+                <option value="phone">电话</option>
+                <option value="meeting">会议</option>
+                <option value="other">其他</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>下次跟进时间</label
+              ><input id="follow-next" class="input" type="datetime-local" /><button id="apply-followup-defaults" class="ghost" type="button">使用默认计划</button><button id="edit-followup-defaults" class="ghost" type="button">设置默认值</button>
+            </div>
+            <div class="field">
+              <label>优先级</label><select id="follow-priority" class="input"><option value="high">高</option><option value="normal" selected>普通</option><option value="low">低</option></select>
+            </div>
+            <div class="field">
+              <label>提醒时间</label><input id="follow-remind" class="input" type="datetime-local" />
+            </div>
+          </div>
+          <div class="field">
+            <label>客户反馈</label
+            ><textarea id="follow-feedback" class="input" rows="2"></textarea>
+          </div>
+          <label id="follow-first-contact-wrap" class="checkline"><input id="follow-first-contact" type="checkbox" /> 计为首次有效联系 <small class="hint">仅在已完成可核验的邮件、电话、WhatsApp 或会议联系时勾选；该记录会进入30分钟首次响应率。</small></label>
+          <div class="form-actions">
+            <button id="add-follow" class="primary">保存跟进</button>
+          </div>
+
+          <details id="detail-stage-editor"><summary>阶段与商机资料</summary>
           <div class="detail-grid">
             <div class="field">
               <label>当前阶段</label
@@ -2647,41 +2692,7 @@
               <button id="register-for-assignment" class="primary">已登记并提醒主管</button>
             </div>
           </div>
-          <h4>新增跟进记录</h4>
-          <div class="detail-grid">
-            <div class="field">
-              <label>跟进方式</label
-              ><select id="follow-method" class="input">
-                <option value="email">邮件</option>
-                <option value="whatsapp">WhatsApp</option>
-                <option value="phone">电话</option>
-                <option value="meeting">会议</option>
-                <option value="other">其他</option>
-              </select>
-            </div>
-            <div class="field">
-              <label>下次跟进时间</label
-              ><input id="follow-next" class="input" type="datetime-local" /><button id="apply-followup-defaults" class="ghost" type="button">使用默认计划</button><button id="edit-followup-defaults" class="ghost" type="button">设置默认值</button>
-            </div>
-            <div class="field">
-              <label>优先级</label><select id="follow-priority" class="input"><option value="high">高</option><option value="normal" selected>普通</option><option value="low">低</option></select>
-            </div>
-            <div class="field">
-              <label>提醒时间</label><input id="follow-remind" class="input" type="datetime-local" />
-            </div>
-          </div>
-          <div class="field">
-            <label>跟进内容 *</label
-            ><textarea id="follow-content" class="input" rows="3"></textarea>
-          </div>
-          <div class="field">
-            <label>客户反馈</label
-            ><textarea id="follow-feedback" class="input" rows="2"></textarea>
-          </div>
-          <label id="follow-first-contact-wrap" class="checkline"><input id="follow-first-contact" type="checkbox" /> 计为首次有效联系 <small class="hint">仅在已完成可核验的邮件、电话、WhatsApp 或会议联系时勾选；该记录会进入30分钟首次响应率。</small></label>
-          <div class="form-actions">
-            <button id="add-follow" class="primary">保存跟进</button>
-          </div>
+          </details>
           <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:22px"><div><h4 style="margin:0">客户跟进助手</h4><p class="hint" style="margin:6px 0 0">依据该客户全部已关联收发邮件生成，并保留每次更新记录。</p></div><button id="refresh-follow-assistant" class="ghost" type="button">更新总结</button></div>
           <section id="detail-lead-history" class="quality-panel" hidden></section>
           <div id="detail-follow-assistant" class="next-action-card" style="margin-top:12px"><div><span>自动汇总客户收发信</span><b>暂无可总结的邮件</b><p>收到或发出邮件后，系统会更新客户诉求、风险和建议动作。</p></div></div>
@@ -2745,7 +2756,7 @@ import {recoveryIntent,recoveryRedirect,cleanRecoveryUrl,observePasswordRecovery
       import {trendPointText,bindTrendTooltips} from "./assets/trend-tooltip.mjs?v=20261125-2";
       import {mountInquiryConversation,historyBackfillQueue} from "./assets/inquiry-mail-conversation.mjs?v=20261127-3";
       import {signalCustomerEmails} from "./assets/mail-pipeline-signals.mjs?v=20261127-2";
-      import {loadInquiryMailReplies,mailReplyText} from "./assets/inquiry-mail-replies.mjs?v=20261127-1";
+      import {loadInquiryMailReplies,mailReplyText} from "./assets/inquiry-mail-replies.mjs?v=20261202-coverage1";
       import {countryView,countryChoices,compareCountries} from "./assets/country-view.mjs?v=20261130-2";
       import {inquiryCountryText,claimedInquiryCountry} from "./assets/inquiry-country-display.mjs?v=20261125-1";
       import {bindResearchGenerateEntry} from "./assets/research-generate-entry.mjs?v=20261029-1";
@@ -2776,7 +2787,8 @@ import {recoveryIntent,recoveryRedirect,cleanRecoveryUrl,observePasswordRecovery
       import {savedWebsiteSignals,signalFieldText,signalSaveFields,generatedWebsiteSignals,renderWebsiteSignalEvidence} from './assets/website-english-signals.mjs?v=20261102-en1';
       import {trendPeriod} from "./assets/dashboard-trend-period.mjs?v=20261201-period1";
       import {isSalesContributor} from "./assets/staff-participation.mjs?v=20261201-1";
-      import {receiptIndex,ledgerItems} from './assets/dashboard-inquiry-ledger.mjs?v=20261202-compact1';
+      import {followupSource,followupSummaryZh} from './assets/followup-summary-zh.mjs?v=20261201-recorded5';
+      import {receiptIndex,ledgerItems} from './assets/dashboard-inquiry-ledger.mjs?v=20261202-coverage1-20261202-compact1';
       import {mountActionCharts,buildActionCharts} from "./assets/dashboard-action-charts.mjs?v=compact1-20261201-useful9";
       import {officialInquiryRows,inquiryOrigins} from './assets/official-inquiries.mjs?v=20261104-directory1';
       import {buildCustomerDirectory,mountCustomerDirectory} from './assets/customer-directory.mjs?v=20261125-country1';
@@ -3619,8 +3631,10 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         if(!detail.isConnected)return;
         const stages=["pending_assignment","received","qualified","contacted","quoted","sample_sent","negotiating","won","lost"],history=new Map();(data||[]).forEach(item=>{if(!history.has(item.to_status))history.set(item.to_status,item.entered_at)});const currentIndex=stages.indexOf(inquiry.status);
         const cards=stages.map((status,index)=>{const current=status===inquiry.status,passed=history.has(status)||(currentIndex>=0&&index<currentIndex&&!(inquiry.status==="lost"&&status==="won")),time=history.get(status);return `<div class="pipeline-inline-stage ${passed?"passed":""} ${current?"current":""}"><b>${esc(statusNames[status]||status)}</b><small>${current?"当前阶段":time?fmtDate(time):passed?"已通过":"尚未进入"}</small></div>`}).join("");
-        cell.innerHTML=`<div class="pipeline-inline"><div class="pipeline-inline-head"><div><b>商机流水线</b><p class="hint" style="margin:4px 0 0">负责人：${esc(dashboardState.profiles.find(item=>item.id===inquiry.owner_id)?.full_name||"待分配")} · 最近更新：${esc(fmtDate(inquiry.updated_at||inquiry.created_at))}</p></div><button class="table-action" type="button" data-open-pipeline-detail>查看完整详情</button></div>${error?`<p class="error-text">阶段记录加载失败：${esc(error.message)}</p>`:`<div class="pipeline-inline-stages">${cards}</div>`}</div>`;
+        cell.innerHTML=`<div class="pipeline-inline"><div class="pipeline-inline-head"><div><b>商机流水线</b><p class="hint" style="margin:4px 0 0">负责人：${esc(dashboardState.profiles.find(item=>item.id===inquiry.owner_id)?.full_name||"待分配")} · 最近更新：${esc(fmtDate(inquiry.updated_at||inquiry.created_at))}</p></div><div class="pipeline-inline-actions"><button class="primary" type="button" data-pipeline-followup>记录跟进</button><button class="ghost" type="button" data-pipeline-stage>更新阶段</button><button class="table-action" type="button" data-open-pipeline-detail>查看完整详情</button></div></div>${error?`<p class="error-text">阶段记录加载失败：${esc(error.message)}</p>`:`<div class="pipeline-inline-stages">${cards}</div>`}</div>`;
         cell.querySelector("[data-open-pipeline-detail]").addEventListener("click",()=>openInquiryDetail(inquiry.id));
+        cell.querySelector("[data-pipeline-followup]").addEventListener("click",()=>openInquiryWorkflow(inquiry.id,"followup"));
+        cell.querySelector("[data-pipeline-stage]").addEventListener("click",()=>openInquiryWorkflow(inquiry.id,"stage"));
       }
       function renderModuleTable(columns, rows, onRowClick, filtered = false) {
         if (!filtered) { moduleColumns = columns; moduleRows = rows; moduleRowClick = onRowClick; }
@@ -6987,6 +7001,22 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         });
       }
       const normalizeDealType=value=>value==="repeat"||value==="repeat_order"?"repeat_order":"first_order";
+      function showInquiryWorkflow(action="followup") {
+        setDetailTab("followup");
+        if(action==="stage")$("#detail-stage-editor").open=true;
+        const target=action==="stage"?$("#detail-status"):$("#follow-content");
+        const anchor=action==="stage"?target:$("#detail-followup-editor");
+        anchor.scrollIntoView({block:"start",behavior:"smooth"});
+        if(!target.disabled)target.focus({preventScroll:true});
+        else toast("当前账号或询盘状态不可编辑，请先核对负责人和有效性");
+      }
+      $("#detail-quick-edit").addEventListener("click",()=>{setDetailTab("summary");const field=$("#detail-smart-product");field.scrollIntoView({block:"center",behavior:"smooth"});if(!field.disabled)field.focus({preventScroll:true});});
+      $("#detail-quick-followup").addEventListener("click",()=>showInquiryWorkflow("followup"));
+      $("#detail-quick-stage").addEventListener("click",()=>showInquiryWorkflow("stage"));
+      async function openInquiryWorkflow(id,action="followup") {
+        await openInquiryDetail(id);
+        if(currentInquiry?.id===id&&!$("#detail-modal").classList.contains("hidden"))showInquiryWorkflow(action);
+      }
       async function openInquiryDetail(id) {
         try { return await openInquiryDetailUnsafe(id); }
         catch (error) {
@@ -7047,6 +7077,9 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         const marketHiddenDetailTabs=profile.role==="marketing"
           ? new Set(["outreach","followup","mail-conversation",...(marketAssignedScope?["qualification","audit"]:[])])
           : new Set();
+        if(profile.role==="sales")["attribution","journey","events"].forEach(key=>marketHiddenDetailTabs.add(key));
+        $('.detail-tab[data-detail-tab="followup"]').textContent=profile.role==="sales"?"记录跟进":"分配与跟进";
+        ["#detail-quick-followup","#detail-quick-stage"].forEach(key=>$(key).classList.toggle("hidden",profile.role==="marketing"||crmReadOnly));
         if(crmReadOnly)marketHiddenDetailTabs.add("mail-conversation");
         $$(".detail-tab[data-detail-tab]").forEach(tab=>tab.classList.toggle("hidden",marketHiddenDetailTabs.has(tab.dataset.detailTab)));
         $("#detail-open-mail-conversation").classList.toggle("hidden",profile.role==="marketing"||crmReadOnly);
@@ -7071,6 +7104,9 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         const ownerProfile = (owners || []).find((x) => x.id === inquiry.owner_id);
         currentInquiry.ownerProfile = ownerProfile || null;
         $("#detail-kpi-stage").textContent = displayInquiryStage(inquiry);
+        $("#detail-glance-company").textContent=inquiry.companies?.name||inquiry.contact_name||"公司名称未填写";
+        $("#detail-glance-demand").textContent=[inquiry.product_category||"产品未明确",inquiry.quantity||"数量未明确"].join(" · ");
+        $("#detail-glance-followup").textContent="正在读取当前询盘的手动纪要…";
         $("#detail-kpi-owner").textContent = ownerProfile?.full_name || "暂未分配";
         $("#detail-kpi-time").textContent = fmtDate(intake?.received_at || inquiry.created_at);
         $("#detail-kpi-validity").textContent = { pending: "待确认", valid: "有效", invalid: "无效" }[inquiry.validity] || inquiry.validity;
@@ -7314,7 +7350,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         $("#sales-profile-page").classList.add("hidden");
         $("#detail-modal").classList.remove("hidden");
         acknowledgeInquiryUpdates(id, unreadSnapshot, unreadUserId).catch(error=>console.warn("更新已读状态失败",error));
-        setDetailTab("research");
+        setDetailTab(profile.role==="sales"&&inquiry.owner_id===profile.id&&inquiry.validity==="valid"?"followup":"research");
         const detailHash = `#inquiry/${id}`;
         if (location.hash !== detailHash)
           history.pushState({ inquiryId: id }, "", detailHash);
@@ -7451,7 +7487,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
           supabase
             .from("follow_ups")
             .select(
-              "id,author_id,method,content,customer_feedback,next_follow_up_at,is_first_valid_contact,completed_at,completion_status,created_at,priority,remind_at,original_due_at,rollover_count,profiles(full_name)",
+              "id,author_id,method,content,customer_feedback,source,email_message_id,whatsapp_message_id,next_follow_up_at,is_first_valid_contact,completed_at,completion_status,created_at,priority,remind_at,original_due_at,rollover_count,profiles(full_name)",
             )
             .eq("inquiry_id", id)
             .order("created_at", { ascending: false }),
@@ -7465,6 +7501,8 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         renderAuditTrail(audits||[]);
         renderWonApproval(audits||[]);
         renderLostApproval();
+        const latestManual=(follows||[]).find(item=>followupSource(item).kind==="manual");
+        $("#detail-glance-followup").textContent=latestManual?`${fmtDate(latestManual.created_at)} · ${latestManual.profiles?.full_name||"业务员"}：${followupSummaryZh(latestManual).text}`:"当前未展示手动纪要；可点击记录跟进补充，邮件记录另见沟通进展。";
         const communicationTimes=[...(messages||[]).map(x=>x.received_at||x.sent_at).filter(Boolean),...(follows||[]).map(x=>x.created_at).filter(Boolean)].sort((a,b)=>new Date(b)-new Date(a)),lastContact=communicationTimes[0],nextFollow=[...(follows||[])].filter(x=>x.next_follow_up_at&&!x.completed_at).sort((a,b)=>new Date(a.next_follow_up_at)-new Date(b.next_follow_up_at))[0];
         const lastContactEl=$("#detail-kpi-last-contact"),nextFollowEl=$("#detail-kpi-next-followup");
         lastContactEl.textContent=lastContact?taskTimeText(lastContact):"暂无沟通记录";lastContactEl.classList.toggle("danger-text",Boolean(lastContact&&Date.now()-new Date(lastContact)>7*86400000));

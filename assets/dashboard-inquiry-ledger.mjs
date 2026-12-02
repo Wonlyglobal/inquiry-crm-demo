@@ -20,7 +20,7 @@ export function compactFollowup(item,context={}){
  const outbound=state.mail?.lastReply;
  // Customer requests and copied incoming emails are never evidence of a sales action.
  if(outbound&&state.mail.code==='replied')return '系统邮件：已回复；暂无手动备注';
- if(state.mail?.code==='incoming')return '系统邮件：客户来信，暂未检出后续回复';
+ if(state.mail?.code==='incoming')return '系统邮件：已同步来信，回复记录待补齐';
  if(state.mail?.code==='sent_unverified')return '系统邮件：有发件，回复待核对';
  return item.owner?'暂无手动跟进备注':'尚未分配';
 }

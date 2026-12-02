@@ -789,7 +789,9 @@
       .pipeline-dropdown-row td { padding:0!important; background:#f5f9f6; }
       .pipeline-inline { padding:16px 18px 18px; border-top:1px solid var(--line); }
       [data-detail-section="followup"] .detail-grid { align-items:start; }
-      .inquiry-glance { padding:16px 20px; }
+      .inquiry-glance { padding:12px 16px; }
+      .inquiry-glance .inquiry-conversation-tools { gap:8px; flex-wrap:wrap; }
+      .inquiry-glance .pipeline-inline-actions button { padding:9px 12px; font-size:13px; }
       .inquiry-glance p { margin:5px 0 10px; overflow-wrap:anywhere; }
       .inquiry-glance small { color:var(--muted); }
       #detail-stage-editor { margin-top:20px; }
@@ -1055,8 +1057,8 @@
       .detail-tabs.order-editing .detail-tab::before { content:"⠿ "; color:var(--orange-on-green); }
       .detail-tabs.order-editing .detail-tab:active { cursor:grabbing; }
       .detail-tab.order-dragging { opacity:.55; box-shadow:0 8px 20px rgba(38,55,46,.18); }
-      .detail-kpis { display: grid; grid-template-columns: repeat(auto-fit,minmax(170px,1fr)); gap: 12px; margin-bottom: 14px; }
-      .detail-kpi { padding: 16px; border: 1px solid var(--line); border-radius: 15px; background: #fff; }
+      .detail-kpis { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 12px; margin-bottom: 14px; }
+      .detail-kpi { padding: 10px 12px; border: 1px solid var(--line); border-radius: 15px; background: #fff; }
       .detail-kpi span { color: var(--muted); font-size: 11px; }
       .detail-kpi b { display: block; margin-top: 9px; font-size: 17px; }
       .detail-pipeline-wrap {
@@ -2313,7 +2315,7 @@
           <h3 id="detail-title">询盘详情</h3>
           <div class="heading-actions detail-heading-actions"><button id="detail-review-quotes" class="ghost hidden" type="button">报价审核</button><button id="detail-direct-assignment" class="primary hidden" type="button">分配业务员</button><button id="detail-tabs-order-toggle" class="ghost" type="button">调整页签</button><button id="detail-tabs-order-reset" class="ghost hidden" type="button">恢复默认</button><button id="close-detail" class="ghost">← 返回询盘</button></div>
         </div>
-        <section class="form-body inquiry-glance" aria-label="客户概览"><div class="inquiry-conversation-tools"><h4>客户概览</h4><button id="detail-quick-edit" class="ghost" type="button">编辑资料</button></div><div class="detail-grid"><div><small>客户公司</small><p id="detail-glance-company">正在读取…</p></div><div><small>产品 / 数量</small><p id="detail-glance-demand">正在读取…</p></div></div><small>最近手动跟进</small><p id="detail-glance-followup" role="status">正在读取…</p></section>
+        <section class="form-body inquiry-glance" aria-label="客户概览"><div class="inquiry-conversation-tools"><h4>客户概览</h4><div class="pipeline-inline-actions"><button id="detail-quick-followup" class="primary" type="button">记录跟进</button><button id="detail-quick-stage" class="ghost" type="button">更新阶段</button><button id="detail-quick-edit" class="ghost" type="button">编辑资料</button></div></div><div class="detail-grid"><div><small>客户公司</small><p id="detail-glance-company">正在读取…</p></div><div><small>产品 / 数量</small><p id="detail-glance-demand">正在读取…</p></div></div><small>最近手动跟进</small><p id="detail-glance-followup" role="status">正在读取…</p></section>
         <div class="detail-kpis">
           <div class="detail-kpi"><span>当前阶段</span><b id="detail-kpi-stage">—</b></div>
           <div class="detail-kpi"><span>负责人</span><b id="detail-kpi-owner">—</b></div>
@@ -2322,7 +2324,7 @@
           <div class="detail-kpi"><span>最近沟通</span><b id="detail-kpi-last-contact">—</b></div>
           <div class="detail-kpi"><span>下次跟进</span><b id="detail-kpi-next-followup">—</b></div>
         </div>
-        <section class="form-body" aria-label="自动邮件回复情况"><div class="inquiry-conversation-tools"><h4>当前沟通进展</h4><div class="pipeline-inline-actions"><button id="detail-quick-followup" class="primary" type="button">记录跟进</button><button id="detail-quick-stage" class="ghost" type="button">更新阶段</button><button id="detail-open-mail-conversation" class="ghost" type="button">查看邮件沟通</button></div></div><p id="detail-mail-reply-status" role="status" style="white-space:pre-line">正在核对已同步邮件…</p><small>每60秒核对新同步及已回补记录；最近90天历史自动分批回补，不自动发信。点“邮件沟通”查看来往原文；未检出不代表从未回复。</small></section>
+        <section class="form-body" aria-label="自动邮件回复情况"><div class="inquiry-conversation-tools"><h4>当前沟通进展</h4><div class="pipeline-inline-actions"><button id="detail-open-mail-conversation" class="ghost" type="button">查看邮件沟通</button></div></div><p id="detail-mail-reply-status" role="status" style="white-space:pre-line">正在核对已同步邮件…</p><small>每60秒核对新同步及已回补记录；最近90天历史自动分批回补，不自动发信。点“邮件沟通”查看来往原文；未检出不代表从未回复。</small></section>
         <nav class="detail-tabs" aria-label="询盘详情分区">
           <button class="detail-tab" type="button" data-detail-tab="summary">原文与整理</button>
           <button class="detail-tab active" type="button" data-detail-tab="research">客户背调</button>

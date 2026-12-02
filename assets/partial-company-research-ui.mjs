@@ -1,5 +1,5 @@
 export const PARTIAL_VERSION='20261202-partial1';
-export function needsResearch(c){return !c.research_sales_brief?.public_research?.schema&&(!c.ai_summary?.trim()||!c.main_business?.trim())}
+export function needsResearch(c){return !(c.research_sales_brief?.public_research?.facts?.length)&&(!c.ai_summary?.trim()||!c.main_business?.trim())}
 export function reportCounts(report={}){const facts=report.facts||[];return {official:facts.filter(x=>x.verification==='official_self_report').length,candidate:facts.filter(x=>x.verification==='public_candidate').length,verified:(report.independently_verified_facts||[]).length}}
 export function renderPartialReport(panel,report){
  panel.replaceChildren();if(!report)return;
@@ -12,7 +12,7 @@ export function renderPartialReport(panel,report){
  }
  if(report.gaps?.length){const h=document.createElement('h4');h.textContent='下一步补充';panel.append(h);for(const gap of report.gaps){const p=document.createElement('p');p.textContent=gap.reason+'；'+gap.next_action;panel.append(p)}}
  const detail=document.createElement('details'),summary=document.createElement('summary');summary.textContent='检索记录';detail.append(summary);
- const names={checked_found:'已读取',checked_not_found:'未命中',access_failed:'访问失败',identity_conflict:'身份不匹配'};
+ const names={checked_found:'已读取',checked_not_found:'未命中',access_failed:'访问失败',identity_conflict:'身份不匹配',not_checked:'未检查'};
  for(const c of report.source_checks||[]){const p=document.createElement('p');p.textContent=`${names[c.status]||c.status} · ${c.url}${c.query?' · '+c.query:''}`;detail.append(p)}panel.append(detail);
 }
 export async function researchOne(client,companyId){const response=await client.functions.invoke('company-research-partial',{body:{company_id:companyId}});if(response.error||response.data?.error){let code=response.data?.error||'';if(!code&&response.error?.context?.clone)try{code=(await response.error.context.clone().json()).error}catch{}throw Error(code||'research_failed')}

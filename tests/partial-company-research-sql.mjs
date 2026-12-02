@@ -13,6 +13,7 @@ insert into profiles values('11111111-1111-4111-8111-111111111111','sales',true,
 insert into companies(id,name,domain,country,main_business,ai_summary,research_sales_brief,confirmed_facts,updated_at,owner_id)values('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','Synthetic Hardware','example.com','UK','manual business',null,'{"next_best_action":"manual action"}','[]','2026-12-02T00:00:00Z','11111111-1111-4111-8111-111111111111');`);
 await db.exec(await readFile(new URL('../supabase/migrations/20261202133000_partial_company_research.sql',import.meta.url),'utf8'));
 await db.exec(await readFile(new URL('../supabase/migrations/20261202134500_partial_research_extract_correction.sql',import.meta.url),'utf8'));
+await db.exec(await readFile(new URL('../supabase/migrations/20261202140500_partial_research_refresh_generated_summary.sql',import.meta.url),'utf8'));
 const report={schema:'partial-research-v1',company_registered:{name:'Synthetic Hardware',domain:'example.com',country:'UK'},facts:[{field:'profile',fact:'Synthetic Hardware supplies doors and hardware.',source_url:'https://example.com/',verification:'official_self_report',accessed_at:'2026-12-02T00:00:00Z'}],independently_verified_facts:[],gaps:[{field:'employees',next_action:'check official disclosure'}],source_checks:[{url:'https://example.com/',status:'checked_found'}],summary:'官网披露：Synthetic Hardware supplies doors and hardware. 人数未披露。'};
 const call=async(r=report,version='2026-12-02T00:00:00Z',request='33333333-3333-4333-8333-333333333333')=>db.query('select public.save_partial_company_research($1,$2,$3,$4) result',['aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',version,r,request]);
 await db.exec("select set_config('test.uid','11111111-1111-4111-8111-111111111111',false);set role authenticated");
@@ -34,8 +35,12 @@ const polluted={field:'profile',fact:'let n={__proto__:null}; const handler=()=>
 await db.query("update companies set confirmed_facts=confirmed_facts||$1::jsonb, research_sales_brief=jsonb_set(research_sales_brief,'{public_research,facts}',$2::jsonb)",[JSON.stringify([polluted,{fact:'Manual code note => keep',source:'manual'}]),JSON.stringify([polluted])]);
 await db.exec('set role authenticated');await call(report,c.updated_at,'55555555-5555-4555-8555-555555555555');await db.exec('reset role');
 c=(await db.query('select * from companies')).rows[0];assert.ok(!c.confirmed_facts.some(f=>f.fact.includes('__proto__')));assert.ok(c.confirmed_facts.some(f=>f.fact==='Manual code note => keep'));
+// Refresh only the exact old generated summary; manual edits remain authoritative.
+await db.exec('set role authenticated');await call({...report,summary:'Fresh sourced summary'},c.updated_at,'66666666-6666-4666-8666-666666666666');await db.exec('reset role');
+c=(await db.query('select * from companies')).rows[0];assert.equal(c.ai_summary,'Fresh sourced summary');
+await db.exec("update companies set ai_summary='Manual preserved summary';set role authenticated");await call({...report,summary:'Another generated summary'},c.updated_at,'77777777-7777-4777-8777-777777777777');await db.exec('reset role');c=(await db.query('select * from companies')).rows[0];assert.equal(c.ai_summary,'Manual preserved summary');
 // Audit failure rolls back update, including report, so no silent unaudited success.
 await db.exec("select set_config('test.jwt','{}',false);revoke insert on audit_logs from authenticated;set role authenticated");
 await assert.rejects(()=>call({...report,summary:'new partial summary'},c.updated_at,'44444444-4444-4444-8444-444444444444'));
-await db.exec('reset role');assert.equal((await db.query('select * from companies')).rows[0].research_sales_brief.public_research.request_id,'55555555-5555-4555-8555-555555555555');
+await db.exec('reset role');assert.equal((await db.query('select * from companies')).rows[0].research_sales_brief.public_research.request_id,'77777777-7777-4777-8777-777777777777');
 await db.close();console.log('20 isolated partial research persistence / RLS / provenance / atomic audit checks passed');

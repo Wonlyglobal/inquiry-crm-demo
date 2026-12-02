@@ -38,3 +38,10 @@ test('sales navigation hides only peripheral pages and keeps followup actionable
   }
  }
 });
+
+for(const file of ['index.html','grace.html'])test(file+' salesperson opens owned customer on followup even while validity is pending; managers see communication',()=>{
+ const s=fs.readFileSync(new URL('../'+file,import.meta.url),'utf8'),line=s.split('\n').find(value=>value.includes('setDetailTab(profile.role===')&&value.includes('inquiry.owner_id'));assert.ok(line);
+ for(const [role,validity,expected] of [['sales','pending','followup'],['sales','valid','followup'],['marketing','pending','research'],['owner','valid','summary'],['sales_manager','valid','summary']]){
+  let selected;vm.runInNewContext(line,{profile:{id:'actor',role},inquiry:{owner_id:'actor',validity},setDetailTab:tab=>selected=tab});assert.equal(selected,expected);
+ }
+});

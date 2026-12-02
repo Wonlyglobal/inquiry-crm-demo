@@ -7380,7 +7380,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         $("#sales-profile-page").classList.add("hidden");
         $("#detail-modal").classList.remove("hidden");
         acknowledgeInquiryUpdates(id, unreadSnapshot, unreadUserId).catch(error=>console.warn("更新已读状态失败",error));
-        setDetailTab(profile.role==="sales"&&inquiry.owner_id===profile.id&&inquiry.validity==="valid"?"followup":"research");
+        setDetailTab(profile.role==="sales"&&inquiry.owner_id===profile.id?"followup":profile.role==="marketing"?"research":"summary");
         const detailHash = `#inquiry/${id}`;
         if (location.hash !== detailHash)
           history.pushState({ inquiryId: id }, "", detailHash);

@@ -46,3 +46,4 @@ test('later mailbox copies do not manufacture a new client response, and clock c
  const copy={...incoming,id:'copied',received_at:'2026-11-26T05:00:00Z'};assert.equal(state([incoming,copy,reply]).code,'replied');
  assert.equal(state([copy,reply]).code,'time_conflict');
 });
+test('default reply text keeps business status and times while sync explanation is opt-in',()=>{const s={label:'已回复',syncAt:'2026-12-02T01:00:00Z',syncNote:'后台同步覆盖说明'};assert.doesNotMatch(mailReplyText(s),/后台同步|同步至/);assert.match(mailReplyText(s,{includeSync:true}),/后台同步覆盖说明/)});

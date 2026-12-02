@@ -2333,7 +2333,7 @@
           <div class="detail-kpi"><span>最近沟通</span><b id="detail-kpi-last-contact">—</b></div>
           <div class="detail-kpi"><span>下次跟进</span><b id="detail-kpi-next-followup">—</b></div>
         </div>
-        <section class="form-body" aria-label="自动邮件回复情况"><div class="inquiry-conversation-tools"><h4>当前沟通进展</h4><div class="pipeline-inline-actions"><button id="detail-open-mail-conversation" class="ghost" type="button">查看邮件沟通</button></div></div><p id="detail-mail-reply-status" role="status" style="white-space:pre-line">正在核对已同步邮件…</p><small>每60秒核对新同步及已回补记录；最近90天历史自动分批回补，不自动发信。点“邮件沟通”查看来往原文；未检出不代表从未回复。</small></section>
+        <section class="form-body" aria-label="自动邮件回复情况"><div class="inquiry-conversation-tools"><h4>当前沟通进展</h4><div class="pipeline-inline-actions"><button id="detail-open-mail-conversation" class="ghost" type="button">查看邮件沟通</button></div></div><p id="detail-mail-reply-status" role="status" style="white-space:pre-line">正在核对已同步邮件…</p><details><summary>同步详情</summary><small id="detail-mail-sync-details"></small></details></section>
         <nav class="detail-tabs" aria-label="询盘详情分区">
           <button class="detail-tab" type="button" data-detail-tab="summary">客户沟通</button>
           <button class="detail-tab active" type="button" data-detail-tab="research">客户背调</button>
@@ -2580,7 +2580,7 @@
         <div class="form-body detail-section hidden" data-detail-section="followup">
           <div id="detail-workflow-lock" class="notice hidden" style="margin-bottom:16px">请先在“有效性判断”中确认询盘有效；确认前不能推进阶段、分配负责人或新增跟进。</div>
           <div id="detail-followup-form">
-          <h4 id="detail-followup-editor" tabindex="-1">记录跟进</h4><p class="hint">填写本次实际进展并保存；邮件同步记录与手动纪要分别保留。阶段变化请使用“更新阶段”。</p>
+          <h4 id="detail-followup-editor" tabindex="-1">记录跟进</h4>
           <div class="field">
             <label>跟进内容 *</label
             ><textarea id="follow-content" class="input" rows="3" placeholder="例如：已通过WhatsApp联系，客户确认规格，等待补充数量。"></textarea>
@@ -2767,9 +2767,9 @@ import {recoveryIntent,recoveryRedirect,cleanRecoveryUrl,observePasswordRecovery
       import {monthlyDashboardRange,shanghaiMonth,bindDashboardMonth} from "./assets/dashboard-month-period.mjs?v=20261201-1";
       import {loadBrowserScript} from "./assets/browser-dependency.mjs?v=20261105-local1";
       import {trendPointText,bindTrendTooltips} from "./assets/trend-tooltip.mjs?v=20261125-2";
-      import {mountInquiryConversation,historyBackfillQueue} from "./assets/inquiry-mail-conversation.mjs?v=20261127-3";
+      import {mountInquiryConversation,historyBackfillQueue} from "./assets/inquiry-mail-conversation.mjs?v=20261202-concise1";
       import {signalCustomerEmails} from "./assets/mail-pipeline-signals.mjs?v=20261127-2";
-      import {loadInquiryMailReplies,mailReplyText} from "./assets/inquiry-mail-replies.mjs?v=20261202-coverage1";
+      import {loadInquiryMailReplies,mailReplyText} from "./assets/inquiry-mail-replies.mjs?v=20261202-concise1";
       import {countryView,countryChoices,compareCountries} from "./assets/country-view.mjs?v=20261130-2";
       import {inquiryCountryText,claimedInquiryCountry} from "./assets/inquiry-country-display.mjs?v=20261125-1";
       import {bindResearchGenerateEntry} from "./assets/research-generate-entry.mjs?v=20261029-1";
@@ -7348,7 +7348,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         const canRecordPlainNote=canEditCommercialWorkflow&&!crmReadOnly;
         ["follow-method","follow-content","follow-feedback","add-follow"].forEach(id=>$("#"+id).disabled=!canRecordPlainNote);
         ["follow-next","follow-priority","follow-remind","apply-followup-defaults","edit-followup-defaults"].forEach(id=>$("#"+id).disabled=!workflowReady||!canEditCommercialWorkflow);
-        $("#detail-workflow-lock").textContent=inquiry.invalid_review_status==="pending"?"无效申请审核中：可保存普通沟通纪要；阶段、分配、下次计划及首次有效联系统计暂不可变更。":"有效性尚未确认：可保存普通沟通纪要；确认前不能推进阶段或分配负责人。";
+        $("#detail-workflow-lock").textContent=inquiry.invalid_review_status==="pending"?"无效申请审核中 · 可保存纪要":"有效性待确认 · 可保存纪要";
         $("#follow-first-contact").checked=false;
         $("#follow-first-contact").disabled=!workflowReady||!canEditCommercialWorkflow||Boolean(inquiry.first_valid_contact_at);
         $("#follow-first-contact-wrap").title=inquiry.first_valid_contact_at?`已于 ${fmtDate(inquiry.first_valid_contact_at)} 记录首次有效联系`:"勾选后该跟进将作为首次响应证据";
@@ -7537,7 +7537,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         renderLostApproval();
         const latestManual=(follows||[]).find(item=>followupSource(item).kind==="manual");
         renderInquiryInactivity(inquiryNoteSnapshot(currentInquiry,follows||[]));
-        $("#detail-glance-followup").textContent=latestManual?`${fmtDate(latestManual.created_at)} · ${latestManual.profiles?.full_name||"业务员"}：${followupSummaryZh(latestManual).text}`:"当前未展示手动纪要；可点击记录跟进补充，邮件记录另见沟通进展。";
+        $("#detail-glance-followup").textContent=latestManual?`${fmtDate(latestManual.created_at)} · ${latestManual.profiles?.full_name||"业务员"}：${followupSummaryZh(latestManual).text}`:"暂无可展示的手动纪要";
         const communicationTimes=[...(messages||[]).map(x=>x.received_at||x.sent_at).filter(Boolean),...(follows||[]).map(x=>x.created_at).filter(Boolean)].sort((a,b)=>new Date(b)-new Date(a)),lastContact=communicationTimes[0],nextFollow=[...(follows||[])].filter(x=>x.next_follow_up_at&&!x.completed_at).sort((a,b)=>new Date(a.next_follow_up_at)-new Date(b.next_follow_up_at))[0];
         const lastContactEl=$("#detail-kpi-last-contact"),nextFollowEl=$("#detail-kpi-next-followup");
         lastContactEl.textContent=lastContact?taskTimeText(lastContact):"暂无沟通记录";lastContactEl.classList.toggle("danger-text",Boolean(lastContact&&Date.now()-new Date(lastContact)>7*86400000));
@@ -8205,7 +8205,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         panel.textContent="正在核对已同步邮件…";
         const result=await loadInquiryMailReplies(supabase,[inquiry],{role:profile.role,actorId:profile.id});
         if(sequence!==detailMailSequence||currentInquiry?.id!==inquiry.id)return;
-        const value=result.get(inquiry.id);panel.textContent=mailReplyText(value||{label:"邮件状态暂不可核对"})+"\n"+(historyQueue().states.get(inquiry.id)||"");
+        const value=result.get(inquiry.id);panel.textContent=value?.label||"邮件状态待核对";$("#detail-mail-sync-details").textContent=mailReplyText(value||{label:"邮件状态待核对"},{includeSync:true})+"\n"+(historyQueue().states.get(inquiry.id)||"");
       }
       setInterval(async()=>{
         if(mailRefreshBusy||document.visibilityState!=="visible")return;

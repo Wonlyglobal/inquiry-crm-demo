@@ -1577,7 +1577,7 @@
     <!-- Embedded CRM page inside the Grace timeline (same origin only): no rail, top bar or agent world. -->
     <script>window.CRM_EMBED=(()=>{try{return new URLSearchParams(location.search).get('embed')==='1'&&window.top!==window.self&&window.top.location.origin===location.origin}catch{return false}})();if(window.CRM_EMBED)document.documentElement.classList.add('crm-embed');</script>
     <style>.crm-embed .rail,.crm-embed .top,.crm-embed #ai-assistant-open,.crm-embed #ai-assistant-panel,.crm-embed #world-switch{display:none!important}.crm-embed .app{display:block!important;padding:8px!important;min-height:0!important}.crm-embed .main{padding:0 4px 16px!important}</style>
-    <link rel="stylesheet" href="./assets/customer-directory.css?v=20261104-1">
+    <link rel="stylesheet" href="./assets/customer-directory.css?v=20261202-simple1">
   <link rel="stylesheet" href="assets/dashboard-action-charts.css?v=compact1-20261201-zh3">
   <link rel="stylesheet" href="assets/inquiry-mail-conversation.css?v=20261202-workspace1">
 </head>
@@ -2778,7 +2778,7 @@ import {recoveryIntent,recoveryRedirect,cleanRecoveryUrl,observePasswordRecovery
       import {mountInquiryLeadHistory} from "./assets/inquiry-lead-history.mjs?v=20261117-closure1";
       let inquiryLeadHistory;
       import {mountProspectReminders} from "./assets/prospect-reminders.mjs?v=20261119-1";
-      import {leadWorkspaceRoute} from "./assets/lead-workspace-route.mjs?v=20261125-country1";
+      import {leadWorkspaceRoute} from "./assets/lead-workspace-route.mjs?v=20261202-simple1";
       import {openLeadWorkspaceFrame} from "./assets/lead-workspace-frame.mjs?v=20261029-1";
       import {mailboxState} from './assets/mailbox-multi.mjs?v=20261028';
       import {createDailyReportController} from './assets/daily-report-ui.mjs?v=20261028-flow1';
@@ -2807,7 +2807,7 @@ import {recoveryIntent,recoveryRedirect,cleanRecoveryUrl,observePasswordRecovery
       import {receiptIndex,ledgerItems} from './assets/dashboard-inquiry-ledger.mjs?v=20261202-coverage1-20261202-compact1';
       import {mountActionCharts,buildActionCharts} from "./assets/dashboard-action-charts.mjs?v=compact1-20261201-useful9";
       import {officialInquiryRows,inquiryOrigins} from './assets/official-inquiries.mjs?v=20261104-directory1';
-      import {buildCustomerDirectory,mountCustomerDirectory} from './assets/customer-directory.mjs?v=20261125-country1';
+      import {buildCustomerDirectory,mountCustomerDirectory} from './assets/customer-directory.mjs?v=20261202-simple1';
       import {createRealtimeClient} from './assets/agent-realtime-client.mjs?v=20261019-connect3';
       import { mountConversation } from './assets/agent-conversation.mjs?v=20261125-factual-boundary1';
       import { crmLiveAnswer } from './assets/agent-crm-live.mjs?v=20261103-navigation';
@@ -4772,7 +4772,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         if(connection?.status==="disabled")return "我的邮箱 · 已停用";
         return "连接我的邮箱";
       }
-      let customerDirectoryController=null;
+      let customerDirectoryController=null,customerDirectoryRefreshPending=false;
       const customerDirectoryStates=new Map();
       function renderCustomerCore(companies=[],contacts=[],inquiries=[],people=[],origins=new Map(),followups=[]){
         const box=$("#customer-core");if(!box)return;
@@ -4783,7 +4783,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         customerDirectoryController=mountCustomerDirectory(box,{rows,state:customerDirectoryStates.get(key),
           unassigned:inquiries.filter(i=>!i.owner_id).length,
           formatDate:fmtDate,stageLabel:value=>statusNames[value]||value,channelLabel:value=>sourceNames[value]||value,
-          onCustomer:openCustomerRecord,onInquiry:openInquiryDetail,
+          onCustomer:openCustomerRecord,onInquiry:openInquiryDetail,onFollowup:id=>{customerDirectoryRefreshPending=true;return openInquiryWorkflow(id,"followup")},canFollowup:inquiry=>!crmReadOnly&&(profile.role==="owner"||profile.role==="sales"&&inquiry.owner_id===profile.id),
           onView:view=>{const nav=$(`.nav[data-view="${view}"]`);if(nav)nav.click()},canEnterLeads:profile.role==="sales"});
       }
       const customerImportColumns=["公司名称","联系人","客户邮箱","电话","WhatsApp","国家/地区","来源渠道","渠道明细","需求摘要","产品品类","数量","商机标题","预计金额","币种","预计采购日期"];
@@ -8245,6 +8245,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         $("#marketing-center-page").classList.toggle("hidden",activeView!=="marketing-center");
         $("#ai-advisor-page").classList.toggle("hidden",activeView!=="ai-advisor");
         $("#module-page").classList.toggle("hidden", activeView === "dashboard"||activeView==="exhibition-calendar"||activeView==="marketing-center"||activeView==="ai-advisor");
+        if(activeView==="customers"&&customerDirectoryRefreshPending){customerDirectoryRefreshPending=false;void loadModule("customers");}
       }
       $("#close-detail").addEventListener("click", () => {
         if (location.hash.startsWith("#inquiry/")) history.back();

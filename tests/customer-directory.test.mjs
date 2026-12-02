@@ -72,3 +72,11 @@ test('import choice requires explicit existing-customer selection and routes dai
   $('#customer-import-as-records').onclick();assert.equal(calls.at(-1),'#customer-import-file');
  }
 });
+
+test('customer followup affordance is restricted to own sales or owner, never market/manager/read-only',()=>{
+ const line=html.match(/canFollowup:inquiry=>([^,\n]+),/)[1];
+ for(const [role,readOnly,owner,expected] of [['sales',false,'actor',true],['sales',false,'other',false],['owner',false,'other',true],['sales_manager',false,'actor',false],['marketing',false,'actor',false],['owner',true,'actor',false]]){const allowed=vm.runInNewContext('(inquiry=>'+line+')({owner_id:owner})',{profile:{id:'actor',role},crmReadOnly:readOnly,owner});assert.equal(allowed,expected);}
+});
+test('returning from customer followup refreshes current directory once without changing saved history',()=>{
+ const line=html.split('\n').find(line=>line.includes('activeView==="customers"&&customerDirectoryRefreshPending'));assert.ok(line);let reads=0;const context=vm.createContext({activeView:'customers',customerDirectoryRefreshPending:true,loadModule:view=>{assert.equal(view,'customers');reads++}});vm.runInContext(line,context);vm.runInContext(line,context);assert.equal(reads,1);
+});

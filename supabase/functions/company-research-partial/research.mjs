@@ -1,7 +1,7 @@
 // Public company evidence only. No mail text, contacts, pricing or model calls.
 export const VERSION='partial-research-v1';
 export const text=(v,n=1200)=>String(v||'').replace(/\s+/g,' ').trim().slice(0,n);
-export function plain(v,n=1200){return text(String(v||'').replace(/<script\b[\s\S]*?<\/script>/gi,' ').replace(/<style\b[\s\S]*?<\/style>/gi,' ').replace(/<[^>]+>/g,' ').replace(/&amp;/g,'&').replace(/&nbsp;|&#160;/g,' ').replace(/&quot;/g,'"').replace(/&#39;/g,"'"),n)}
+export function plain(v,n=1200){return text(String(v||'').replace(/<script\b[\s\S]*?(?:<\/script>|$)/gi,' ').replace(/<style\b[\s\S]*?<\/style>/gi,' ').replace(/<[^>]+>/g,' ').replace(/&amp;/g,'&').replace(/&nbsp;|&#160;/g,' ').replace(/&quot;/g,'"').replace(/&#39;/g,"'"),n)}
 export function publicUrl(value){
  const u=new URL(/^https?:\/\//i.test(value)?value:'https://'+value);
  const h=u.hostname.toLowerCase().replace(/^www\./,'');
@@ -17,32 +17,42 @@ export async function fetchHtml(value,{fetcher=fetch,resolve}={}){
   if([301,302,303,307,308].includes(r.status)){url=publicUrl(new URL(r.headers.get('location')||'',url).href);continue}
   if(!r.ok||!r.headers.get('content-type')?.includes('text/html'))throw Error('page_unavailable');
   const reader=r.body?.getReader();if(!reader)throw Error('page_unavailable');let size=0;const chunks=[];
-  try{while(true){const x=await reader.read();if(x.done)break;size+=x.value.length;if(size>900000)throw Error('page_too_large');chunks.push(x.value)}}finally{await reader.cancel().catch(()=>{})}
+  try{while(true){const x=await reader.read();if(x.done)break;size+=x.value.length;if(size>900000){chunks.push(x.value.slice(0,x.value.length-(size-900000)));size=900000;break}chunks.push(x.value)}}finally{await reader.cancel().catch(()=>{})}
   const bytes=new Uint8Array(size);let p=0;for(const c of chunks){bytes.set(c,p);p+=c.length}return {url:url.href,html:new TextDecoder().decode(bytes)};
  }throw Error('redirect_limit');
 }
 const legal=new Set(['ltd','limited','llc','plc','pvt','inc','company','co','group','holding','holdings','trading','sarl','gmbh']);
-function tokens(v){return text(v).normalize('NFKD').replace(/\p{M}/gu,'').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').split(' ').filter(x=>x.length>2&&!legal.has(x))}
-export function matchesCompany(name,page){const ts=tokens(name);if(!ts.length||/待核实|待确认|未提供|unknown/i.test(name))return false;const hay=tokens(page).join(' ');return ts.slice(0,4).every(t=>new RegExp('(?:^| )'+t+'(?: |$)','u').test(hay))}
+export function searchCompanyLabel(v){return text(v,200).replace(/\([^)]*\)|（[^）]*）/g,' ').replace(/(?:产品里面|备注[：:]|联系人[：:]|需求[：:]).*$/,'').replace(/\s+/g,' ').trim().slice(0,120)}
+function tokens(v){return String(v||'').slice(0,30000).normalize('NFKD').replace(/\p{M}/gu,'').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').split(' ').filter(x=>x.length>2&&!legal.has(x)).map(x=>x.length>5?x.replace(/s$/,''):x)}
+export function matchesCompany(name,page){
+ const variants=[searchCompanyLabel(name),...String(name).matchAll(/\(([^)]{5,})\)|（([^）]{5,})）/g)].map(v=>typeof v==='string'?v:v[1]||v[2]);
+ const hay=tokens(page).join(' '),compact=hay.replace(/ /g,'');
+ return variants.some(v=>{const ts=tokens(v);if(!ts.length||/待核实|待确认|未提供|unknown/i.test(v))return false;
+  if(ts.length===1&&ts[0].length<=3)return new RegExp('(?:^| )'+ts[0]+' (?:company|holding|group|system|limited|ltd)(?: |$)','i').test(hay);
+  return ts.slice(0,4).every(t=>new RegExp('(?:^| )'+t+'(?: |$)','u').test(hay))||compact.includes(ts.slice(0,4).join(''));
+ });
+}
+function relatedCompany(name,page){const generic=new Set(['hotel','hotels','management','managements','hardware','door','doors','solution','solutions','service','services','international','exclusive']);const ts=tokens(searchCompanyLabel(name)).filter(t=>t.length>=4&&!generic.has(t));const hay=tokens(page).join(' ');return ts.length>=2&&ts.slice(0,2).every(t=>hay.includes(t))}
+
 const decode=v=>String(v||'').replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g,'$1').replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>');
-export function searchResults(xml,name){const out=[];for(const m of xml.matchAll(/<item>([\s\S]*?)<\/item>/gi)){const field=k=>decode(new RegExp('<'+k+'[^>]*>([\\s\\S]*?)<\\/'+k+'>','i').exec(m[1])?.[1]);try{const u=publicUrl(field('link'));const title=plain(field('title'),240);if(!/FinCEN|money services business|MySchoolBucks|MSB Technology/i.test(title)&&matchesCompany(name,title+' '+plain(field('description')))&&!out.some(x=>new URL(x.url).hostname===u.hostname))out.push({title,url:u.href,summary:plain(field('description'),400),verification:'search_lead_unverified'});}catch{}if(out.length===3)break}return out}
+export function searchResults(xml,name){const out=[];for(const m of xml.matchAll(/<item>([\s\S]*?)<\/item>/gi)){const field=k=>decode(new RegExp('<'+k+'[^>]*>([\\s\\S]*?)<\\/'+k+'>','i').exec(m[1])?.[1]);try{const u=publicUrl(field('link').replace(/^http:/i,'https:'));const title=plain(field('title'),240);if(!/FinCEN|money services business|MySchoolBucks|MSB Technology/i.test(title)&&matchesCompany(name,title+' '+plain(field('description')))&&!out.some(x=>new URL(x.url).hostname===u.hostname))out.push({title,url:u.href,summary:plain(field('description'),400),verification:'search_lead_unverified'});}catch{}if(out.length===3)break}return out}
 function pageEvidence(page,now){
- const html=page.html.replace(/<script\b[\s\S]*?<\/script>/gi,' ').replace(/<style\b[\s\S]*?<\/style>/gi,' ').replace(/<!--[^]*?-->/g,' ').replace(/<(?:noscript|template)\b[\s\S]*?<\/(?:noscript|template)>/gi,' '),title=plain(/<title[^>]*>([\s\S]*?)<\/title>/i.exec(html)?.[1],200);
+ const html=page.html.replace(/<script\b[\s\S]*?(?:<\/script>|$)/gi,' ').replace(/<style\b[\s\S]*?<\/style>/gi,' ').replace(/<!--[^]*?-->/g,' ').replace(/<(?:noscript|template)\b[\s\S]*?<\/(?:noscript|template)>/gi,' '),title=plain(/<title[^>]*>([\s\S]*?)<\/title>/i.exec(html)?.[1],200);
  const description=plain(/<meta[^>]+(?:name|property)=["'](?:description|og:description)["'][^>]+content=["']([^"']+)/i.exec(html)?.[1]||/<meta[^>]+content=["']([^"']+)["'][^>]+(?:name|property)=["'](?:description|og:description)/i.exec(html)?.[1],900);
  const paragraphs=[...html.matchAll(/<(?:p|h[1-3])\b[^>]*>([\s\S]*?)<\/(?:p|h[1-3])>/gi)].map(x=>plain(x[1],700)).filter(x=>x.length>=25&&!/@|cookie|privacy policy|all rights reserved|__proto__|=>|\b(?:let|const|var)\s+\w+\s*=/i.test(x));
  return {source_url:page.url,title,description,quotes:[...new Set([description,...paragraphs].filter(x=>x.length>=25))].slice(0,5),accessed_at:now,event_date:null};
 }
 export function reportFromPages({company,pages=[],checks=[],candidates=[],now=new Date().toISOString(),domainMatched=false}){
  const facts=[];
- for(const p of pages){const ev=pageEvidence(p,now);if(!matchesCompany(company.name,ev.title+' '+ev.description+' '+plain(p.html,30000)))continue;
-  for(const quote of ev.quotes.slice(0,2))facts.push({field:'profile',fact:quote,source_url:ev.source_url,accessed_at:now,date:now.slice(0,10),event_date:null,verification:domainMatched?'official_self_report':'public_candidate',subject:company.name,relation:domainMatched?'registered_domain_name_match':'candidate_relation_unverified'});
+ for(const p of pages){const ev=pageEvidence(p,now);const strict=matchesCompany(company.name,ev.title+' '+ev.description+' '+plain(p.html,30000));if(!strict&&!relatedCompany(company.name,ev.title+' '+ev.description+' '+plain(p.html,30000)))continue;const verifiedSite=domainMatched&&strict;
+  for(const quote of ev.quotes.slice(0,2))facts.push({field:'profile',fact:quote,source_url:ev.source_url,accessed_at:now,date:now.slice(0,10),event_date:null,verification:verifiedSite?'official_self_report':'public_candidate',subject:company.name,relation:verifiedSite?'registered_domain_name_match':'candidate_relation_unverified'});
   // Accept only structured employee disclosure, not order quantities or an inferred count.
   for(const match of p.html.matchAll(/<script[^>]+type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi))try{
    const queue=[JSON.parse(match[1])];while(queue.length){const item=queue.shift();if(!item||typeof item!=='object')continue;if(Array.isArray(item)){queue.push(...item);continue}
     if(/Organization|Corporation|LocalBusiness/.test(String(item['@type']))&&matchesCompany(company.name,item.name||'')){
      const n=item.numberOfEmployees,value=typeof n==='number'?n:n?.value,min=n?.minValue,max=n?.maxValue;
-     if(Number.isInteger(value)&&value>0&&value<10000000)facts.push({field:'employee_count',fact:`官网结构化数据披露员工人数：${value}`,value,subject:item.name,source_url:p.url,accessed_at:now,date:now.slice(0,10),event_date:null,verification:domainMatched?'official_self_report':'public_candidate',relation:domainMatched?'registered_domain_name_match':'candidate_relation_unverified'});
-     else if(Number.isInteger(min)&&Number.isInteger(max)&&min>0&&max>=min)facts.push({field:'employee_range',fact:`官网结构化数据披露员工人数区间：${min}–${max}`,min,max,subject:item.name,source_url:p.url,accessed_at:now,date:now.slice(0,10),event_date:null,verification:domainMatched?'official_self_report':'public_candidate',relation:domainMatched?'registered_domain_name_match':'candidate_relation_unverified'});
+     if(Number.isInteger(value)&&value>0&&value<10000000)facts.push({field:'employee_count',fact:`官网结构化数据披露员工人数：${value}`,value,subject:item.name,source_url:p.url,accessed_at:now,date:now.slice(0,10),event_date:null,verification:verifiedSite?'official_self_report':'public_candidate',relation:verifiedSite?'registered_domain_name_match':'candidate_relation_unverified'});
+     else if(Number.isInteger(min)&&Number.isInteger(max)&&min>0&&max>=min)facts.push({field:'employee_range',fact:`官网结构化数据披露员工人数区间：${min}–${max}`,min,max,subject:item.name,source_url:p.url,accessed_at:now,date:now.slice(0,10),event_date:null,verification:verifiedSite?'official_self_report':'public_candidate',relation:verifiedSite?'registered_domain_name_match':'candidate_relation_unverified'});
     }queue.push(...Object.values(item).filter(x=>x&&typeof x==='object'));
    }
   }catch{}
@@ -55,6 +65,7 @@ export function reportFromPages({company,pages=[],checks=[],candidates=[],now=ne
   const types=[[/\b(?:manufacturer|manufacturing company|manufacture and supply|manufactures)\b/i,'制造商'],[/\b(?:distributor|distribution company)\b/i,'分销商'],[/\b(?:retailer|retail store)\b/i,'零售商'],[/\b(?:contractor|contracting company)\b/i,'承包商']].filter(([re])=>re.test(f.fact)).map(([,label])=>label);
   if(types.length&&!facts.some(x=>x.field==='company_type'))facts.push({...f,field:'company_type',value:types.join('、')+'（官网披露）',fact:'业务模式披露：'+types.join('、')+'。原文：'+f.fact.slice(0,450)});
  }
+ for(const f of facts){if(f.field==='profile'){const words=f.fact.split(/\s+/);f.fact=words.length>1?words.slice(0,10).join(' '):f.fact.slice(0,20)}else if(['products','company_type'].includes(f.field))f.fact=f.fact.split('。原文：')[0]+'。'}
  const unique=[...new Map(facts.map(f=>[JSON.stringify([f.field,f.fact,f.source_url]),f])).values()].sort((a,b)=>Number(b.field!=='profile')-Number(a.field!=='profile')).slice(0,12),official=unique.filter(f=>f.verification==='official_self_report');
  const gaps=[];if(!official.length)gaps.push({field:'identity',reason:'尚未对应到可核对的公司官网；候选资料单独保留',next_action:'核对完整公司名称、官网或登记号，再确认候选归属'});
  if(!official.some(f=>/^employee/.test(f.field)))gaps.push({field:'employees',reason:pages.length?'已读取的页面未取得可分档人数披露':'公开页面读取未完成',next_action:'补查公司年报或官方企业主页；仍未披露时向客户确认人数区间'});
@@ -67,7 +78,7 @@ export function publicSearchName(name){
  const words=text(name).split(/\s+/);if(words.length<2)return true;
  return /hardware|doors?|locks?|windows?|systems?|solutions?|technolog|construct|engineer|develop|propert|residen|hotel|trading|traders?|enterprise|agenc|industr|limited|\bltd\b|\bllc\b|\bpvt\b|\bplc\b|\bco[ .,(]|company|group|holding|brothers?|\bsons?\b|network|alumin|glass|security|electric|furniture|suppl|craft|exclusive|store|desenvolv|inova[cç]|com[eé]rcio|puertas?|cerraduras?|distribu|ferrament|portes?|soci[eé]t[eé]|\b(?:sarl|sas|srl|bv|ag)\b|двер|замк|\bgmbh\b|公司|集团|五金|门业|建材|شركة|ابواب|الابواب/i.test(name)||/[a-z][A-Z]/.test(name);
 }
-export async function collectResearch(company,{fetcher=fetch,resolve,now=new Date().toISOString(),allowSearch=true}={}){
+export async function collectResearch(company,{fetcher=fetch,resolve,now=new Date().toISOString(),allowSearch=true,discover}={}){
  const pages=[],checks=[],candidates=[];let domainMatched=false;
  if(company.domain)try{
   const p=await fetchHtml(company.domain,{fetcher,resolve});pages.push(p);domainMatched=matchesCompany(company.name,pageEvidence(p,now).title+' '+plain(p.html,30000));checks.push({url:p.url,status:domainMatched?'checked_found':'identity_conflict'});
@@ -75,12 +86,16 @@ export async function collectResearch(company,{fetcher=fetch,resolve,now=new Dat
    const selected=[...new Set(links.map(u=>u.href))].filter(u=>u!==p.url).slice(0,3);
    const supporting=await Promise.all(selected.map(async u=>{try{const x=await fetchHtml(u,{fetcher,resolve});checks.push({url:x.url,status:'checked_found'});return x}catch{checks.push({url:u,status:'access_failed'});return null}}));pages.push(...supporting.filter(Boolean));
   }
- }catch{checks.push({url:String(company.domain),status:'access_failed'})}
+ }catch(e){checks.push({url:String(company.domain),status:'access_failed',reason:String(e.message||'page_unavailable').slice(0,100)})}
  if(!domainMatched&&allowSearch&&publicSearchName(company.name)){
-  const query='"'+text(company.name,120)+'" '+text(company.country,80);
+  const query='"'+searchCompanyLabel(company.name)+'" '+text(company.country,80);
   try{const r=await fetcher('https://www.bing.com/search?format=rss&q='+encodeURIComponent(query),{redirect:'error',signal:AbortSignal.timeout(7000)});if(!r.ok)throw Error();const xml=(await r.text()).slice(0,300000);if(!/<rss\b/i.test(xml))throw Error();candidates.push(...searchResults(xml,company.name));checks.push({url:'https://www.bing.com/search',query,status:candidates.length?'checked_found':'checked_not_found'});
    for(const c of candidates.slice(0,2))try{const p=await fetchHtml(c.url,{fetcher,resolve});pages.push(p);checks.push({url:p.url,status:'checked_found',relation:'candidate'})}catch{checks.push({url:c.url,status:'access_failed'})}
   }catch{checks.push({url:'https://www.bing.com/search',query,status:'access_failed'})}
+  if(!candidates.length&&discover)try{
+   const found=await discover(company);candidates.push(...found);checks.push({url:'https://dashscope.aliyuncs.com/',status:found.length?'checked_found':'checked_not_found',provider:'bailian_beijing_public_search'});
+   const fetched=await Promise.all(found.slice(0,3).map(async c=>{try{const p=await fetchHtml(c.url,{fetcher,resolve});checks.push({url:p.url,status:'checked_found',relation:'candidate'});return p}catch(e){checks.push({url:c.url,status:'access_failed',reason:String(e.message||'page_unavailable').slice(0,100)});return null}}));pages.push(...fetched.filter(Boolean));
+  }catch(e){checks.push({url:'https://dashscope.aliyuncs.com/',status:'access_failed',reason:String(e.message||'search_unavailable').slice(0,100)})}
  }
  if(!domainMatched&&!publicSearchName(company.name))checks.push({url:'',status:'not_checked',reason:'登记名称无法明确作为公开公司标识；需补公司全称或官网，不外传疑似个人姓名'});
  return reportFromPages({company,pages,checks,candidates,now,domainMatched});

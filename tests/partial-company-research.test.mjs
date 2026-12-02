@@ -10,7 +10,7 @@ test('company fetch rejects providers, credentials, local addresses and redirect
  await assert.rejects(()=>fetchHtml('example.com',{fetcher:async()=>new Response(null,{status:302,headers:{location:'https://127.0.0.1'}})}));
 });
 test('short names require actual name tokens and generic search matches are excluded',()=>{
- assert.equal(matchesCompany('MSB Company','Money Services Business (MSB) registration'),true); // token match alone remains an unverified candidate
+ assert.equal(matchesCompany('MSB Company','Money Services Business (MSB) registration'),false); // Generic financial acronyms are not company identities
  assert.equal(matchesCompany('Example Hardware Ltd','Example Door Supplies'),false);
  assert.deepEqual(searchResults('<rss><item><title>FinCEN registration</title><link>https://example.com/</link><description>Money services businesses</description></item></rss>','MSB Company'),[]);
 });
@@ -33,7 +33,7 @@ test('batch isolates failures, confirms persisted response, preserves scope and 
  const seen=[],saved=[],client={functions:{invoke:async(fn,{body})=>{seen.push([fn,body]);return body.company_id==='bad'?{error:{message:'down'}}:{data:{readback_verified:true,company_id:body.company_id,report:{facts:[]}}}}}};
  const results=await runResearchBatch({client,companies:[{id:'one'},{id:'bad'},{id:'two'}],wait:async()=>{},onSaved:async c=>saved.push(c.id)});
  assert.deepEqual(results.map(r=>r.status),['saved','failed','saved']);assert.deepEqual(saved,['one','two']);assert.ok(seen.every(([fn,body])=>fn==='company-research-partial'&&Object.keys(body).join()==='company_id'));
- assert.equal(needsResearch({ai_summary:'manual',main_business:'manual'}),false);assert.equal(needsResearch({ai_summary:''}),true);assert.equal(needsResearch({research_sales_brief:{public_research:{schema:'partial-research-v1'}}}),false);
+ assert.equal(needsResearch({ai_summary:'manual',main_business:'manual'}),false);assert.equal(needsResearch({ai_summary:''}),true);assert.equal(needsResearch({research_sales_brief:{public_research:{schema:'partial-research-v1',facts:[{fact:'candidate'}]}}}),false);assert.equal(needsResearch({research_sales_brief:{public_research:{schema:'partial-research-v1',facts:[]}}}),true);
 });
 
 // Shared runtime copy stays byte-identical to the client parser; the deployed bundle stays inside functions/.

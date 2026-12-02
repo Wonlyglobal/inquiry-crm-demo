@@ -11,3 +11,5 @@
 .customer-directory-filters{background:#fff}.customer-directory-table-scroll{max-height:65vh;overflow:auto;scrollbar-width:thin}.customer-directory-table thead{position:sticky;top:0;z-index:1;background:#f5f8f6}.customer-directory-table th{background:#f5f8f6}
 
 .customer-import-kind{padding:18px;margin:12px 0;border:1px solid var(--line);border-radius:16px}.customer-import-kind h3{font-size:16px;margin:0 0 8px}.customer-import-kind p{font-size:13px;color:var(--muted);line-height:1.8;margin:0 0 12px}
+
+.customer-directory-table td:last-child{min-width:150px}.customer-directory-table td:last-child button{margin:3px;white-space:nowrap}.customer-directory-table .primary{padding:8px 12px;min-height:34px}.customer-directory-drawer .customer-directory-links{margin-top:12px}@media(max-width:760px){.customer-directory-table{min-width:790px}}

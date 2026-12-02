@@ -42,3 +42,18 @@ test('SEO prose/chart share windows and dates, preserving null/zero, CTR scale a
  assert.match(seoStatReply('查看GA4近7天自然会话',seo).answer,/未取得/);assert.ok(seoStatReply('查看GA4近7天自然会话',seo).actions.length);
  const absent=seoStatReply('检查近7天SEO展示',seo);assert.deepEqual(absent.actions[0].chart.bars,[]);assert.match(absent.answer,/未取得/);assert.match(seoStatReply('检查近7天SEO展示',{status:'unavailable'}).answer,/不代表流量为零/);assert.equal(seoStatReply('查看SEO近30天数据',seo).actions.length,0);
 });
+
+test('CRM explicit month uses Beijing calendar bounds and rejects a rolling aggregate',()=>{
+ const now=new Date(Date.now()+8*3600000);
+ const year=now.getUTCMonth()===0?now.getUTCFullYear()-1:now.getUTCFullYear();
+ const month=(now.getUTCMonth()+11)%12;
+ const question=year+'年'+(month+1)+'月整月询盘渠道分布';
+ const intent=crmStatisticQuestion(question);
+ assert.equal(intent.period.start,new Date(Date.UTC(year,month,1)-8*3600000).toISOString());
+ assert.equal(intent.period.end,new Date(Date.UTC(year,month+1,1)-8*3600000-1).toISOString());
+ const rolling={status:'available',lead_count:10,period:{start:'2026-11-01',end:'2026-12-01'},channels:[{label:'website',count:10}]};
+ assert.doesNotMatch(crmStatisticReply(question,rolling).answer,/共 10 条/);
+ const reply=crmStatisticReply(question,{...rolling,period:intent.period});
+ assert.ok(reply.answer.includes(year+'-'+String(month+1).padStart(2,'0')+'-01'));
+ assert.ok(reply.actions[0].chart.title.includes(intent.period.label));
+});

@@ -794,6 +794,7 @@
       .inquiry-glance .pipeline-inline-actions button { padding:9px 12px; font-size:13px; }
       .inquiry-glance p { margin:5px 0 10px; overflow-wrap:anywhere; }
       .inquiry-glance small { color:var(--muted); }
+      #detail-followup-form > .form-actions { justify-content:flex-start; }
       #detail-stage-editor { margin-top:20px; }
       #detail-stage-editor > summary { cursor:pointer; font-weight:700; padding:12px 0; }
       .pipeline-inline-actions { display:flex; gap:8px; flex-wrap:wrap; }
@@ -2597,10 +2598,10 @@
             </div>
             <div class="field">
               <label>下次跟进时间</label
-              ><input id="follow-next" class="input" type="datetime-local" /><button id="apply-followup-defaults" class="ghost" type="button">使用默认计划</button><button id="edit-followup-defaults" class="ghost" type="button">设置默认值</button>
+              ><input id="follow-next" class="input" type="datetime-local" />
             </div>
           </div>
-          <details><summary>更多跟进选项</summary><div class="detail-grid">
+          <details><summary>更多跟进选项</summary><div class="pipeline-inline-actions"><button id="apply-followup-defaults" class="ghost" type="button">使用默认计划</button><button id="edit-followup-defaults" class="ghost" type="button">设置默认值</button></div><div class="detail-grid">
             <div class="field">
               <label>优先级</label><select id="follow-priority" class="input"><option value="high">高</option><option value="normal" selected>普通</option><option value="low">低</option></select>
             </div>

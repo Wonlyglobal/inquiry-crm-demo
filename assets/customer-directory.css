@@ -13,3 +13,7 @@
 .customer-import-kind{padding:18px;margin:12px 0;border:1px solid var(--line);border-radius:16px}.customer-import-kind h3{font-size:16px;margin:0 0 8px}.customer-import-kind p{font-size:13px;color:var(--muted);line-height:1.8;margin:0 0 12px}
 
 .customer-directory-table td:last-child{min-width:150px}.customer-directory-table td:last-child button{margin:3px;white-space:nowrap}.customer-directory-table .primary{padding:8px 12px;min-height:34px}.customer-directory-drawer .customer-directory-links{margin-top:12px}@media(max-width:760px){.customer-directory-table{min-width:790px}}
+
+/* Keep record actions unobstructed in the two daily customer workspaces. */
+body:has(#module-page:not(.hidden) #customer-core:not(.hidden)) #ai-assistant-open,
+body:has(#lead-workspace-page:not(.hidden) #sales-leads-frame:not(.hidden)) #ai-assistant-open{display:none}

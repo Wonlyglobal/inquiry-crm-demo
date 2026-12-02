@@ -1,6 +1,6 @@
 import {createClient} from 'npm:@supabase/supabase-js@2.57.4';
 import {withReadOnlyGuard} from '../_shared/read-only.ts';
-import {collectResearch,summaryText,privateClaimKind,companyResearchTarget} from './research.mjs';
+import {collectResearch,summaryText,privateClaimKind,companyResearchTarget,companyWebsiteCandidate} from './research.mjs';
 import {mailCompanyIdentity} from '../_shared/mail-company-identity.mjs';
 const cors={'Access-Control-Allow-Origin':'https://crm.foreverdoodle.com','Access-Control-Allow-Headers':'authorization,apikey,content-type,x-client-info','Content-Type':'application/json'};
 const key=(group:string,legacy:string)=>{try{return JSON.parse(Deno.env.get(group)||'{}').default||Deno.env.get(legacy)||''}catch{return Deno.env.get(legacy)||''}};
@@ -13,7 +13,7 @@ Deno.serve(withReadOnlyGuard(async(req:Request)=>{
   const {data:actor}=await client.from('profiles').select('id,role,active,is_test_data,data_environment').eq('id',user.id).single();
   if(!actor?.active||actor.is_test_data||actor.data_environment!=='production'||!['owner','marketing','sales'].includes(actor.role))throw Error('actor_not_allowed');
   const input=await req.json();if(!/^[a-f\d-]{36}$/i.test(input.company_id||''))throw Error('company_required');
-  const {data:company,error}=await client.from('companies').select('id,name,domain,country,updated_at,is_test_data,data_environment,research_sales_brief').eq('id',input.company_id).single();
+  const {data:company,error}=await client.from('companies').select('id,name,domain,country,updated_at,is_test_data,data_environment,research_sales_brief,research_evidence_sources').eq('id',input.company_id).single();
   if(error||!company||company.is_test_data||company.data_environment!=='production')throw Error('company_not_visible');
   const admin=createClient(Deno.env.get('SUPABASE_URL')||'',key('SUPABASE_SECRET_KEYS','SUPABASE_SERVICE_ROLE_KEY'),{auth:{persistSession:false}});
   const recent=await admin.from('audit_logs').select('id',{count:'exact',head:true}).eq('actor_id',user.id).eq('action','company_partial_research_requested').gte('created_at',new Date(Date.now()-60000).toISOString());
@@ -34,9 +34,12 @@ Deno.serve(withReadOnlyGuard(async(req:Request)=>{
    if(saved.error)throw Error('claims_save_failed');const check=await client.from('inquiry_research_attempts').select('id').eq('id',recordId).single();if(check.error||check.data?.id!==recordId)throw Error('claims_readback_unconfirmed');claimsSaved++;
   }
   const {target,fromClaim}=companyResearchTarget(company,claimsResult.data||[],identities);
+  const websiteCandidate=!company.domain?companyWebsiteCandidate(company,claimsResult.data||[]):null;
+  if(websiteCandidate)target.domain=websiteCandidate.domain;
   const report=await collectResearch(target,{resolve:async(host:string)=>{try{return await Deno.resolveDns(host,'A')}catch{return []}}});
   report.company_registered={name:company.name,country:company.country||'',domain:company.domain||''};
-  if(fromClaim){report.status='company_match_required';report.facts=report.facts.map((f:any)=>({...f,verification:'public_candidate',relation:'candidate_relation_unverified'}));}
+  if(websiteCandidate)report.candidates.unshift({url:'https://'+websiteCandidate.domain+'/',title:'已提供的候选官网',verification:'search_lead_unverified',source:websiteCandidate.source});
+  if(fromClaim||websiteCandidate){report.status='company_match_required';report.facts=report.facts.map((f:any)=>({...f,verification:'public_candidate',relation:'candidate_relation_unverified'}));}
   report.summary=summaryText(report);
   const saved=await client.rpc('save_partial_company_research',{target_company:company.id,expected_updated_at:company.updated_at,report,request_id:requestId});
   if(saved.error)throw Error('report_save_failed:'+saved.error.message);

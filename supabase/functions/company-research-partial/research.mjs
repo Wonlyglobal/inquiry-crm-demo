@@ -94,3 +94,13 @@ export function companyResearchTarget(company,inquiries,identities){
  const fromClaim=/待核实|待确认|未提供|unknown/i.test(company.name)&&names.length===1;
  return {fromClaim,target:{...company,name:fromClaim?names[0]:company.name,country:company.country||(countries.length===1?countries[0]:'')}};
 }
+// Use explicitly supplied company websites and related saved public sources as candidates.
+// Never infer a website from an email address, or follow arbitrary mail/attachment links.
+export function companyWebsiteCandidate(company,inquiries){
+ const candidates=[];const add=(raw,origin)=>{try{const u=publicUrl(raw);if(/(^|\.)(facebook\.com|linkedin\.com|instagram\.com|youtube\.com|google\.com|bing\.com|aliyun\.com|alimail\.com)$/.test(u.hostname))return;candidates.push({domain:u.hostname,source:origin})}catch{}};
+ for(const i of inquiries)for(const m of String(i.original_message||'').matchAll(/(?:^|\n)\s*(?:company[ _](?:website|domain)|website(?:[ _]url)?|官网|公司官网)\s*[:：]\s*(\S+)/gi))add(m[1].replace(/^http:\/\//i,'https://').replace(/[),.;，。；]+$/g,''),'customer_website_field');
+ const explicit=[...new Map(candidates.map(c=>[c.domain,c])).values()];if(explicit.length===1)return explicit[0];if(explicit.length>1)return null;
+ const words=tokens(company.name);
+ for(const s of company.research_evidence_sources||[]){const url=typeof s==='string'?s:s.url||s.source_url||'';try{const u=publicUrl(url);if(words.some(w=>u.hostname.replace(/[-.]/g,'').includes(w)))add(u.origin,'saved_public_evidence')}catch{}}
+ const saved=[...new Map(candidates.map(c=>[c.domain,c])).values()];return saved.length===1?saved[0]:null;
+}

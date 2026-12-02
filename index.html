@@ -2906,7 +2906,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         // DeepSeek analysis can legitimately take longer than an ordinary mutation.
         // Keep the client timeout above the Edge Function's model timeout so
         // the UI receives the structured result instead of a FunctionsFetchError.
-        const timeoutMs = retryable ? 12000 : requestUrl.includes("/functions/v1/inquiry-qualification-ai") ? 60000 : requestUrl.includes("/functions/v1/email-intake-ai") ? 50000 : 20000;
+        const timeoutMs = retryable ? 12000 : requestUrl.includes("/functions/v1/company-research-partial") ? 150000 : requestUrl.includes("/functions/v1/inquiry-qualification-ai") ? 60000 : requestUrl.includes("/functions/v1/email-intake-ai") ? 50000 : 20000;
         let lastError;
         for (let attempt = 1; attempt <= attempts; attempt += 1) {
           const controller = new AbortController();

@@ -98,11 +98,13 @@ function excerpt(chunk,plan){
  const exact=field?chunk.indexOf(field):-1;
  const at=field?(exact>=0?exact:alias?chunk.indexOf(alias):-1):chunk.search(match.page);
  if(at<0||unsafe.test(chunk))return '';
- const lines=chunk.slice(at).split(/\n+/).map(cleanText).filter(Boolean);
+ const lineStart=chunk.lastIndexOf('\n',at)+1;
+ const lines=chunk.slice(lineStart).split(/\n+/).map(cleanText).filter(Boolean);
  const first=lines[0];
  if(!first||unsafe.test(first))return '';
  const next=lines[1];
- const line=first.length<40&&next&&!unsafe.test(next)&&!/^第\d+页|^www\.|^https?:\/\//i.test(next)?first+' '+next:first;
+ const heading=field?first.replace(/^\d+[.、]\s*/,'').replace(/[：:\s]+$/,'')===field:first.length<40;
+ const line=heading&&next&&!unsafe.test(next)&&!/^第\d+页|^www\.|^https?:\/\//i.test(next)?first+' '+next:first;
  return line.length>220?line.slice(0,217)+'…':line;
 }
 

@@ -33,6 +33,7 @@ jobs:
           node tests/grace-writing-session-sql.mjs "$RUNNER_TEMP/company-export-test/node_modules/@electric-sql/pglite/dist/index.js"
           node tests/personal-lead-lifecycle-sql.mjs "$RUNNER_TEMP/company-export-test/node_modules/@electric-sql/pglite/dist/index.js"
           node tests/inquiry-mail-history-sql.mjs "$RUNNER_TEMP/company-export-test/node_modules/@electric-sql/pglite/dist/index.js"
+          node tests/partial-company-research-sql.mjs "$RUNNER_TEMP/company-export-test/node_modules/@electric-sql/pglite/dist/index.js"
           node tests/research-attempts-sql.mjs "$RUNNER_TEMP/company-export-test/node_modules/@electric-sql/pglite/dist/index.js"
           node tests/inquiry-plain-notes-sql.mjs "$RUNNER_TEMP/company-export-test/node_modules/@electric-sql/pglite/dist/index.js"
           node tests/sales-lead-progress-sql.mjs "$RUNNER_TEMP/company-export-test/node_modules/@electric-sql/pglite/dist/index.js"

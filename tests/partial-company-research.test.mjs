@@ -1,6 +1,6 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import {publicUrl,publicIp,fetchHtml,matchesCompany,searchResults,collectResearch,reportFromPages,summaryText,privateClaimKind,publicSearchName,companyResearchTarget,companyWebsiteCandidate} from '../supabase/functions/company-research-partial/research.mjs';
-import {needsResearch,runResearchBatch,reportCounts} from '../assets/partial-company-research-ui.mjs';
+import {needsResearch,runResearchBatch,reportCounts,researchOne} from '../assets/partial-company-research-ui.mjs';
 const company={id:'one',name:'Example Hardware Ltd',domain:'example.com',country:'UK'};
 const html='<title>Example Hardware</title><meta name="description" content="Example Hardware supplies residential doors and architectural hardware in the United Kingdom."><a href="/about">About</a>';
 test('company fetch rejects providers, credentials, local addresses and redirect SSRF',async()=>{
@@ -50,3 +50,10 @@ test('inquiry country constrains company search without overwriting registered i
 test('explicit company website is used as a candidate without treating sender email as a domain',()=>{const c={name:'Synthetic Hardware'};assert.deepEqual(companyWebsiteCandidate(c,[{original_message:'Website: https://hardware.example.org/'}]),{domain:'hardware.example.org',source:'customer_website_field'});assert.equal(companyWebsiteCandidate(c,[{original_message:'Email: person@private.example.org'}]),null);assert.equal(companyWebsiteCandidate(c,[{original_message:'Website: https://one.example.org/\nWebsite: https://two.example.org/'}]),null);assert.equal(companyWebsiteCandidate({...c,research_evidence_sources:[{url:'https://synthetichardware.example.org/about'}]},[]).source,'saved_public_evidence')});
 
 test('short company acronyms keep business suffix checks and single person names stay private',()=>{assert.equal(matchesCompany('MSB Company','MSB Holding Saudi Arabia'),true);assert.equal(matchesCompany('MSB Company','Money Services Business (MSB) registration'),false);assert.equal(publicSearchName('Hassan'),false);assert.equal(publicSearchName('Ryan'),false);assert.equal(publicSearchName('MSB'),true)});
+
+test('gateway resource failures remain actionable without exposing response bodies',async()=>{
+ const client={functions:{invoke:async()=>({error:{context:{status:546,clone:()=>({json:async()=>({code:'WORKER_LIMIT',message:'PRIVATE body'})})}}})}};
+ await assert.rejects(()=>researchOne(client,'synthetic'),/HTTP 546.*WORKER_LIMIT/);
+ client.functions.invoke=async()=>({error:{context:{status:500,clone:()=>({json:async()=>({message:'PRIVATE body'})})}}});
+ await assert.rejects(()=>researchOne(client,'synthetic'),/HTTP 500/);
+});

@@ -5322,7 +5322,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         const onRowClick = view === "sales-today" ? (row)=>openSalesTask(row.salesTask) : view === "knowledge" ? (row)=>row.materialAsset?openMaterialAsset(row.materialAsset):row.knowledgeArticle&&openKnowledgeArticle(row.knowledgeArticle) : view === "fulfillment" ? (row)=>row.fulfillmentInquiry&&openFulfillmentManager(row.fulfillmentInquiry) : view === "customers" ? (row)=>row.customerCompanyId&&openCustomerRecord(row.customerCompanyId) : view === "research" ? (row) => row.id && openCompanyResearch(row.id) : view === "email" ? (row) => row.emailIntakeId && openEmailIntakeDetail(row.emailIntakeId) : view === "communications" ? (row)=>row.message&&openCommunicationRecord(row.message) : view === "mailbox" ? (row)=>row.message&&openMailboxMessage(row.message) : clickable ? (row) => row.id && openInquiryDetail(row.id) : null;
         renderModuleTable(columns, mappedRows, onRowClick);
         if(view==="research"&&!crmReadOnly&&['owner','marketing','sales'].includes(profile.role)){
-          const {needsResearch,runResearchBatch}=await import("./assets/partial-company-research-ui.mjs?v=20261202-partial3");
+          const {needsResearch,runResearchBatch}=await import("./assets/partial-company-research-ui.mjs?v=20261202-partial4");
           const pending=mappedRows.map(r=>r.companyResearch).filter(c=>c&&needsResearch(c));
           modulePrimary.classList.remove("hidden");modulePrimary.disabled=partialResearchBatchRunning||!pending.length;
           modulePrimary.textContent=partialResearchBatchRunning?"正在补齐背调…":`补齐空白背调（${pending.length}）`;
@@ -7296,7 +7296,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         if(currentInquiry?.id!==inquiry.id)return;
         loadAttemptHistory({client:supabase,inquiryId:inquiry.id,panel:$("#research-attempt-history"),isCurrent:()=>currentInquiry?.id===inquiry.id});
         {
-          const {renderPartialReport}=await import("./assets/partial-company-research-ui.mjs?v=20261202-partial3");
+          const {renderPartialReport}=await import("./assets/partial-company-research-ui.mjs?v=20261202-partial4");
           if(currentInquiry?.id!==inquiry.id)return;
           let panel=$("#partial-company-research");if(!panel){panel=document.createElement("section");panel.id="partial-company-research";$("#detail-research-status").after(panel)}
           renderPartialReport(panel,company.research_sales_brief?.public_research);
@@ -9011,7 +9011,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
           autonomousResearchInquiryId=id;button.disabled=true;button.setAttribute("aria-busy","true");
           $("#detail-research-status").textContent="正在重查并保存有依据的分项资料…";
           try{
-            const {researchOne,renderPartialReport}=await import("./assets/partial-company-research-ui.mjs?v=20261202-partial3");
+            const {researchOne,renderPartialReport}=await import("./assets/partial-company-research-ui.mjs?v=20261202-partial4");
             const result=await researchOne(supabase,currentInquiry.company_id);
             if(currentInquiry?.id!==id)return;
             let panel=$("#partial-company-research");if(!panel){panel=document.createElement("section");panel.id="partial-company-research";$("#detail-research-status").after(panel)}

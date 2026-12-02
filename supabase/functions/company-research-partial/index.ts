@@ -1,6 +1,6 @@
 import {createClient} from 'npm:@supabase/supabase-js@2.57.4';
 import {withReadOnlyGuard} from '../_shared/read-only.ts';
-import {collectResearch,summaryText} from './research.mjs';
+import {collectResearch,summaryText,privateClaimKind} from './research.mjs';
 import {mailCompanyIdentity} from '../_shared/mail-company-identity.mjs';
 const cors={'Access-Control-Allow-Origin':'https://crm.foreverdoodle.com','Access-Control-Allow-Headers':'authorization,apikey,content-type,x-client-info','Content-Type':'application/json'};
 const key=(group:string,legacy:string)=>{try{return JSON.parse(Deno.env.get(group)||'{}').default||Deno.env.get(legacy)||''}catch{return Deno.env.get(legacy)||''}};
@@ -22,14 +22,15 @@ Deno.serve(withReadOnlyGuard(async(req:Request)=>{
   const audit=await admin.from('audit_logs').insert({actor_id:user.id,entity_type:'company',entity_id:company.id,action:'company_partial_research_requested',after_data:{request_id:requestId,public_query_fields:['company_name','country','domain']},reason:'用户授权背调补空；仅公开公司标识检索，无原邮件/联系人/附件外发，不调用外部AI、不发送邮件'});
   if(audit.error)throw Error('audit_unavailable');
   // Private claims stay on inquiry-scoped history, never in a broader company/public report.
-  const claimsResult=await client.from('inquiries').select('id,original_message,target_country,product_category,quantity,demand_summary').eq('company_id',company.id).eq('excluded_from_dashboard',false).is('archived_at',null).limit(30);
+  const claimsResult=await client.from('inquiries').select('id,source,original_message,target_country,product_category,quantity,demand_summary').eq('company_id',company.id).eq('excluded_from_dashboard',false).is('archived_at',null).limit(30);
   if(claimsResult.error)throw Error('claims_read_unavailable');
   let claimsSaved=0;const identities:Array<{company:string;location:string}>=[];
   for(const inquiry of claimsResult.data||[]){
    const identity=mailCompanyIdentity(inquiry.original_message||'');if(identity.company)identities.push({company:identity.company,location:identity.location||''});
-   const claims={company:identity.company||null,companies:identity.companies,location:identity.location||null,original_excerpt:String(inquiry.original_message||'').slice(0,1800),registered_context:{product:inquiry.product_category||null,quantity:inquiry.quantity||null,demand:inquiry.demand_summary||null,verification:'crm_record_not_independent_evidence'},source:'customer_original_message',source_record:inquiry.id,verification:'customer_claim'};
+   const kind=privateClaimKind(inquiry);
+   const claims={record_kind:kind,company:identity.company||null,companies:identity.companies,location:identity.location||null,original_excerpt:String(inquiry.original_message||'').slice(0,1800),registered_context:{product:inquiry.product_category||null,quantity:inquiry.quantity||null,demand:inquiry.demand_summary||null,verification:'crm_record_not_independent_evidence'},source:kind==='customer_claim'?'customer_original_message':'crm_registered_record',source_record:inquiry.id,verification:kind};
    const recordId=crypto.randomUUID();
-   const saved=await admin.from('inquiry_research_attempts').insert({id:recordId,inquiry_id:inquiry.id,actor_id:user.id,company_claim:identity.company?.slice(0,120)||'原文未明确唯一公司名称',location_claim:(identity.location||'').slice(0,160),status:'completed',result:{schema:'partial-research-v1',request_id:requestId,claims,source_checks:[{source:'customer_original_message',status:'checked_found'}],candidates:[],verification:'customer_claim',accessed_at:new Date().toISOString()}});
+   const saved=await admin.from('inquiry_research_attempts').insert({id:recordId,inquiry_id:inquiry.id,actor_id:user.id,company_claim:identity.company?.slice(0,120)||'原文未明确唯一公司名称',location_claim:(identity.location||'').slice(0,160),status:'completed',result:{schema:'partial-research-v1',request_id:requestId,claims,source_checks:[{source:claims.source,status:'checked_found'}],candidates:[],verification:kind,accessed_at:new Date().toISOString()}});
    if(saved.error)throw Error('claims_save_failed');const check=await client.from('inquiry_research_attempts').select('id').eq('id',recordId).single();if(check.error||check.data?.id!==recordId)throw Error('claims_readback_unconfirmed');claimsSaved++;
   }
   const names=[...new Set(identities.map(x=>x.company))];

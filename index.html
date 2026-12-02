@@ -7292,7 +7292,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         $("#detail-research-reason").value = "";
         currentInquiry.businessResearch = null;
         $("#detail-research-status").textContent = company.ai_summary ? "背调状态：已有背调资料，可重新执行" : "背调状态：尚未执行";
-        const {loadAttemptHistory}=await import("./assets/research-attempt-history.mjs?v=20261202-partial1");
+        const {loadAttemptHistory}=await import("./assets/research-attempt-history.mjs?v=20261202-partial2");
         if(currentInquiry?.id!==inquiry.id)return;
         loadAttemptHistory({client:supabase,inquiryId:inquiry.id,panel:$("#research-attempt-history"),isCurrent:()=>currentInquiry?.id===inquiry.id});
         {
@@ -9023,7 +9023,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
             $("#detail-research-chinese-summary").value=result.report.summary||"";
             $("#detail-research-sources").value=[...new Set([...(company.research_evidence_sources||[]).map(x=>x.url||x.source_url),...result.report.facts.filter(f=>f.verification==='official_self_report').map(f=>f.source_url)].filter(Boolean))].join("\n");
             assessResearchQuality();
-            const {loadAttemptHistory}=await import("./assets/research-attempt-history.mjs?v=20261202-partial1");
+            const {loadAttemptHistory}=await import("./assets/research-attempt-history.mjs?v=20261202-partial2");
             await loadAttemptHistory({client:supabase,inquiryId:id,panel:$("#research-attempt-history"),isCurrent:()=>currentInquiry?.id===id});
             if(currentInquiry?.id===id)$("#detail-research-status").textContent="分项背调已保存并回读；客户自述、公开披露分开保留。";
           }catch(e){if(currentInquiry?.id===id)$("#detail-research-status").textContent="本次补充未确认完成："+e.message+"；已有资料保留，可刷新核对。"}
@@ -9051,7 +9051,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
             if(currentInquiry?.id!==id)return;
             const result=response.data;
             if(!result.saved||!result.record_id)throw Error("检索结果尚未确认保存");
-            const {loadAttemptHistory}=await import("./assets/research-attempt-history.mjs?v=20261202-partial1");
+            const {loadAttemptHistory}=await import("./assets/research-attempt-history.mjs?v=20261202-partial2");
             await loadAttemptHistory({client:supabase,inquiryId:id,panel:$("#research-attempt-history"),isCurrent:()=>currentInquiry?.id===id});
             if(currentInquiry?.id!==id)return;
             $("#detail-research-summary").value=identitySummary(claimed,result);

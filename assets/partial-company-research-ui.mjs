@@ -19,8 +19,14 @@ export async function researchOne(client,companyId){const response=await client.
  if(!response.data?.readback_verified||response.data.company_id!==companyId)throw Error('readback_unconfirmed');return response.data;
 }
 export async function runResearchBatch({client,companies,onProgress,onSaved,wait=ms=>new Promise(r=>setTimeout(r,ms)),stopped=()=>false}){
- const results=[];for(const c of companies){if(stopped())break;onProgress?.({company:c,done:results.length,total:companies.length,results});let result;
+ const results=[];let cursor=0,first=true,gate=Promise.resolve();
+ const slot=()=>{const next=gate.then(async()=>{if(!first)await wait(4200);first=false});gate=next.catch(()=>{});return next};
+ async function worker(){while(cursor<companies.length&&!stopped()){
+  const c=companies[cursor++];await slot();if(stopped())break;
+  onProgress?.({company:c,done:results.length,total:companies.length,results});let result;
   try{result={id:c.id,name:c.name,status:'saved',data:await researchOne(client,c.id)};await onSaved?.(c,result.data)}catch(e){result={id:c.id,name:c.name,status:'failed',error:e.message}}
-  results.push(result);onProgress?.({done:results.length,total:companies.length,results});if(results.length<companies.length&&!stopped())await wait(4200);
- }return results;
+  results.push(result);onProgress?.({done:results.length,total:companies.length,results});
+ }}
+ // At most two in flight, starts globally spaced below the server's 20/minute cap.
+ await Promise.all([worker(),worker()]);return results;
 }

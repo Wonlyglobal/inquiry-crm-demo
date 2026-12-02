@@ -5322,7 +5322,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         const onRowClick = view === "sales-today" ? (row)=>openSalesTask(row.salesTask) : view === "knowledge" ? (row)=>row.materialAsset?openMaterialAsset(row.materialAsset):row.knowledgeArticle&&openKnowledgeArticle(row.knowledgeArticle) : view === "fulfillment" ? (row)=>row.fulfillmentInquiry&&openFulfillmentManager(row.fulfillmentInquiry) : view === "customers" ? (row)=>row.customerCompanyId&&openCustomerRecord(row.customerCompanyId) : view === "research" ? (row) => row.id && openCompanyResearch(row.id) : view === "email" ? (row) => row.emailIntakeId && openEmailIntakeDetail(row.emailIntakeId) : view === "communications" ? (row)=>row.message&&openCommunicationRecord(row.message) : view === "mailbox" ? (row)=>row.message&&openMailboxMessage(row.message) : clickable ? (row) => row.id && openInquiryDetail(row.id) : null;
         renderModuleTable(columns, mappedRows, onRowClick);
         if(view==="research"&&!crmReadOnly&&['owner','marketing','sales'].includes(profile.role)){
-          const {needsResearch,runResearchBatch}=await import("./assets/partial-company-research-ui.mjs?v=20261202-partial1");
+          const {needsResearch,runResearchBatch}=await import("./assets/partial-company-research-ui.mjs?v=20261202-partial2");
           const pending=mappedRows.map(r=>r.companyResearch).filter(c=>c&&needsResearch(c));
           modulePrimary.classList.remove("hidden");modulePrimary.disabled=partialResearchBatchRunning||!pending.length;
           modulePrimary.textContent=partialResearchBatchRunning?"正在补齐背调…":`补齐空白背调（${pending.length}）`;
@@ -7276,9 +7276,9 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         $("#detail-research-questions").value = lineText(brief.questions_to_ask, ["text"]);
         $("#detail-research-materials").value = lineText(brief.materials_to_prepare, ["text"]);
         $("#detail-research-next-action").value = brief.next_best_action || "";
-        $("#detail-research-sources").value = lineText(company.research_evidence_sources, ["url", "source_url", "text"]);
+        $("#detail-research-sources").value = [...new Set([lineText(company.research_evidence_sources, ["url", "source_url", "text"]),...(brief.public_research?.facts||[]).filter(f=>f.verification==="official_self_report").map(f=>f.source_url)].filter(Boolean))].join("\n");
         $("#detail-research-news").value = lineText(company.news_signals, ["display", "title", "text"]);
-        $("#detail-research-chinese-summary").value = "智能体正在根据官网、新闻与品类信号生成中文总结…";
+        $("#detail-research-chinese-summary").value = brief.public_research?.summary || brief.decision_summary || "";
         currentInquiry.websiteEnglishSignals=savedWebsiteSignals(company);
         renderEnglishWebsiteSignals(currentInquiry.websiteEnglishSignals,{legacy:[lineText(company.seo_focus_categories,["name","text"]),lineText(company.project_category_signals,["display","signal","text"])].filter(Boolean)});
         $("#detail-research-map-address").value = company.map_address || "";
@@ -7292,11 +7292,11 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         $("#detail-research-reason").value = "";
         currentInquiry.businessResearch = null;
         $("#detail-research-status").textContent = company.ai_summary ? "背调状态：已有背调资料，可重新执行" : "背调状态：尚未执行";
-        const {loadAttemptHistory}=await import("./assets/research-attempt-history.mjs?v=20261202-partial1");
+        const {loadAttemptHistory}=await import("./assets/research-attempt-history.mjs?v=20261202-partial2");
         if(currentInquiry?.id!==inquiry.id)return;
         loadAttemptHistory({client:supabase,inquiryId:inquiry.id,panel:$("#research-attempt-history"),isCurrent:()=>currentInquiry?.id===inquiry.id});
         {
-          const {renderPartialReport}=await import("./assets/partial-company-research-ui.mjs?v=20261202-partial1");
+          const {renderPartialReport}=await import("./assets/partial-company-research-ui.mjs?v=20261202-partial2");
           if(currentInquiry?.id!==inquiry.id)return;
           let panel=$("#partial-company-research");if(!panel){panel=document.createElement("section");panel.id="partial-company-research";$("#detail-research-status").after(panel)}
           renderPartialReport(panel,company.research_sales_brief?.public_research);
@@ -9011,7 +9011,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
           autonomousResearchInquiryId=id;button.disabled=true;button.setAttribute("aria-busy","true");
           $("#detail-research-status").textContent="正在重查并保存有依据的分项资料…";
           try{
-            const {researchOne,renderPartialReport}=await import("./assets/partial-company-research-ui.mjs?v=20261202-partial1");
+            const {researchOne,renderPartialReport}=await import("./assets/partial-company-research-ui.mjs?v=20261202-partial2");
             const result=await researchOne(supabase,currentInquiry.company_id);
             if(currentInquiry?.id!==id)return;
             let panel=$("#partial-company-research");if(!panel){panel=document.createElement("section");panel.id="partial-company-research";$("#detail-research-status").after(panel)}
@@ -9020,7 +9020,10 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
             if(currentInquiry?.id!==id)return;if(error)throw Error("公司字段回读失败");currentInquiry.companies=company;
             $("#detail-research-confirmed-facts").value=(company.confirmed_facts||[]).map(f=>f.raw||[f.fact,f.source_url?`来源：${f.source_url}`:"",f.date?`日期：${f.date}`:"",`可信度：${f.confidence||"中"}`].filter(Boolean).join("｜")).join("\n");
             $("#detail-research-business").value=company.main_business||"";$("#detail-research-summary").value=company.ai_summary||"";
-            const {loadAttemptHistory}=await import("./assets/research-attempt-history.mjs?v=20261202-partial1");
+            $("#detail-research-chinese-summary").value=result.report.summary||"";
+            $("#detail-research-sources").value=[...new Set([...(company.research_evidence_sources||[]).map(x=>x.url||x.source_url),...result.report.facts.filter(f=>f.verification==='official_self_report').map(f=>f.source_url)].filter(Boolean))].join("\n");
+            assessResearchQuality();
+            const {loadAttemptHistory}=await import("./assets/research-attempt-history.mjs?v=20261202-partial2");
             await loadAttemptHistory({client:supabase,inquiryId:id,panel:$("#research-attempt-history"),isCurrent:()=>currentInquiry?.id===id});
             if(currentInquiry?.id===id)$("#detail-research-status").textContent="分项背调已保存并回读；客户自述、公开披露分开保留。";
           }catch(e){if(currentInquiry?.id===id)$("#detail-research-status").textContent="本次补充未确认完成："+e.message+"；已有资料保留，可刷新核对。"}
@@ -9048,7 +9051,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
             if(currentInquiry?.id!==id)return;
             const result=response.data;
             if(!result.saved||!result.record_id)throw Error("检索结果尚未确认保存");
-            const {loadAttemptHistory}=await import("./assets/research-attempt-history.mjs?v=20261202-partial1");
+            const {loadAttemptHistory}=await import("./assets/research-attempt-history.mjs?v=20261202-partial2");
             await loadAttemptHistory({client:supabase,inquiryId:id,panel:$("#research-attempt-history"),isCurrent:()=>currentInquiry?.id===id});
             if(currentInquiry?.id!==id)return;
             $("#detail-research-summary").value=identitySummary(claimed,result);

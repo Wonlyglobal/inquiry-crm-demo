@@ -27,9 +27,9 @@ export function matchesCompany(name,page){const ts=tokens(name);if(!ts.length||/
 const decode=v=>String(v||'').replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g,'$1').replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>');
 export function searchResults(xml,name){const out=[];for(const m of xml.matchAll(/<item>([\s\S]*?)<\/item>/gi)){const field=k=>decode(new RegExp('<'+k+'[^>]*>([\\s\\S]*?)<\\/'+k+'>','i').exec(m[1])?.[1]);try{const u=publicUrl(field('link'));const title=plain(field('title'),240);if(!/FinCEN|money services business|MySchoolBucks|MSB Technology/i.test(title)&&matchesCompany(name,title+' '+plain(field('description')))&&!out.some(x=>new URL(x.url).hostname===u.hostname))out.push({title,url:u.href,summary:plain(field('description'),400),verification:'search_lead_unverified'});}catch{}if(out.length===3)break}return out}
 function pageEvidence(page,now){
- const html=page.html,title=plain(/<title[^>]*>([\s\S]*?)<\/title>/i.exec(html)?.[1],200);
+ const html=page.html.replace(/<script\b[\s\S]*?<\/script>/gi,' ').replace(/<style\b[\s\S]*?<\/style>/gi,' ').replace(/<!--[^]*?-->/g,' ').replace(/<(?:noscript|template)\b[\s\S]*?<\/(?:noscript|template)>/gi,' '),title=plain(/<title[^>]*>([\s\S]*?)<\/title>/i.exec(html)?.[1],200);
  const description=plain(/<meta[^>]+(?:name|property)=["'](?:description|og:description)["'][^>]+content=["']([^"']+)/i.exec(html)?.[1]||/<meta[^>]+content=["']([^"']+)["'][^>]+(?:name|property)=["'](?:description|og:description)/i.exec(html)?.[1],900);
- const paragraphs=[...html.matchAll(/<(?:p|h[1-3])\b[^>]*>([\s\S]*?)<\/(?:p|h[1-3])>/gi)].map(x=>plain(x[1],700)).filter(x=>x.length>=25&&!/@|cookie|privacy policy|all rights reserved/i.test(x));
+ const paragraphs=[...html.matchAll(/<(?:p|h[1-3])\b[^>]*>([\s\S]*?)<\/(?:p|h[1-3])>/gi)].map(x=>plain(x[1],700)).filter(x=>x.length>=25&&!/@|cookie|privacy policy|all rights reserved|__proto__|=>|\b(?:let|const|var)\s+\w+\s*=/i.test(x));
  return {source_url:page.url,title,description,quotes:[...new Set([description,...paragraphs].filter(x=>x.length>=25))].slice(0,5),accessed_at:now,event_date:null};
 }
 export function reportFromPages({company,pages=[],checks=[],candidates=[],now=new Date().toISOString(),domainMatched=false}){
@@ -61,6 +61,12 @@ export function reportFromPages({company,pages=[],checks=[],candidates=[],now=ne
  gaps.push({field:'registration',reason:'尚未完成独立工商登记核验',next_action:'用完整法定名及国家查询当地官方登记机构'});
  return {schema:VERSION,request_id:null,researched_at:now,status:official.length?'partial':'company_match_required',company_registered:{name:company.name,country:company.country||'',domain:company.domain||''},facts:unique,independently_verified_facts:[],source_checks:checks,candidates,gaps};
 }
+export function publicSearchName(name){
+ if(/待核实|待确认|未提供|unknown|web3forms|@|https?:|\d{7,}|[\r\n]/i.test(name))return false;
+ // A registration field can contain a person's name. Do not publish that as a search query.
+ const words=text(name).split(/\s+/);if(words.length<2)return true;
+ return /hardware|doors?|locks?|windows?|systems?|solutions?|technolog|construct|engineer|develop|propert|residen|hotel|trading|traders?|enterprise|agenc|industr|limited|\bltd\b|\bllc\b|\bpvt\b|\bplc\b|\bco[ .,(]|company|group|holding|brothers?|\bsons?\b|network|alumin|glass|security|electric|furniture|suppl|craft|exclusive|store|desenvolv|inova[cç]|com[eé]rcio|puertas?|cerraduras?|distribu|ferrament|portes?|soci[eé]t[eé]|\b(?:sarl|sas|srl|bv|ag)\b|двер|замк|\bgmbh\b|公司|集团|五金|门业|建材|شركة|ابواب|الابواب/i.test(name)||/[a-z][A-Z]/.test(name);
+}
 export async function collectResearch(company,{fetcher=fetch,resolve,now=new Date().toISOString(),allowSearch=true}={}){
  const pages=[],checks=[],candidates=[];let domainMatched=false;
  if(company.domain)try{
@@ -70,12 +76,21 @@ export async function collectResearch(company,{fetcher=fetch,resolve,now=new Dat
    const supporting=await Promise.all(selected.map(async u=>{try{const x=await fetchHtml(u,{fetcher,resolve});checks.push({url:x.url,status:'checked_found'});return x}catch{checks.push({url:u,status:'access_failed'});return null}}));pages.push(...supporting.filter(Boolean));
   }
  }catch{checks.push({url:String(company.domain),status:'access_failed'})}
- if(!domainMatched&&allowSearch&&!/待核实|待确认|未提供|unknown|web3forms|@|https?:|\d{7,}|[\r\n]/i.test(company.name)){
+ if(!domainMatched&&allowSearch&&publicSearchName(company.name)){
   const query='"'+text(company.name,120)+'" '+text(company.country,80);
   try{const r=await fetcher('https://www.bing.com/search?format=rss&q='+encodeURIComponent(query),{redirect:'error',signal:AbortSignal.timeout(7000)});if(!r.ok)throw Error();const xml=(await r.text()).slice(0,300000);if(!/<rss\b/i.test(xml))throw Error();candidates.push(...searchResults(xml,company.name));checks.push({url:'https://www.bing.com/search',query,status:candidates.length?'checked_found':'checked_not_found'});
    for(const c of candidates.slice(0,2))try{const p=await fetchHtml(c.url,{fetcher,resolve});pages.push(p);checks.push({url:p.url,status:'checked_found',relation:'candidate'})}catch{checks.push({url:c.url,status:'access_failed'})}
   }catch{checks.push({url:'https://www.bing.com/search',query,status:'access_failed'})}
  }
+ if(!domainMatched&&!publicSearchName(company.name))checks.push({url:'',status:'not_checked',reason:'登记名称无法明确作为公开公司标识；需补公司全称或官网，不外传疑似个人姓名'});
  return reportFromPages({company,pages,checks,candidates,now,domainMatched});
 }
 export function summaryText(report){const official=report.facts.filter(f=>f.verification==='official_self_report'),candidate=report.facts.filter(f=>f.verification==='public_candidate');return [official.length?`官网披露（未作独立工商核验）：${official[0].fact}`:candidate.length?`候选公司公开资料（与客户关联待确认）：${candidate[0].fact}`:'本次未取得可采用的公开公司画像。',`已保存${official.length}条官网披露、${candidate.length}条候选资料；独立核验${report.independently_verified_facts.length}条。`,...report.gaps.map(g=>`${g.reason}；下一步：${g.next_action}。`)].join('\n')}
+
+export function privateClaimKind(inquiry){return ['email','website'].includes(inquiry.source)&&!/业务员导入|批量导入|Excel导入|登记记录/i.test(String(inquiry.original_message||''))?'customer_claim':'crm_record_unverified'}
+
+export function companyResearchTarget(company,inquiries,identities){
+ const names=[...new Set(identities.map(x=>x.company).filter(Boolean))],countries=[...new Set(inquiries.map(x=>String(x.target_country||'').trim()).filter(x=>x.length<=80&&/^[\p{L} .,'’/-]+$/u.test(x)))];
+ const fromClaim=/待核实|待确认|未提供|unknown/i.test(company.name)&&names.length===1;
+ return {fromClaim,target:{...company,name:fromClaim?names[0]:company.name,country:company.country||(countries.length===1?countries[0]:'')}};
+}

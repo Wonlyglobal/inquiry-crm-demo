@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {loadCatalogFoldout,foldoutNamingQuestion,foldoutNamingReply,foldoutPageReply} from '../supabase/functions/agent-conversation/catalog-foldout.mjs';
-import {conciseCatalogList} from '../supabase/functions/agent-conversation/catalog-list-answer.mjs';
+import {loadCatalogFoldout,foldoutFeatureModel,matchFoldoutFeatures,foldoutNamingQuestion,foldoutNamingReply,foldoutPageReply} from '../supabase/functions/agent-conversation/catalog-foldout.mjs';
+import {compareFoldoutFeatures,conciseCatalogList} from '../supabase/functions/agent-conversation/catalog-list-answer.mjs';
 import {namedMaterialRequest} from '../supabase/functions/agent-conversation/named-material.mjs';
 
 const name='Synthetic smart lock foldout.pdf';
@@ -40,4 +40,34 @@ test('legacy overseas names display the new suffix while the citations keep the 
  assert.match(answer,/1\. Q60Max-G（海外版）[\s\S]*2\. Q70-G（旧画册型号/u);
  assert.match(answer,/旧画册原名 Q60 Max/u);
  assert.doesNotMatch(answer,/-G-G/u);
+});
+
+
+test('old and full export model feature questions use the same authorized foldout and cite differences by page',async()=>{
+ const catalog={products:[
+  {model:'Q60 Max',category:'smart_lock',catalog:'c4',page:16,specs:{'Key features':'视频对讲、远程开锁'}},
+  {model:'Q60Max',category:'smart_lock',catalog:'c2',page:65,specs:{'Key features':'视频对讲、指纹'}},
+  {model:'Q60 Pro',category:'smart_lock',catalog:'c4',page:17,specs:{'Key features':'掌静脉识别'}},
+  {model:'Q60 Max-L',category:'smart_lock',catalog:'c4',page:18,specs:{'Key features':'逗留抓拍'}},
+ ],sources:[{id:'c4',edition:'V2'},{id:'c2',edition:'V1'}]};
+ const replies=[];
+ for(const question of ['Q60 Max 有哪些功能','Q60Max-G 有哪些功能']){
+  const model=foldoutFeatureModel(question);
+  const foldout=await loadCatalogFoldout(admin,async exactName=>{
+   assert.equal(exactName,name);
+   return {status:'available',assets:[asset]};
+  },{featureModel:model});
+  const answer=compareFoldoutFeatures(matchFoldoutFeatures(foldout,model),foldout,catalog);
+  assert.match(answer,/^Q60Max-G（海外版），旧画册型号写作 Q60 Max、Q60Max/u);
+  assert.match(answer,/共同列出视频对讲；真智能锁画册第16页另列远程开锁；零售画册第65页另列指纹/u);
+  assert.match(answer,/来源：《Synthetic smart lock foldout.pdf》第2页/u);
+  assert.match(answer,/来源：真智能锁画册（V2）第16页、零售画册（V1）第65页/u);
+  assert.doesNotMatch(answer,/掌静脉识别|逗留抓拍|第17页|第18页/u);
+  replies.push(answer);
+ }
+ assert.equal(replies[0],replies[1]);
+ assert.equal(foldoutFeatureModel('Q60 Max 和 Q60 Pro 有哪些功能'),null);
+ assert.equal(foldoutFeatureModel('Q60 Max 第九版有哪些功能'),null);
+ assert.equal(foldoutFeatureModel('Q60Max-G 门厚是多少'),null);
+ assert.equal(await loadCatalogFoldout(admin,()=>assert.fail('an unmatched variant must not read materials'),{featureModel:'Q60Max-L'}),null);
 });

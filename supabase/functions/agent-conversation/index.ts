@@ -1,4 +1,4 @@
-import {loadCatalogFoldout,foldoutNamingQuestion,foldoutNamingReply,foldoutPageReply} from './catalog-foldout.mjs';
+import {loadCatalogFoldout,foldoutFeatureModel,matchFoldoutFeatures,foldoutNamingQuestion,foldoutNamingReply,foldoutPageReply} from './catalog-foldout.mjs';
 import {namedMaterialRequest,namedMaterialReply} from './named-material.mjs';
 import {learningQuestion,learningReply} from './learning-questions.mjs';
 import {companyListingTurn,companyListingAnswer} from './company-listing-turn.mjs';
@@ -17,7 +17,7 @@ import {catalogueWordingQuestion} from './catalog-sales.mjs';
 import {woodTrainingQuestion} from './document-topic.mjs';
 import {targetedMaterialAnswer} from './targeted-material-answer.mjs';
 import {selectChatModel} from './model-routing.mjs';
-import {conciseCatalogList} from './catalog-list-answer.mjs';
+import {compareFoldoutFeatures,conciseCatalogList} from './catalog-list-answer.mjs';
 import {writingInput,exhibitionChecklist} from './work-writing.mjs';
 import {threadOperation} from './grace-threads.ts';
 import {enterpriseSession} from './enterprise-session.mjs';
@@ -384,12 +384,24 @@ async function handleAgent(req:Request,nested=false,onDelta?:(text:string)=>void
    }
    if(!guest&&namedFile){
     const data=gateMaterialEvidence(await loadFullMaterials({...materialConfig,question:namedFile.subject||namedFile.name,exactName:namedFile.name,recoverConnection:true}));
-    const foldout=namedFile.kind==='model_page'?await loadCatalogFoldout(admin,()=>data,namedFile.name).catch(()=>null):null;
+    const foldout=namedFile.kind==='model_page'?await loadCatalogFoldout(admin,()=>data,{exactName:namedFile.name}).catch(()=>null):null;
     const result=foldout?foldoutPageReply(foldout,namedFile.page):namedMaterialReply(data,namedFile,targetedMaterialAnswer);
     const {error}=await admin.from('audit_logs').insert({actor_id:user.id,entity_type:'profile',entity_id:user.id,action,after_data:{operation:'named_material_lookup',kind:namedFile.kind,status:data.status,source_count:result?.materials.length||0,external_model_called:false},reason:'按现有物料权限查找用户指定的文件并引用可定位原文'});
     if(error)return json({error:'调用审计失败'},503);
     if(!result)return json({error:'物料库暂时未能读取，请稍后重试。',code:'material_connection_unavailable'},503);
     return json({...result,provider:'internal',model:'named-material',context:{route:'materials',material_question:input.question.slice(0,500)},ticket:await ticket({user:user.id,persona:input.persona,text:'资料查找结果已显示。',expires:Date.now()+300000},key)});
+   }
+   const foldoutModel=!guest&&input.persona==='Grace'&&!input.privateReportKey?foldoutFeatureModel(input.question):null;
+   if(foldoutModel){
+    const foldout=await loadCatalogFoldout(admin,exactName=>loadFullMaterials({...materialConfig,question:exactName,exactName}),{featureModel:foldoutModel}).catch(()=>null);
+    const matched=matchFoldoutFeatures(foldout,foldoutModel);
+    const answer=foldout&&matched?compareFoldoutFeatures(matched,foldout,await loadCatalog(admin)):null;
+    if(foldout&&answer){
+     const {error}=await admin.from('audit_logs').insert({actor_id:user.id,entity_type:'profile',entity_id:user.id,action,
+      after_data:{operation:'smart_lock_foldout_features',asset_id:foldout.file.id,external_model_called:false},reason:'按现有物料权限对照正式折页和同型号旧画册功能'});
+     if(error)return json({error:'调用审计失败'},503);
+     return json({answer,materials:[foldout.file],provider:'internal',model:'smart-lock-foldout',context:{route:'catalog',material_question:input.question.slice(0,500)},ticket:await ticket({user:user.id,persona:input.persona,text:'型号功能和各画册出处已显示。',expires:Date.now()+300000},key)});
+    }
    }
    if(!guest&&foldoutNamingQuestion(input.question)){
     const foldout=await loadCatalogFoldout(admin,exactName=>loadFullMaterials({...materialConfig,question:exactName,exactName})).catch(()=>null);

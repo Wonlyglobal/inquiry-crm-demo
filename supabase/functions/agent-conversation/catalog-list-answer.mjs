@@ -1,8 +1,8 @@
 import {CATALOG_TITLES} from './agent-actions.mjs';
-import {FOLDOUT_CATALOGUE} from './catalog-foldout.mjs';
+import {FOLDOUT_CATALOGUE,foldoutModelKey} from './catalog-foldout.mjs';
+import {presentMaterialAnswer} from './material-chinese.mjs';
 
 const TITLES={...CATALOG_TITLES,[FOLDOUT_CATALOGUE]:'智能锁正式折页'};
-import {presentMaterialAnswer} from './material-chinese.mjs';
 
 const FEATURE_FIELDS=[/^(?:特色功能|signature features)$/i,/^(?:主要功能|key features)$/i,/^(?:标准功能|standard features)$/i,/^(?:开锁方式|unlocking)$/i];
 const LOCK_FIELDS=[
@@ -58,7 +58,7 @@ function lockFields(specs){
  });
 }
 
-function lockDetails(rows){
+function lockDetails(rows,{featureOnly=false}={}){
  const fields=new Map();
  for(const row of rows)for(const {label,key,text,items,hasOmissions} of lockFields(row.specs)){
   if(!fields.has(label))fields.set(label,new Map());
@@ -70,13 +70,15 @@ function lockDetails(rows){
  const typeValues=fields.get('类型');
  const type=typeValues?.size===1?[...typeValues.values()][0].text:'';
  const catalogueCount=new Set(rows.map(row=>row.catalog)).size;
- for(const [label] of LOCK_FIELDS){
+ const labels=featureOnly?['主要功能','特色功能','常用开锁与控制']:LOCK_FIELDS.map(([label])=>label);
+ for(const label of labels){
   const values=[...(fields.get(label)?.values()||[])];
   if(!values.length||(label==='类型'&&type))continue;
   if(values.length===1){
    const [{text,rows:fieldRows}]=values;
    const names=[...new Set(fieldRows.map(row=>TITLES[row.catalog]))];
-   lines.push(`   • ${label}：${text}${catalogueCount>1&&names.length===1?`（${names[0]}列出）`:''}`);
+   const attribution=featureOnly?`（${cataloguePages(fieldRows)}）`:catalogueCount>1&&names.length===1?`（${names[0]}列出）`:'';
+   lines.push(`   • ${label}：${text}${attribution}`);
    continue;
   }
   const shared=[...values[0].items].filter(([key])=>values.every(value=>value.items.has(key)));
@@ -99,6 +101,22 @@ function cataloguePages(rows,editions){
   sources.get(catalog).add(page);
  }
  return [...sources].map(([id,pages])=>`${TITLES[id]}${editions?.get(id)?`（${editions.get(id)}）`:''}第${[...pages].sort((a,b)=>a-b).join('、')}页`).join('、');
+}
+
+export function compareFoldoutFeatures(rows,foldout,catalog){
+ const model=rows[0].model;
+ const base=foldoutModelKey(model).slice(0,-2);
+ const legacy=(catalog?.products||[]).filter(row=>row.category==='smart_lock'&&TITLES[row.catalog]&&
+  Number.isInteger(row.page)&&row.page>0&&typeof row.model==='string'&&
+  foldoutModelKey(row.model).replace(/-G$/,'')===base);
+ const {lines}=lockDetails([...rows,...legacy],{featureOnly:true});
+ if(!lines.length)return null;
+ const names=[...new Set(legacy.map(row=>row.model).filter(name=>name!==model))];
+ const intro=`${model}（海外版）${names.length?`，旧画册型号写作 ${names.join('、')}`:''}。`;
+ const pages=[...new Set(rows.map(row=>row.page))].sort((a,b)=>a-b).join('、');
+ const refs=[`来源：《${foldout.file.name}》第${pages}页`];
+ if(legacy.length)refs.push(`来源：${cataloguePages(legacy,new Map((catalog.sources||[]).map(({id,edition})=>[id,edition])))}`);
+ return `${intro}\n${lines.join('\n')}\n${refs.join('\n')}`;
 }
 
 export function conciseCatalogList(intent,catalog,supplementary){

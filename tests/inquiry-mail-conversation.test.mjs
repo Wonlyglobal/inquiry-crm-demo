@@ -15,7 +15,7 @@ const allText=node=>[node.textContent,...node.children.map(c=>typeof c==='string
 test('plaintext bodies, visible sender/time, incomplete evidence and original expansion remain safe',()=>{
  const before=globalThis.document;globalThis.document={createElement:tag=>new Node(tag)};
  try{const host=new Node('div');paintConversation(host,[{id:'x',direction:'inbound',sender_email:'buyer@example.invalid',recipient_emails:['sales@example.invalid'],received_at:'2026-11-26T10:00:00Z',subject:'<img src=x onerror=bad()>',body_text:'<script>not executable</script>',historical:true,body_status:'unavailable'}]);
- const text=allText(host);assert.match(text,/buyer@example.invalid/);assert.match(text,/2026/);assert.match(text,/最近90天历史/);assert.match(text,/正文尚未取得/);assert.match(text,/<script>not executable<\/script>/);
+ const text=allText(host);assert.match(text,/buyer@example.invalid/);assert.match(text,/2026/);assert.equal(host.children[0]['data-mail-origin'],'history');assert.match(text,/正文待同步/);assert.match(text,/<script>not executable<\/script>/);
  const tags=[];const walk=n=>{tags.push(n.tag);n.children.filter(c=>typeof c!=='string').forEach(walk)};walk(host);assert.ok(tags.includes('details'));assert.equal(tags.includes('script'),false);assert.equal(tags.includes('img'),false);
  }finally{globalThis.document=before}
 });

@@ -37,13 +37,13 @@ export function summarizeInquiryMail(inquiry,{messages=[],connections=[],people=
  const newestIncoming=incoming.find(m=>m.received_at===base.lastIncoming);
  const newestAnswered=newestIncoming&&replies.some(m=>[m.in_reply_to,...(m.reference_ids||[])].some(h=>header(h)===header(newestIncoming.message_id))&&(m.recipient_emails||[]).some(to=>addr(to)===addr(newestIncoming.sender_email)));
  if(newestAnswered&&instant(base.lastIncoming)>instant(base.lastReply))return {...base,code:'time_conflict',label:'已检出回复线程，但邮件时序存在冲突，请核对原邮箱'};
- if(base.lastIncoming&&(!base.lastSent||instant(base.lastIncoming)>instant(base.lastSent)))return {...base,code:'incoming',label:base.lastReply?'客户再次来信，后续回复记录待补齐':'已同步客户来信，业务员回复记录待补齐'};
- if(base.lastReply&&instant(base.lastReply)>=instant(base.lastIncoming))return {...base,code:'replied',label:'已检出业务员回复，暂未检出客户新回信'};
+ if(base.lastIncoming&&(!base.lastSent||instant(base.lastIncoming)>instant(base.lastSent)))return {...base,code:'incoming',label:base.lastReply?'客户再次来信，回复待核对':'回复记录待补齐'};
+ if(base.lastReply&&instant(base.lastReply)>=instant(base.lastIncoming))return {...base,code:'replied',label:'已回复，待客户回信'};
  if(base.lastSent)return {...base,code:'sent_unverified',label:'已检出业务员发件，回复线程待核对'};
- return {...base,code:'no_evidence',label:'关联邮件记录待补齐，不能判断是否回复'};
+ return {...base,code:'no_evidence',label:'邮件记录待补齐，不能判断回复'};
 }
-export function mailReplyText(s,{formatDate=v=>new Date(v).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',hour12:false})}={}){
- return [s.label,s.lastReply?'最近业务员回复：'+formatDate(s.lastReply):s.lastSent?'最近业务员发件：'+formatDate(s.lastSent):'',s.lastIncoming?'最近客户来信：'+formatDate(s.lastIncoming):'',s.syncAt?'同步至 '+formatDate(s.syncAt):'',s.syncNote||''].filter(Boolean).join('\n');
+export function mailReplyText(s,{includeSync=false,formatDate=v=>new Date(v).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',hour12:false})}={}){
+ return [s.label,s.lastReply?'最近业务员回复：'+formatDate(s.lastReply):s.lastSent?'最近业务员发件：'+formatDate(s.lastSent):'',s.lastIncoming?'最近客户来信：'+formatDate(s.lastIncoming):'',includeSync&&s.syncAt?'同步至 '+formatDate(s.syncAt):'',includeSync?s.syncNote||'':''].filter(Boolean).join('\n');
 }
 export async function loadInquiryMailReplies(client,inquiries,{role,actorId,pageSize=500,maxPages=20}={}){
  let permitted=allowed(role)?inquiries.filter(i=>role!=='sales'||i.owner_id===actorId):[];

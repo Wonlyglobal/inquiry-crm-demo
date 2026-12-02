@@ -59,7 +59,7 @@ test('safe local panel opens evidence and only prepares an explicitly clicked re
  assert.match(text(host),/客户要求报价/);assert.match(text(host),/<script>/);assert.ok(nodes(host).every(n=>!['script','img'].includes(n.tag)));
  nodes(host).find(n=>n.textContent==='查看对应邮件原文').onclick();assert.equal(opened,'mail');assert.equal(reviewed,0);
  nodes(host).find(n=>n.textContent==='核对报价流程').onclick();assert.equal(reviewed,1);
- paintMailSignals(host,s,{partial:true,loadedCount:1});assert.ok(!nodes(host).some(n=>n.textContent==='核对报价流程'));assert.match(text(host),/本轮仅供核对/);
+ paintMailSignals(host,s,{partial:true,loadedCount:1});assert.ok(!nodes(host).some(n=>n.textContent==='核对报价流程'));assert.match(text(host),/记录不完整，需核对/);
  }finally{globalThis.document=old}
 });
 const html=fs.readFileSync(new URL('../index.html',import.meta.url),'utf8');

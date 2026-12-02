@@ -83,16 +83,14 @@ export function detectMailSignals(messages, context = {}, asOf = Date.now()) {
 
 export function paintMailSignals(host, signals, {onReview = () => {}, onOpenMessage = () => {}, partial = false, loadedCount = 0} = {}) {
   host.replaceChildren();
-  const title = document.createElement('h4');title.textContent = '邮件识别与流水线核对';
-  const help = document.createElement('p');help.textContent = `仅识别当前已加载的 ${loadedCount} 封邮件，每类列出最近一封，全部原文保留在下方。不自动更改阶段；报价走原审批及发送流程，寄样走原凭据登记，成交仍需订单核验。`;
-  host.append(title,help);
-  if (partial) {const warning=document.createElement('p');warning.textContent='部分记录或账号信息未完整读取，本轮仅供核对。';host.append(warning)}
-  if (!signals.length) {const empty=document.createElement('p');empty.textContent='当前已加载邮件中暂未识别到明确信号，不代表没有报价或沟通。可加载更早记录继续核对。';host.append(empty);return}
+  if (!signals.length) return;
+  const title = document.createElement('h4');title.textContent = '邮件进展';host.append(title);
+  if (partial) {const warning=document.createElement('p');warning.textContent='记录不完整，需核对';host.append(warning)}
   const labels = {quote:'核对报价流程',sample:'核对寄样登记',negotiation:'核对并带入谈判阶段',order:'核对订单与成交凭据'};
   for (const signal of signals) {
     const card=document.createElement('article');card.className='mail-pipeline-signal';
     const heading=document.createElement('b');heading.textContent=signal.label;
-    const info=document.createElement('small');info.textContent=new Date(signal.at).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',hour12:false})+'（北京时间） · '+signal.subject+' · '+signal.note;
+    const info=document.createElement('small');info.textContent=new Date(signal.at).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',hour12:false})+'（北京时间） · '+signal.subject;
     const evidence=document.createElement('details'),summary=document.createElement('summary'),quote=document.createElement('blockquote');summary.textContent='查看识别依据';quote.textContent=signal.evidence;evidence.append(summary,quote);
     card.append(heading,info,evidence);
     const original=document.createElement('button');original.type='button';original.className='ghost';original.textContent='查看对应邮件原文';original.onclick=()=>onOpenMessage(signal.messageId);card.append(original);

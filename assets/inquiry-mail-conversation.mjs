@@ -18,7 +18,7 @@ export function paintConversation(host,messages,{formatDate=v=>new Date(v).toLoc
  host.replaceChildren();
  if(!messages.length){const p=document.createElement('p');p.textContent='暂无已同步邮件';host.append(p);return}
  for(const m of messages){
-  const row=document.createElement('article');row.className='inquiry-conversation-message '+(m.direction==='outbound'?'outbound':'inbound');row.setAttribute('data-conversation-record',String(m.id));
+  const row=document.createElement('article');row.className='inquiry-conversation-message '+(m.direction==='outbound'?'outbound':'inbound');row.setAttribute('data-conversation-record',String(m.id));row.setAttribute('data-mail-origin',m.historical?'history':'synced');
   const h=document.createElement('header'),who=document.createElement('b'),date=document.createElement('time');
   who.textContent=m.direction==='outbound'?'我方发件':/@(?:[^@.]+\.)*wonlyglobal\.com$/i.test(m.sender_email||'')?'内部转发 / 往来':'客户来信';
   date.textContent=time(m)?formatDate(time(m))+'（北京时间）'+(!m.historical&&!m.raw_headers?.original_date?' · 原始邮件时间待核对':''):'收发时间待核对';h.append(who,date);

@@ -8,6 +8,25 @@ export function socialWeekPeriod(question, now = Date.now()) {
  const text = String(question || '').normalize('NFKC');
  if (!/社媒|社交媒体|TikTok|Instagram|YouTube|Facebook|LinkedIn/i.test(text) ||
      /竞品|竞争对手|投放|(?:数据|账号)来源|数据同步|环比|同比|对比|比较|近\s*\d+\s*天|过去\s*\d+\s*天/.test(text)) return null;
+ const month=text.match(/(?:(20\d{2})\s*年\s*)?(1[0-2]|0?[1-9])\s*月(?!\s*\d|\s*第)/);
+ const currentMonth=/本月|这个月|这月/.test(text),previousMonth=/上个月|上月/.test(text);
+ const dateLabel=time=>new Date(time+BEIJING_OFFSET).toISOString().slice(0,10);
+ const platforms=Object.keys(PLATFORMS).filter(platform=>new RegExp(platform,'i').test(text));
+ if(currentMonth||previousMonth||month){
+  if(/曝光|播放|触达|互动|点击|粉丝|效果|表现|询盘|线索|商机|销售|按日|按周|\d+\s*日/.test(text))return null;
+  const local=new Date(now+BEIJING_OFFSET);
+  let y=local.getUTCFullYear(),m=local.getUTCMonth();
+  if(previousMonth)m--;
+  if(month&&!currentMonth&&!previousMonth){
+   m=Number(month[2])-1;
+   y=month[1]?Number(month[1]):y-Number(m>local.getUTCMonth());
+  }
+  const start=Date.UTC(y,m,1)-BEIJING_OFFSET;
+  const end=Math.min(now,Date.UTC(y,m+1,1)-BEIJING_OFFSET-1);
+  if(start>end)return null;
+  const label=currentMonth?'本月':previousMonth?'上月':dateLabel(start).slice(0,7)+' 月';
+  return {label,start,end,dates:dateLabel(start)+' 至 '+dateLabel(end),platforms};
+ }
  const current = CURRENT_WEEK.test(text);
  const previous = PREVIOUS_WEEK.test(text);
  if (current === previous) return null;
@@ -17,8 +36,6 @@ export function socialWeekPeriod(question, now = Date.now()) {
  const monday = date.getTime() - ((date.getUTCDay() + 6) % 7) * DAY - BEIJING_OFFSET;
  const start = current ? monday : monday - 7 * DAY;
  const end = current ? now : monday - 1;
- const dateLabel = time => new Date(time + BEIJING_OFFSET).toISOString().slice(0, 10);
- const platforms = Object.keys(PLATFORMS).filter(platform => new RegExp(platform, 'i').test(text));
  return {label:current ? '本周' : '上周', start, end, dates:`${dateLabel(start)} 至 ${dateLabel(end)}`, platforms};
 }
 

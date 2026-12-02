@@ -57,3 +57,9 @@ test('product sources, certification risks and rankings never masquerade as CRM 
  for(const q of ['请介绍我们的产品系列目录，列出资料来源、版本和页码。','列出S922的认证风险','X60 Pro的来源有哪些','产品参数排名','来源呢','Instagram逐帖数据来源有哪些'])assert.equal(crmDataIntent(q),null,q);
  assert.ok(crmDataIntent('X60 Pro的询盘来源有哪些'));
 });
+
+test('explicit dated and mixed-source questions cannot be replaced by the local dashboard',()=>{
+ for(const q of ['2026年11月询盘数量','11月新增询盘多少','社媒和询盘数量是多少','Instagram 询盘来源分布','昨天新增多少询盘']){
+  assert.equal(crmLiveAnswer(q,{ready:true,compute:()=>assert.fail('do not substitute the dashboard date or source')}),null,q);
+ }
+});

@@ -29,13 +29,14 @@ export function summarizeCrm(rows,{start,end},now=Date.now()){
  const countries=group('target_country',COUNTRIES);
  return {source,period:{start,end},status:'available',lead_count:safe.length,channels:group('source',SOURCES),countries,countries_status:countries.length?'available':'insufficient_groups',stages:group('status',STAGES),closed_cohort_win_rate:closed.length>=5?Number((closed.filter(r=>r.status==='won').length/closed.length).toFixed(4)):null,overdue_count:overdue>=5?overdue:null,channel_funnel,limits:'channel_funnel 按渠道（本批次≥5条）统计到达联系/报价/成交的记录数，小于5为null；quote_rate为该渠道已到报价及以后阶段占该渠道线索比例，closed_win_rate为该渠道已关闭记录中成交占比，均为近30天新增批次的当前状态，不是同期完整转化。只统计近30天新增批次；转化率为该批次已关闭记录中成交占比，非同期全部成交率；逾期指有效未关闭记录的下次跟进已过期。小于5条分组不披露，null表示不足以披露，不代表零；国家未填、未识别或相互冲突才归未填/未识别，不从其他记录或正文猜测；countries为空表示没有达到5条的可展示分组，不表示所有记录国家未知或没有市场。不是当前看板筛选结果。'};
 }
-export async function loadCrmStats(client,now=Date.now()){
- const end=new Date(now).toISOString(),start=new Date(now-30*86400000).toISOString();
+export async function loadCrmStats(client,now=Date.now(),period=null){
+ const start=period?.start||new Date(now-30*86400000).toISOString(),end=period?.end||new Date(now).toISOString();
+ const scope={start,end,...(period?.label?{label:period.label}:{})};
  const fields='source,primary_source,target_country,status,validity,next_follow_up_at,excluded_from_dashboard';
  try{let rows=[];for(let offset=0;offset<5000;offset+=500){
   const {data,error,count}=await client.from('inquiries').select(fields,{count:'exact'}).gte('created_at',start).lte('created_at',end).order('id').range(offset,offset+499);
-  if(error||!Array.isArray(data)||count>5000)throw Error('incomplete');rows.push(...data);if(rows.length===count)return summarizeCrm(rows,{start,end},now);if(data.length<500)throw Error('incomplete');
- }throw Error('incomplete')}catch{return {source:'CRM',period:{start,end},status:'unavailable',limits:'权限内统计未完整读取，不可当作零线索或据此下结论。'}}
+  if(error||!Array.isArray(data)||count>5000)throw Error('incomplete');rows.push(...data);if(rows.length===count)return {...summarizeCrm(rows,scope,now),period:scope};if(data.length<500)throw Error('incomplete');
+ }throw Error('incomplete')}catch{return {source:'CRM',period:scope,status:'unavailable',limits:'权限内统计未完整读取，不可当作零线索或据此下结论。'}}
 }
 
 // Free-text country detection for routing a country brief. Only known ISO codes are returned.

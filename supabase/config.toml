@@ -477,3 +477,7 @@ verify_jwt = false
 [functions.mail-source-recovery]
 # Exact private maintenance jobs only; dedicated existing mailbox token, no body API.
 verify_jwt = false
+
+[functions.company-research-partial]
+# Real JWT and active actor; original company/inquiry RLS and invoker write permissions.
+verify_jwt = true

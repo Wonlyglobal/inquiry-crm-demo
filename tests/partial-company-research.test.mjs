@@ -1,0 +1,40 @@
+import test from 'node:test';import assert from 'node:assert/strict';
+import {publicUrl,publicIp,fetchHtml,matchesCompany,searchResults,collectResearch,reportFromPages,summaryText} from '../supabase/functions/company-research-partial/research.mjs';
+import {needsResearch,runResearchBatch,reportCounts} from '../assets/partial-company-research-ui.mjs';
+const company={id:'one',name:'Example Hardware Ltd',domain:'example.com',country:'UK'};
+const html='<title>Example Hardware</title><meta name="description" content="Example Hardware supplies residential doors and architectural hardware in the United Kingdom."><a href="/about">About</a>';
+test('company fetch rejects providers, credentials, local addresses and redirect SSRF',async()=>{
+ for(const u of ['http://example.com','https://127.0.0.1','https://[::1]','https://user:pass@example.com','https://gmail.com','https://x.web3forms.com','https://example.com:8888'])assert.throws(()=>publicUrl(u));
+ for(const ip of ['127.0.0.1','10.1.1.1','100.64.1.1','192.168.1.3','169.254.169.254','::1','224.1.1.1'])assert.equal(publicIp(ip),false);
+ let fetched=0;await assert.rejects(()=>fetchHtml('example.com',{resolve:async()=>['10.0.0.1'],fetcher:async()=>{fetched++;}}));assert.equal(fetched,0);
+ await assert.rejects(()=>fetchHtml('example.com',{fetcher:async()=>new Response(null,{status:302,headers:{location:'https://127.0.0.1'}})}));
+});
+test('short names require actual name tokens and generic search matches are excluded',()=>{
+ assert.equal(matchesCompany('MSB Company','Money Services Business (MSB) registration'),true); // token match alone remains an unverified candidate
+ assert.equal(matchesCompany('Example Hardware Ltd','Example Door Supplies'),false);
+ assert.deepEqual(searchResults('<rss><item><title>FinCEN registration</title><link>https://example.com/</link><description>Money services businesses</description></item></rss>','MSB Company'),[]);
+});
+test('partial website findings survive independent checks and employee gaps',async()=>{
+ const seen=[];const r=await collectResearch(company,{now:'2026-12-02T05:00:00Z',fetcher:async url=>{seen.push(url);return new Response(html,{headers:{'content-type':'text/html'}})}});
+ assert.equal(r.status,'partial');assert.ok(r.facts.length);assert.ok(r.facts.every(f=>f.verification==='official_self_report'));assert.equal(r.independently_verified_facts.length,0);assert.ok(r.gaps.some(g=>g.field==='employees'));assert.ok(seen.includes('https://example.com/about'));assert.ok(!seen.some(u=>u.includes('bing')));assert.match(summaryText(r),/独立核验0条/);
+});
+test('missing website searches quoted company and country; opened candidates never become confirmed identity',async()=>{
+ const seen=[];const r=await collectResearch({...company,domain:''},{fetcher:async url=>{seen.push(url);return String(url).includes('bing.com')?new Response('<rss><item><title>Example Hardware</title><link>https://example.com/</link><description>Example Hardware suppliers UK</description></item></rss>'):new Response(html,{headers:{'content-type':'text/html'}})}});
+ assert.match(decodeURIComponent(seen[0]),/"Example Hardware Ltd" UK/);assert.equal(r.status,'company_match_required');assert.ok(r.facts.length);assert.ok(r.facts.every(f=>f.verification==='public_candidate'));assert.equal(reportCounts(r).official,0);
+});
+test('employee extraction ignores unrelated orders and preserves only explicit organization disclosure',()=>{
+ let r=reportFromPages({company,pages:[{url:'https://example.com/',html:html+'<p>Our order is 2400 doors, for 50 buildings.</p>'}],domainMatched:true});assert.ok(!r.facts.some(f=>/^employee/.test(f.field)));
+ r=reportFromPages({company,pages:[{url:'https://example.com/',html:html+'<script type="application/ld+json">{"@type":"Organization","name":"Example Hardware","numberOfEmployees":{"minValue":11,"maxValue":50}}</script>'}],domainMatched:true});assert.ok(r.facts.some(f=>f.field==='employee_range'&&f.min===11&&f.max===50&&f.event_date===null));
+});
+test('failed pages retain actual failure and matching gaps without inventing business',async()=>{
+ const r=await collectResearch(company,{fetcher:async()=>{throw Error('offline')}});assert.equal(r.facts.length,0);assert.equal(r.source_checks.length,2);assert.ok(r.source_checks.every(x=>x.status==='access_failed'));assert.match(summaryText(r),/未取得/);
+});
+test('batch isolates failures, confirms persisted response, preserves scope and can stop',async()=>{
+ const seen=[],saved=[],client={functions:{invoke:async(fn,{body})=>{seen.push([fn,body]);return body.company_id==='bad'?{error:{message:'down'}}:{data:{readback_verified:true,company_id:body.company_id,report:{facts:[]}}}}}};
+ const results=await runResearchBatch({client,companies:[{id:'one'},{id:'bad'},{id:'two'}],wait:async()=>{},onSaved:async c=>saved.push(c.id)});
+ assert.deepEqual(results.map(r=>r.status),['saved','failed','saved']);assert.deepEqual(saved,['one','two']);assert.ok(seen.every(([fn,body])=>fn==='company-research-partial'&&Object.keys(body).join()==='company_id'));
+ assert.equal(needsResearch({ai_summary:'manual',main_business:'manual'}),false);assert.equal(needsResearch({ai_summary:''}),true);assert.equal(needsResearch({research_sales_brief:{public_research:{schema:'partial-research-v1'}}}),false);
+});
+
+// Shared runtime copy stays byte-identical to the client parser; the deployed bundle stays inside functions/.
+test('server and UI company-claim parsers use the same rules',async()=>{const {readFile}=await import('node:fs/promises');assert.equal(await readFile(new URL('../assets/mail-company-identity.mjs',import.meta.url),'utf8'),await readFile(new URL('../supabase/functions/_shared/mail-company-identity.mjs',import.meta.url),'utf8'))});

@@ -1,3 +1,4 @@
+import {enterpriseDocumentTurn,enterpriseDocumentReply,enterpriseDataTurn,enterpriseDataContext} from './enterprise-document.mjs';
 import {loadCatalogFoldout,foldoutFeatureModel,matchFoldoutFeatures,foldoutNamingQuestion,foldoutNamingReply,foldoutPageReply} from './catalog-foldout.mjs';
 import {namedMaterialRequest,namedMaterialReply} from './named-material.mjs';
 import {learningQuestion,learningReply} from './learning-questions.mjs';
@@ -333,10 +334,11 @@ async function handleAgent(req:Request,nested=false,onDelta?:(text:string)=>void
   }
   const key=Deno.env.get('DASHSCOPE_API_KEY')||'',enabled=Deno.env.get('BAILIAN_AGENT_POLICY')===POLICY;
   const privateReply=async()=>{const result=await readPrivateIntelligence(client,privateReportQuestion(input.question,input.privateReportKey),Date.now(),{authorization,materialConfig});return json({answer:result.answer,provider:'internal',model:'private-intelligence',context:{route:'private_intelligence',receipts:result.receipts,video_index:result.video_index,...(result.answer_kind==='company_fact'?{answer_kind:'company_fact',material_question:('企业事实：'+input.question).slice(0,500)}:{})},...(key?{ticket:await ticket({user:user.id,persona:input.persona,text:result.receipts.length?'我查到了公司私有知识库中的报告和证据，带编号的详细内容在窗口里。':'本次没有找到对应的私有报告，请核对日期或先同步。',expires:Date.now()+300000},key)}:{})})};
+  const dataQuestion=input.action==='chat'&&input.persona==='Grace'&&!input.privateReportKey?enterpriseDataTurn(input.question,input.materialHistory):input.question;
   const namedFile=input.action==='chat'&&input.persona==='Grace'&&!input.privateReportKey?namedMaterialRequest(input.question):null;
   const catalogueReference=input.action==='chat'&&input.persona==='Grace'&&!input.privateReportKey?catalogueReferenceRequest(input.question):null;
   const exercise=input.action==='chat'&&input.persona==='Grace'?learningQuestion(input.question):null;
-  if(!namedFile&&!catalogueReference&&!exercise&&input.action==='chat'&&input.voice!==true&&!socialWeekPeriod(input.question)&&!workScenarioIntent(input)&&privateIntelligenceIntent(privateReportQuestion(input.question,input.privateReportKey))&&(!questionPlan(input.question).parts.length||socialAnalysisCoversParts(input.question,questionPlan(input.question).parts))){
+  if(!namedFile&&!catalogueReference&&!exercise&&input.action==='chat'&&input.voice!==true&&!socialWeekPeriod(dataQuestion)&&!crmStatisticQuestion(dataQuestion)&&!workScenarioIntent({...input,question:dataQuestion})&&privateIntelligenceIntent(privateReportQuestion(input.question,input.privateReportKey))&&(!questionPlan(input.question).parts.length||socialAnalysisCoversParts(input.question,questionPlan(input.question).parts))){
    validateDialogue(input);return await privateReply();
   }
   if(input.action==='status')return json({configured:!!key,enabled,policy:POLICY,model:Deno.env.get('BAILIAN_AGENT_MODEL')||'qwen-plus'});
@@ -459,6 +461,23 @@ async function handleAgent(req:Request,nested=false,onDelta?:(text:string)=>void
     return json({...reply,provider:'internal',model:'material-catalogue',
      ticket:await ticket({user:user.id,persona:input.persona,text:reply.answer,expires:Date.now()+300000},key)});
    }
+   const enterpriseDocument=!guest&&input.persona==='Grace'&&!input.privateReportKey?enterpriseDocumentTurn(input.question,input.materialHistory):null;
+   if(enterpriseDocument){
+    const responses=await Promise.all(enterpriseDocument.retrievals.map((retrieval:any)=>loadFullMaterials({...materialConfig,
+     question:retrieval.query,retrieval,recoverConnection:true}).then(gateMaterialEvidence)));
+    const reply=enterpriseDocumentReply(enterpriseDocument,responses);
+    const {error}=await admin.from('audit_logs').insert({actor_id:user.id,entity_type:'profile',entity_id:user.id,action,
+     after_data:{operation:'enterprise_document_answer',status:reply.status,source_count:reply.materials.length,external_model_called:false},
+     reason:'按当前身份检索企业文件和原文，引用已通过来源校验的页面'});
+    if(error)return json({error:'暂时无法完成企业资料查询，请稍后重试。'},503);
+    return json({...reply,provider:'internal',model:'enterprise-document',context:{route:'materials',status:reply.status,material_question:enterpriseDocument.context}});
+   }
+   if(!guest&&crmStatisticQuestion(dataQuestion)&&questionPlan(input.question).parts.length<2){
+    const crm=await loadCrmStats(client),result=crmStatisticReply(dataQuestion,crm);
+    if(result){const {error}=await admin.from('audit_logs').insert({actor_id:user.id,entity_type:'profile',entity_id:user.id,action,after_data:{operation:'crm_stat_summary',persona:input.persona,provider:'internal',model:'crm-stat-summary',crm_status:crm.status,crm_period:crm.period},reason:'使用原身份权限内当次统计汇总生成回答，不使用历史模型答案，不外发新增数据'});if(error)return json({error:'调用审计失败'},503);
+     return json({...result,provider:'internal',model:'crm-stat-summary',context:{route:'crm_stat_summary',crm_status:crm.status,crm_period:crm.period,answer_status:'current_aggregate',material_question:enterpriseDataContext(dataQuestion)},ticket:await ticket({user:user.id,persona:input.persona,text:input.phone===true?phoneSpokenReply(result.answer):spokenReply(result.answer),expires:Date.now()+300000},key)});
+    }
+   }
    // Internal writing is owner-only through the existing eligible check and quota above.
    const modelClarification=guest||input.persona!=='Grace'?null:productModelClarification(input.question);
    if(modelClarification){
@@ -485,7 +504,7 @@ async function handleAgent(req:Request,nested=false,onDelta?:(text:string)=>void
      return json({answer:result.answer,provider:'internal',model:'wonly-catalog',context:{route:'catalog',material_question:'画册检索：'+input.question.slice(0,480)}});
     }
    }
-   if(!guest&&(workScenarioIntent(input)||writingContinuation(input))){
+   if(!guest&&dataQuestion===input.question&&(workScenarioIntent(input)||writingContinuation(input))){
     const previous=await latestWriting(admin,user.id);
     const supplied=(input.materialHistory||[]).find((x:string)=>x.startsWith('work-writing:v1.'));
     const continuation=writingContinuation(input)&&(supplied?companyDraftResult({context:{material_question:supplied}}):!(input.materialHistory||[]).length&&/英文|西语|西班牙语|稿|确认|翻译|产能|研发|改得更口语/.test(input.question));
@@ -527,11 +546,11 @@ async function handleAgent(req:Request,nested=false,onDelta?:(text:string)=>void
     const choices=combined.results.find((r:any)=>r.result?.context?.kind==='model_choices')?.result.context;
     return json({answer:combined.answer,provider:'internal',model:'compound-requests',materials:combined.results.flatMap((r:any)=>r.result?.materials||[]).slice(0,20),actions:combined.results.flatMap((r:any)=>r.result?.actions||[]).slice(0,8),context:{route:'compound',tasks:combined.results.map((r:any)=>({question:r.question,status:r.ok?'answered':'failed'})),...(combined.materialHistory.length?{material_question:combined.materialHistory[0]}:{}),...(choices?{kind:'model_choices',model_choices:choices.model_choices,material_question:input.question.slice(0,500)}:{})},ticket:await ticket({user:user.id,persona:input.persona,text:'我按你提出的各项要求分别整理了结果，未完成的项目也单独说明了，详细内容在窗口里。',expires:Date.now()+300000},key)});
    }
-   const socialWeek=!guest&&input.persona==='Grace'&&socialWeekPeriod(input.question);
+   const socialWeek=!guest&&input.persona==='Grace'&&socialWeekPeriod(dataQuestion);
    if(socialWeek){
     const report=socialWeekReply(socialWeek,await loadSocialLibrary(authorization));
     const {error}=await admin.from('audit_logs').insert({actor_id:user.id,entity_type:'profile',entity_id:user.id,action,after_data:{operation:'social_week_publishing',status:report.status,start:new Date(socialWeek.start).toISOString(),end:new Date(socialWeek.end).toISOString(),platforms:socialWeek.platforms},reason:'按北京时间筛选原授权的已发布社媒记录，不调用外部模型'});if(error)return json({error:'来源读取审计失败'},503);
-    return json({answer:report.answer,provider:'internal',model:'social-week-publishing',context:{route:'social_week_publishing',status:report.status}});
+    return json({answer:report.answer,provider:'internal',model:'social-week-publishing',context:{route:'social_week_publishing',status:report.status,material_question:enterpriseDataContext(dataQuestion)}});
    }
    if(privateIntelligenceIntent(privateReportQuestion(input.question,input.privateReportKey))){
     if(guest)return json({answer:'内部周报与私有证据只供已授权本人查询。',provider:'internal',model:'private-intelligence',context:{route:'private_intelligence',receipts:[]}});
@@ -698,12 +717,6 @@ async function handleAgent(req:Request,nested=false,onDelta?:(text:string)=>void
    if(materialConnectionUnavailable(materials))return json({error:'企业资料暂时连不上，可重试刚才的问题',code:'material_connection_unavailable'},503);
    const targeted=targetedMaterialAnswer(materials,materialTurn.question);const detailed=materialTurn.detail||/详细|展开|逐条/.test(input.question);const allowIndexedCatalog=detailed&&!targeted&&!materialVersion(materialTurn.question)&&!scopedNamedMaterial;const indexedCatalog=allowIndexedCatalog?await loadCatalog(admin):null;const indexedAnswer=allowIndexedCatalog?fullCatalogueAnswer(indexedCatalog?catalogIntent(materialTurn.question,indexedCatalog):null,indexedCatalog,materialTurn.question):null;const trainingMiss=woodTrainingQuestion(materialTurn.question)&&!materialModelCodes(materialTurn.question).length&&!targeted&&materials.status==='available';
    const libraryAnswer=(videoSources&&materials.status==='available'?conciseMaterialAnswer(materials,input.question):targeted?.answer)||(trainingMiss?'这次没有从木门资料中找到能回答这个问题的原文。你可以补充培训文件名或具体项目，我再查。':'' )||(materials.status==='available'&&seriesIntent(input.question)?seriesCatalogueAnswer(materials):materials.status==='available'&&!materialTurn.detail&&!/详细|展开|逐条/.test(input.question)?conciseMaterialAnswer(materials,materialTurn.question):fullMaterialAnswer(materials));return json({answer:presentMaterialAnswer(libraryAnswer+(indexedAnswer?'\n\n其他画册索引（独立版本，不替代指定原文件）：\n'+(indexedAnswer.status==='unavailable'||indexedAnswer.coverage?.matches?indexedAnswer.answer+'\n':'')+indexedAnswer.coverage_text:''),input.question,indexedCatalog),materials:(trainingMiss||seriesIntent(input.question)||/知识覆盖|解析进度|学了多少|了解多少/.test(input.question))?[]:(videoSources?materials.assets.filter((a:any)=>a.video).slice(0,3):targeted?.materials||materials.assets),model:'material-catalogue',provider:'internal',context:{route:'materials',material_question:materialTurn.question.slice(0,500),materials_status:materials.status,evidence_gate:materials.evidence_gate,evidence_check:evidenceCheck(materials)},ticket:await ticket({user:user.id,persona:input.persona,text:materialSpokenReply(materials),expires:Date.now()+300000},key)})}
-   if(!guest&&route.crm&&crmStatisticQuestion(input.question)){
-    const crm=await loadCrmStats(client),result=crmStatisticReply(input.question,crm);
-    if(result){const {error}=await admin.from('audit_logs').insert({actor_id:user.id,entity_type:'profile',entity_id:user.id,action,after_data:{operation:'crm_stat_summary',persona:input.persona,provider:'internal',model:'crm-stat-summary',crm_status:crm.status,crm_period:crm.period},reason:'使用原身份权限内当次统计汇总生成回答，不使用历史模型答案，不外发新增数据'});if(error)return json({error:'调用审计失败'},503);
-     return json({...result,provider:'internal',model:'crm-stat-summary',context:{route:'crm_stat_summary',crm_status:crm.status,crm_period:crm.period,answer_status:'current_aggregate'},ticket:await ticket({user:user.id,persona:input.persona,text:input.phone===true?phoneSpokenReply(result.answer):spokenReply(result.answer),expires:Date.now()+300000},key)});
-    }
-   }
    if(factScope)return await factReply();
    const explicitSocialPage=/(?:社媒|帖子|内容).*?第\s*\d{1,4}\s*页/.test(input.question);
    const [research,crm,seo,social,socialPosts,socialLibrary]=await Promise.all([route.research?loadResearch():Promise.resolve(skipped),route.crm?loadCrmStats(client):Promise.resolve(skipped),route.seo?loadSeo({url:Deno.env.get('SEO_SUMMARY_URL'),keyId:Deno.env.get('SEO_SUMMARY_KEY_ID'),secret:Deno.env.get('SEO_SUMMARY_SECRET')}):Promise.resolve(skipped),route.social?loadSocial(authorization):Promise.resolve(skipped),route.social&&explicitSocialPage?loadSocialPosts(authorization,requestedPostPage(input.question)):Promise.resolve(skipped),route.social&&input.persona==='Grace'?loadSocialLibrary(authorization):Promise.resolve(skipped)]);qualityContext={seo,social,socialPosts,socialLibrary};const analysis=analysisIntent(input.question)?evidencePlan({research,crm,seo,social,socialPosts,socialLibrary}):null;contextMetadata={analysis_mode:analysis?'evidence_driven':'standard',evidence_plan:analysis,route:route.mode,crm_status:crm.status,crm_period:crm.period,research_status:research.status||'available',research_date:research.as_of||null,social_status:social.status,social_library_status:socialLibrary.status,social_library_records:socialLibrary.records_read||0,social_library_total:socialLibrary.total_records??null,social_library_platforms:socialLibrary.platform_counts||null,social_posts_status:socialPosts.status,social_posts_page:socialPosts.page||null,social_generated_at:social.generated_at||null,seo_status:seo.status,seo_generated_at:seo.generated_at||null,seo_freshness:seo.freshness||null};const background=route.mode==='business'?backgroundContext(materialTurn.question,{research,crm}):{countryBriefs:[],instruction:''};contextMetadata.background={countries:background.countryBriefs.map(b=>b.country),company_check:!!background.intent?.company};body=requestBody(input,model,JSON.stringify({...route.knowledge?{publicFeed,marketPlaybooks,marketingLearning,socialBusinessContext}:{},research,crm,seo,social,socialPosts,socialLibrary,...background.countryBriefs.length?{countryBriefs:background.countryBriefs}:{},...route.seo&&seoIntent(materialTurn.question)?{seoOpportunities:seoOpportunities(seo)}:{}}));if(background.instruction)body.messages[0].content+='\n'+background.instruction;if(route.mode==='business'&&input.persona==='Grace'&&marketingIntent(materialTurn.question))body.messages[0].content+='\n'+marketingFrameworkInstruction;if(route.seo&&seoIntent(materialTurn.question))body.messages[0].content+='\n'+seoFrameworkInstruction;

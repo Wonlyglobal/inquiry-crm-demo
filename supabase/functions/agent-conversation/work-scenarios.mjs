@@ -1,3 +1,4 @@
+import {enterpriseDataQuestion,enterpriseDocumentTurn} from './enterprise-document.mjs';
 import {customerCompanyAnswer,customerPurpose} from './customer-writing.mjs';
 import {withoutPresentationTail,writingRequestText,writingSourceName} from './writing-request.mjs';
 import {conciseCatalogFacts} from './catalog-fact-answer.mjs';
@@ -29,14 +30,14 @@ export const newWritingDraft=q=>/(?:帮我写|给客户讲王力公司介绍|(?:
 const independentWritingRequest=q=>/我会提供|需要提供什么|先告诉我|先说明判断|怎么避免|如何避免|(?:设计|列出|整理).{0,14}(?:清单|框架|流程)|(?:仅|只)内部/.test(q);
 const independentClientTask=q=>!/这版|这段|这稿|刚才|上一版/.test(q)&&/WhatsApp|首次联系邮件|样品.{0,8}通知|新品预告|没回复.{0,20}(?:跟进|短信)|未回复.{0,20}(?:跟进|短信)/i.test(q);
 const modelFactRequest=q=>materialModelCodes(q).length>0&&materialFields(q).some(f=>!['来源','页码','版本'].includes(f));
-export const writingContinuation=input=>input?.action==='chat'&&!input.voice&&!input.privateReportKey&&typeof input.question==='string'&&!writingSourceName(input.question)&&!explicitMaterialDocument(input.question)&&!modelFactRequest(input.question)&&draftFollow(input.question)&&!newWritingDraft(input.question)&&!independentWritingRequest(input.question)&&!independentClientTask(input.question);
+export const writingContinuation=input=>input?.action==='chat'&&!input.voice&&!input.privateReportKey&&typeof input.question==='string'&&!writingSourceName(input.question)&&!explicitMaterialDocument(input.question)&&!modelFactRequest(input.question)&&!enterpriseDataQuestion(input.question)&&!enterpriseDocumentTurn(input.question,input.materialHistory)&&draftFollow(input.question)&&!newWritingDraft(input.question)&&!independentWritingRequest(input.question)&&!independentClientTask(input.question);
 export function companyDraftResult(result){try{return JSON.parse(decode(result.context.material_question.slice(PREFIX.length).split('.')[0])).k==='company'&&JSON.parse(decode(result.context.material_question.slice(PREFIX.length).split('.')[0])).w!==0&&['en','es'].includes(result.context.language||JSON.parse(decode(result.context.material_question.slice(PREFIX.length).split('.')[0])).l)}catch{return false}}
 export function workScenarioIntent(input){
  if(input?.action!=='chat'||input.voice||input.privateReportKey||typeof input.question!=='string')return false;
  const q=withoutPresentationTail(input.question);
- if(modelFactRequest(q)||explicitMaterialDocument(q)||writingSourceName(q))return false;
+ if(modelFactRequest(q)||explicitMaterialDocument(q)||writingSourceName(q)||enterpriseDataQuestion(q)||enterpriseDocumentTurn(q,input.materialHistory))return false;
  if((input.materialHistory||[]).some(x=>String(x).startsWith(PREFIX))&&draftFollow(q))return true;
- return task.test(writingRequestText(q))&&domain.test(q)&&!/^打开|^下载|^同步|^删除|^记住/.test(q);
+ return task.test(writingRequestText(q))&&domain.test(q)&&!!kindOf(q)&&!/^打开|^下载|^同步|^删除|^记住/.test(q);
 }
 function kindOf(q){
  q=taskSubject(q);
@@ -71,7 +72,7 @@ function kindOf(q){
  if(/钢质门.*木门|排除选项/.test(q))return 'categories';
  if(/洞口大概|现场确认清单/.test(q))return 'measure';
  if(/代理还是|探索式对话/.test(q))return 'channel';
- if(/推荐一款好门|澄清问题/.test(q))return 'discovery';
+ if(/推荐一款好门|(?:门|锁|选型|产品|洞口).{0,24}(?:澄清问题|先问什么|怎么问|怎么选)|(?:澄清问题|先问什么|怎么问).{0,24}(?:门|锁|选型|产品|洞口)/.test(q))return 'discovery';
  if(/首次联系邮件/.test(q))return 'email';
  if(/展会.*对话|英文邀请/.test(q))return 'invitation';
  if(/社媒内容创意/.test(q))return 'social';
@@ -81,7 +82,7 @@ function kindOf(q){
  if(/两段公司介绍|怎么避免翻错/.test(q))return 'version_check';
  if(/上一轮输出了英文|默认应该用什么语言/.test(q))return 'language_check';
  if(/客户.{0,5}介绍|品牌.{0,8}(?:介绍|竞争优势)|产品竞争优势|(?:公司|品牌)简介|先写一段英文公司介绍|公司介绍|王力.*发展历程|介绍王力|公司.*提纲|介绍.*王力|为什么.*选|为什么要选|合作是否靠谱|公司年产能|画册第3页/.test(q))return /年产能|第3页/.test(q)?'capacity':'company';
- return 'discovery';
+ return null;
 }
 function metadata(q){
  const market=['西班牙','墨西哥','智利','秘鲁','哥伦比亚'].find(x=>q.includes(x))||'';
@@ -206,7 +207,7 @@ export async function answerWorkScenario(input,catalog,{sign,verify,actor,videoA
  if(s?.k==='company'&&s.h!==await draftHash(companyAnswer(catalog,{...s,l:'en'}).text))return {answer:'英文稿版本校验未完成，请重新生成并确认后再翻译；本次没有使用旧稿。',provider:'internal',model:'work-scenarios',context:{route:'work_writing',status:'draft_changed'}};
  if(s?.k==='company'&&customerPurpose(q)==='review'&&!/删|去掉|改|精简|缩|口语|优化|润色|强调/.test(q)){const review=companyAnswer(catalog,{...s,w:0,l:'zh'});return {answer:review.text+'\n\n'+citations(catalog,review.topics),provider:'internal',model:'work-scenarios',context:{route:'work_writing',status:'evidence_review',material_question:token}};}
  const continuing=!!s&&draftFollow(q)&&!newWritingDraft(q)&&!/(?:我会提供|设计一份|另(?:外|一)(?:个|段|篇)|重新写|新的任务)/.test(q);
- if(!continuing){const k=kindOf(q);s={v:1,i:crypto.randomUUID().slice(0,12),k,...(['company','story','why_us','email'].includes(k)?{w:customerPurpose(q)==='customer'?2:0}:{}),l:/英文|英语|\bEnglish\b/i.test(q)||k==='email'||k==='invitation'?'en':'zh',n:/不超过\s*80\s*字/.test(q)?80:/30秒/.test(q)?120:/90秒/.test(q)?220:300,o:0,t:0,r:1,p:false,c:digest,...metadata(q)};}
+ if(!continuing){const k=kindOf(q);if(!k)return null;s={v:1,i:crypto.randomUUID().slice(0,12),k,...(['company','story','why_us','email'].includes(k)?{w:customerPurpose(q)==='customer'?2:0}:{}),l:/英文|英语|\bEnglish\b/i.test(q)||k==='email'||k==='invitation'?'en':'zh',n:/不超过\s*80\s*字/.test(q)?80:/30秒/.test(q)?120:/90秒/.test(q)?220:300,o:0,t:0,r:1,p:false,c:digest,...metadata(q)};}
  if(!continuing&&s.k==='company'&&s.l==='en'&&s.w===2){const budget=requestedEnglishWords(q);if(budget)s.b=budget;}
  const copyEdit=!/可以吗|能发吗|是否|[？?]$/.test(q)&&/直接给|直接发|给客户|不要提|不要再提|别提/.test(q);
  const edit=continuing&&(/删|改|缩|精简|口语|强调|核对刚才|去掉|润色|优化/.test(q)||copyEdit);

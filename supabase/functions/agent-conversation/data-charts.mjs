@@ -18,8 +18,9 @@ export function crmStatisticQuestion(question){
  if(/渠道|来源/.test(q))dimensions.push('channels');
  if(/阶段|漏斗|转化率|成交率/.test(q))dimensions.push('stages');
  if(/逾期|跟进/.test(q))dimensions.push('overdue');
+ if(!dimensions.length&&/多少|几条|数量|总数|总量/.test(q))dimensions.push('total');
  if(!dimensions.length)return null;
- const residue=q.replace(/分析|查看|查询|请|给我|我们|crm|近|最近|过去|[0-9]+|三十|天|本月|上月|这个月|本周|上周|今年|本年|本季度|询盘|线索|商机|的|按|国家|地区|渠道|来源|阶段|漏斗|转化率|成交率|逾期|跟进|分布|统计|数量|说明|解释|展示|口径|和|与|及|缺口|数据|情况|为什么|未知|其他|全部|都是|未识别/g,'').replace(/[\s，。！？、：；,.!?;:]/g,'');
+ const residue=q.replace(/做周报时|做月报时|领导要看|根据|请帮我|帮我|查一下|整理|列出|发我|分析|查看|查询|请|给我|我们|crm|近|最近|过去|[0-9]+|三十|天|本月|上月|这个月|本周|上周|今年|本年|本季度|询盘|线索|商机|的|按|国家|地区|渠道|来源|阶段|漏斗|转化率|成交率|逾期|跟进|分布|统计|新增|总数|总量|几条|有多少|多少|数量|条|说明|解释|展示|口径|和|与|及|缺口|数据|情况|为什么|未知|其他|全部|都是|未识别/g,'').replace(/[\s，。！？、：；,.!?;:]/g,'');
  if(residue)return null;
  const periods=[...q.matchAll(/(?:近|最近|过去)\s*(\d+)\s*天/g)].map(x=>Number(x[1]));
  return {dimensions,unsupportedPeriod:/本月|上月|这个月|本周|上周|今年|本年|季度/.test(q)||periods.some(n=>n!==30)};
@@ -34,7 +35,7 @@ export function crmStatisticReply(question,crm){
  if(intent.dimensions.includes('stages'))lines.push(crm.closed_cohort_win_rate===null||crm.closed_cohort_win_rate===undefined?'同批次已关闭成交率：未披露（已关闭样本不足5条），不代表0%。':`同批次已关闭成交率：${(crm.closed_cohort_win_rate*100).toFixed(1)}%。分子为该新增批次当前已成交数，分母为同批次当前已关闭数；不是同期全部成交率。`);
  if(intent.dimensions.includes('overdue')){const value=crm.overdue_count;lines.push(value===null||value===undefined?'同批次有效未关闭询盘的计划跟进逾期数：未披露（不足5条），不代表零。':`同批次有效未关闭询盘的计划跟进逾期数：${value} 条。`);actions.push({type:'data_chart',source:'crm_stats',label:'近30天新增批次·计划跟进逾期',chart:{title:'近30天新增批次·计划跟进逾期',stat:'只展示达到5条的计数',unit:'条',bars:Number.isFinite(value)?[{label:'计划跟进逾期',value}]:[],empty:'不足5条，不披露；不是零，也不是首次响应超时。',sources:[{label:'CRM 询盘表（原身份权限内）',detail:`${day(crm.period?.start)} 至 ${day(crm.period?.end)} 新增`}],note:'有效且未关闭、计划下次跟进时间已过；不包含已成交或丢单。'}})}
  lines.push('当前汇总不能说明隐藏分组的具体数量、是否缺填或表单配置原因，也不能据此判断市场或渠道好坏。请按相同周期和口径复查，不从联系信息猜测国家。','来源：CRM 询盘表（你的权限内可见记录）；至少5条的分组才展示。');
- return {answer:lines.filter(Boolean).join('\n\n'),actions};
+ return {answer:lines.filter(Boolean).join('\n\n')+'\n\n出处：CRM · 当前账号权限内的询盘记录',actions};
 }
 export function crmCountryReply(crm){return crm?.status==='available'?crmStatisticReply('询盘国家分布',crm):null}
 

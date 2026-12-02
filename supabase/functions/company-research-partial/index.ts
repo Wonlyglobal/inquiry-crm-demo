@@ -1,7 +1,7 @@
 import {createClient} from 'npm:@supabase/supabase-js@2.57.4';
 import {withReadOnlyGuard} from '../_shared/read-only.ts';
 import {collectResearch,summaryText} from './research.mjs';
-import {mailCompanyIdentity} from '../../../assets/mail-company-identity.mjs';
+import {mailCompanyIdentity} from '../_shared/mail-company-identity.mjs';
 const cors={'Access-Control-Allow-Origin':'https://crm.foreverdoodle.com','Access-Control-Allow-Headers':'authorization,apikey,content-type,x-client-info','Content-Type':'application/json'};
 const key=(group:string,legacy:string)=>{try{return JSON.parse(Deno.env.get(group)||'{}').default||Deno.env.get(legacy)||''}catch{return Deno.env.get(legacy)||''}};
 Deno.serve(withReadOnlyGuard(async(req:Request)=>{

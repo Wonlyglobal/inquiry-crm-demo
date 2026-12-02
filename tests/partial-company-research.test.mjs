@@ -35,3 +35,6 @@ test('batch isolates failures, confirms persisted response, preserves scope and 
  assert.deepEqual(results.map(r=>r.status),['saved','failed','saved']);assert.deepEqual(saved,['one','two']);assert.ok(seen.every(([fn,body])=>fn==='company-research-partial'&&Object.keys(body).join()==='company_id'));
  assert.equal(needsResearch({ai_summary:'manual',main_business:'manual'}),false);assert.equal(needsResearch({ai_summary:''}),true);assert.equal(needsResearch({research_sales_brief:{public_research:{schema:'partial-research-v1'}}}),false);
 });
+
+// Shared runtime copy stays byte-identical to the client parser; the deployed bundle stays inside functions/.
+test('server and UI company-claim parsers use the same rules',async()=>{const {readFile}=await import('node:fs/promises');assert.equal(await readFile(new URL('../assets/mail-company-identity.mjs',import.meta.url),'utf8'),await readFile(new URL('../supabase/functions/_shared/mail-company-identity.mjs',import.meta.url),'utf8'))});

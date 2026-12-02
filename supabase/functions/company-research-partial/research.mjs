@@ -65,7 +65,7 @@ export function publicSearchName(name){
  if(/待核实|待确认|未提供|unknown|web3forms|@|https?:|\d{7,}|[\r\n]/i.test(name))return false;
  // A registration field can contain a person's name. Do not publish that as a search query.
  const words=text(name).split(/\s+/);if(words.length<2)return true;
- return /hardware|doors?|locks?|windows?|systems?|solutions?|technolog|construct|engineer|develop|propert|residen|hotel|trading|traders?|enterprise|agenc|industr|limited|\bltd\b|\bllc\b|\bpvt\b|\bplc\b|\bco[ .,(]|company|group|holding|brothers?|\bsons?\b|network|alumin|glass|security|electric|furniture|suppl|craft|exclusive|store|\bgmbh\b|公司|集团|五金|门业|建材|شركة|ابواب|الابواب/i.test(name)||/[a-z][A-Z]/.test(name);
+ return /hardware|doors?|locks?|windows?|systems?|solutions?|technolog|construct|engineer|develop|propert|residen|hotel|trading|traders?|enterprise|agenc|industr|limited|\bltd\b|\bllc\b|\bpvt\b|\bplc\b|\bco[ .,(]|company|group|holding|brothers?|\bsons?\b|network|alumin|glass|security|electric|furniture|suppl|craft|exclusive|store|desenvolv|inova[cç]|com[eé]rcio|puertas?|cerraduras?|distribu|ferrament|portes?|soci[eé]t[eé]|\b(?:sarl|sas|srl|bv|ag)\b|двер|замк|\bgmbh\b|公司|集团|五金|门业|建材|شركة|ابواب|الابواب/i.test(name)||/[a-z][A-Z]/.test(name);
 }
 export async function collectResearch(company,{fetcher=fetch,resolve,now=new Date().toISOString(),allowSearch=true}={}){
  const pages=[],checks=[],candidates=[];let domainMatched=false;

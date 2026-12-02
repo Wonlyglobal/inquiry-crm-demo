@@ -2334,10 +2334,10 @@
         </div>
         <section class="form-body" aria-label="自动邮件回复情况"><div class="inquiry-conversation-tools"><h4>当前沟通进展</h4><div class="pipeline-inline-actions"><button id="detail-open-mail-conversation" class="ghost" type="button">查看邮件沟通</button></div></div><p id="detail-mail-reply-status" role="status" style="white-space:pre-line">正在核对已同步邮件…</p><small>每60秒核对新同步及已回补记录；最近90天历史自动分批回补，不自动发信。点“邮件沟通”查看来往原文；未检出不代表从未回复。</small></section>
         <nav class="detail-tabs" aria-label="询盘详情分区">
-          <button class="detail-tab" type="button" data-detail-tab="summary">原文与整理</button>
+          <button class="detail-tab" type="button" data-detail-tab="summary">客户沟通</button>
           <button class="detail-tab active" type="button" data-detail-tab="research">客户背调</button>
           <button class="detail-tab" type="button" data-detail-tab="outreach">开发信</button>
-          <button class="detail-tab" type="button" data-detail-tab="mail-conversation">邮件沟通</button>
+          <button class="detail-tab" type="button" data-detail-tab="mail-conversation" hidden>邮件沟通</button>
           <button class="detail-tab" type="button" data-detail-tab="followup">分配与跟进</button>
           <button class="detail-tab" type="button" data-detail-tab="validity">有效性判断</button>
           <button class="detail-tab" type="button" data-detail-tab="attribution">营销归因</button>
@@ -2352,6 +2352,7 @@
           <div id="detail-completeness" class="detail-completeness"></div>
         </div>
         <div class="form-body detail-section hidden" data-detail-section="summary">
+          <details id="detail-source-material"><summary>展开询盘原文与资料</summary>
           <h4>客户原文</h4>
           <section id="inquiry-merge-panel" class="quality-panel" aria-label="重复询盘合并" hidden></section>
           <textarea id="detail-original-message" class="input" rows="9" readonly></textarea>
@@ -2371,6 +2372,8 @@
           <div class="field"><label>需求</label><textarea id="detail-smart-demand" class="input" rows="4"></textarea></div>
           <div class="field"><label>补充/修改原因（选填）</label><input id="detail-smart-reason" class="input" placeholder="可填写补充或修改说明" /></div>
           <div class="form-actions"><button id="save-smart-summary" class="primary">保存智能整理</button></div>
+          </details>
+          <div id="inquiry-mail-conversation"></div>
         </div>
         <div class="form-body detail-section hidden" data-detail-section="research">
           <div class="research-action-bar">
@@ -2572,7 +2575,7 @@
           </div>
         </div>
         <div class="form-body detail-section hidden" data-detail-section="journey"><div style="display:flex;justify-content:space-between;gap:14px;align-items:flex-start;flex-wrap:wrap"><div><h4 style="margin:0">询盘提交用户路径</h4><p class="hint">展示客户从入口到生成询盘的匿名行为路径；只记录页面与交互上下文，不采集姓名、邮箱、电话或留言正文。</p></div><span id="journey-completeness" class="tag">暂无路径</span></div><div id="journey-summary" class="qualification-summary"><div><span class="hint">标准转化路径</span><br><b style="font-size:15px">CTA 点击 → 打开表单 → 开始填写 → 提交 → 生成询盘</b></div></div><div id="journey-event-list" class="company-event-timeline"></div><div id="journey-event-empty" class="empty">该询盘没有官网路径数据；旧询盘或非官网询盘属于正常情况。</div></div>
-        <section class="form-body detail-section hidden" data-detail-section="mail-conversation"><div id="inquiry-mail-conversation"></div></section>
+
         <div class="form-body detail-section hidden" data-detail-section="followup">
           <div id="detail-workflow-lock" class="notice hidden" style="margin-bottom:16px">请先在“有效性判断”中确认询盘有效；确认前不能推进阶段、分配负责人或新增跟进。</div>
           <div id="detail-followup-form">
@@ -7035,7 +7038,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         if(!target.disabled)target.focus({preventScroll:true});
         else toast("当前账号或询盘状态不可编辑，请先核对负责人和有效性");
       }
-      $("#detail-quick-edit").addEventListener("click",()=>{setDetailTab("summary");const field=$("#detail-smart-product");field.scrollIntoView({block:"center",behavior:"smooth"});if(!field.disabled)field.focus({preventScroll:true});});
+      $("#detail-quick-edit").addEventListener("click",()=>{setDetailTab("summary");$("#detail-source-material").open=true;const field=$("#detail-smart-product");field.scrollIntoView({block:"center",behavior:"smooth"});if(!field.disabled)field.focus({preventScroll:true});});
       $("#detail-quick-followup").addEventListener("click",()=>showInquiryWorkflow("followup"));
       $("#detail-quick-stage").addEventListener("click",()=>showInquiryWorkflow("stage"));
       async function openInquiryWorkflow(id,action="followup") {
@@ -7132,6 +7135,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         $("#detail-glance-company").textContent=inquiry.companies?.name||inquiry.contact_name||"公司名称未填写";
         $("#detail-glance-demand").textContent=[inquiry.product_category||"产品未明确",inquiry.quantity||"数量未明确"].join(" · ");
         $("#detail-glance-followup").textContent="正在读取当前询盘的手动纪要…";
+        $("#detail-source-material").open=false;
         $("#detail-kpi-owner").textContent = ownerProfile?.full_name || "暂未分配";
         $("#detail-kpi-time").textContent = fmtDate(intake?.received_at || inquiry.created_at);
         $("#detail-kpi-validity").textContent = { pending: "待确认", valid: "有效", invalid: "无效" }[inquiry.validity] || inquiry.validity;
@@ -7951,13 +7955,15 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         }),
       );
       function setDetailTab(name = "research") {
+        if(name==="mail-conversation")name="summary";
         const requested=$(`.detail-tab[data-detail-tab="${name}"]`);
         if(!requested||requested.classList.contains("hidden"))name="research";
         $$(".detail-tab").forEach((tab) => tab.classList.toggle("active", tab.dataset.detailTab === name));
         $$(".detail-section").forEach((section) => section.classList.toggle("hidden", section.dataset.detailSection !== name));
         if(name === "followup"){$("#detail-followup-form").hidden=false;$("#detail-stage-editor").hidden=true;$("#detail-followup-reference").hidden=true;}
         if(name === "events") renderCompanyEventTimeline();
-        if(name === "mail-conversation"&&currentInquiry){
+        $("#inquiry-mail-conversation").hidden=profile.role==="marketing"||crmReadOnly;
+        if(name === "summary"&&currentInquiry&&["owner","sales_manager","sales"].includes(profile.role)&&!crmReadOnly){
           inquiryMailConversation ||= mountInquiryConversation($("#inquiry-mail-conversation"),{client:supabase,role:profile.role,isCurrent:id=>currentInquiry?.id===id,getContext:()=>({inquiry:currentInquiry,actorId:profile.id,readOnly:crmReadOnly,customerEmails:signalCustomerEmails(currentInquiry)}),onReviewSignal:reviewMailPipelineSignal});
           void inquiryMailConversation.open(currentInquiry.id);
         }
@@ -7983,7 +7989,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         $("#detail-reason").value=`人工核对邮件协商信号；${signal.version}；邮件记录 ${signal.messageId}`;
         $("#detail-status").focus();toast("已带入谈判阶段，请核对后保存；尚未修改流水线");
       }
-      $("#detail-open-mail-conversation").addEventListener("click",()=>{setDetailTab("mail-conversation");$('.detail-section[data-detail-section="mail-conversation"]').scrollIntoView({block:"start",behavior:"smooth"});});
+      $("#detail-open-mail-conversation").addEventListener("click",()=>{setDetailTab("mail-conversation");$('.detail-section[data-detail-section="summary"]').scrollIntoView({block:"start",behavior:"smooth"});});
       $$(".detail-tab").forEach((tab) => tab.addEventListener("click", (event) => {if(detailTabsEditing){event.preventDefault();return}setDetailTab(tab.dataset.detailTab)}));
       const companyEventTypeNames={inquiry:"询盘/采购",project:"项目合作",expansion:"扩张产能",product:"产品/认证",risk:"风险负面",other:"其他"};
       const companyEventKindNames={fact:"已确认事实",inference:"AI 判断",unverified:"待核验"};

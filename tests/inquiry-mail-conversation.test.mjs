@@ -1,5 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';
-import {mergeConversation,bodyParts,paintConversation} from '../assets/inquiry-mail-conversation.mjs';
+import {mergeConversation,bodyParts,paintConversation,conversationKind,conversationView} from '../assets/inquiry-mail-conversation.mjs';
 test('conversation uses actual message times, deduplicates copies and prefers readable complete bodies',()=>{
  const history={id:'h',message_id:'<a>',historical:true,received_at:'2026-11-01T08:00:00Z',body_text:'完整客户正文'};
  const live={id:'l',message_id:'a',received_at:'2026-11-01T08:00:00Z',body_text:''};
@@ -34,4 +34,30 @@ test('conversation timestamp is directional, original-header based, never import
  assert.equal(conversationTime({direction:'outbound',created_at:sent.created_at,event_at:sent.created_at}),'');
  const rows=mergeConversation([{id:'unknown',created_at:'2020-01-01'},sent,{id:'old',direction:'inbound',received_at:'2026-10-01T08:00:00Z'}]);
  assert.deepEqual(rows.map(x=>x.id),['old','sent','unknown']);
+});
+
+test('customer replies stay distinct from internal forwarding and similarly named external domains',()=>{
+ const forward={id:'forward',direction:'outbound',sender_email:'inquiry@wonlyglobal.com',recipient_emails:['wonlyglobal@wonly.net']};
+ assert.equal(conversationKind(forward),'internal');
+ assert.equal(conversationKind({...forward,direction:'inbound',sender_email:'wonlyglobal@wonly.net',recipient_emails:['yuna@wonlyglobal.com']}),'internal');
+ assert.equal(conversationKind({...forward,recipient_emails:['buyer@example.invalid']}),'outbound');
+ assert.equal(conversationKind({...forward,recipient_emails:['yuna@wonlyglobal.com','buyer@example.invalid']}),'outbound');
+ assert.equal(conversationKind({direction:'inbound',sender_email:'buyer@fakewonlyglobal.com'}),'customer');
+ assert.equal(conversationKind({direction:'inbound',sender_email:'buyer@wonly.net.example.invalid'}),'customer');
+});
+test('mail filter counts match displayed rows; newest actual time first and unknown last without changing input',()=>{
+ const messages=[{id:'customer',direction:'inbound',sender_email:'buyer@example.invalid',received_at:'2026-11-01T00:00:00Z'},
+ {id:'forward',direction:'outbound',sender_email:'inquiry@wonlyglobal.com',recipient_emails:['yuna@wonlyglobal.com'],sent_at:'2026-11-02T00:00:00Z'},
+ {id:'reply',direction:'outbound',sender_email:'yuna@wonlyglobal.com',recipient_emails:['buyer@example.invalid'],sent_at:'2026-11-03T00:00:00Z'},
+ {id:'unknown',direction:'inbound',sender_email:'buyer@example.invalid',created_at:'2026-12-01T00:00:00Z'}];
+ const view=conversationView(messages);assert.deepEqual(view.counts,{all:4,customer:2,outbound:1,internal:1});
+ assert.deepEqual(view.items.map(m=>m.id),['reply','forward','customer','unknown']);
+ for(const key of ['all','customer','outbound','internal'])assert.equal(conversationView(messages,key).items.length,view.counts[key]);
+ assert.deepEqual(messages.map(m=>m.id),['customer','forward','reply','unknown']);
+});
+test('compact previews retain complete original text',()=>{
+ const before=globalThis.document;globalThis.document={createElement:tag=>new Node(tag)};
+ try{const host=new Node('div'),body='客户条件和限制。'.repeat(100);paintConversation(host,[{id:'long',body_text:body}]);
+ const row=host.children[0];assert.ok(row.children[3].textContent.length<300);assert.equal(row.children[4].children[1].textContent,body);
+ }finally{globalThis.document=before}
 });

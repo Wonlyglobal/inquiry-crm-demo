@@ -1579,7 +1579,7 @@
     <style>.crm-embed .rail,.crm-embed .top,.crm-embed #ai-assistant-open,.crm-embed #ai-assistant-panel,.crm-embed #world-switch{display:none!important}.crm-embed .app{display:block!important;padding:8px!important;min-height:0!important}.crm-embed .main{padding:0 4px 16px!important}</style>
     <link rel="stylesheet" href="./assets/customer-directory.css?v=20261104-1">
   <link rel="stylesheet" href="assets/dashboard-action-charts.css?v=compact1-20261201-zh3">
-  <link rel="stylesheet" href="assets/inquiry-mail-conversation.css?v=20261127-2">
+  <link rel="stylesheet" href="assets/inquiry-mail-conversation.css?v=20261202-workspace1">
 </head>
   <body>
     <section id="boot" class="boot-shell">
@@ -2616,9 +2616,10 @@
           <label id="follow-first-contact-wrap" class="checkline"><input id="follow-first-contact" type="checkbox" /> 计为首次有效联系 <small class="hint">仅在已完成可核验的邮件、电话、WhatsApp 或会议联系时勾选；该记录会进入30分钟首次响应率。</small></label>
           </details>
           <div class="form-actions">
-            <button id="add-follow" class="primary">保存跟进</button>
+            <button id="add-follow" class="primary">保存跟进</button><span id="follow-save-status" role="status" aria-live="polite"></span>
           </div>
 
+          <section aria-label="手动跟进记录" class="inquiry-manual-history"><h4>跟进记录</h4><div id="detail-manual-notes">正在读取…</div></section>
           </div>
           <details id="detail-stage-editor"><summary>阶段与商机资料</summary>
           <div class="detail-grid">
@@ -2767,7 +2768,8 @@ import {recoveryIntent,recoveryRedirect,cleanRecoveryUrl,observePasswordRecovery
       import {monthlyDashboardRange,shanghaiMonth,bindDashboardMonth} from "./assets/dashboard-month-period.mjs?v=20261201-1";
       import {loadBrowserScript} from "./assets/browser-dependency.mjs?v=20261105-local1";
       import {trendPointText,bindTrendTooltips} from "./assets/trend-tooltip.mjs?v=20261125-2";
-      import {mountInquiryConversation,historyBackfillQueue} from "./assets/inquiry-mail-conversation.mjs?v=20261202-concise1";
+      import {paintManualNotes} from "./assets/inquiry-note-history.mjs?v=20261202-notes1";
+      import {mountInquiryConversation,historyBackfillQueue} from "./assets/inquiry-mail-conversation.mjs?v=20261202-workspace1";
       import {signalCustomerEmails} from "./assets/mail-pipeline-signals.mjs?v=20261202-concise1";
       import {loadInquiryMailReplies,mailReplyText} from "./assets/inquiry-mail-replies.mjs?v=20261202-concise1";
       import {countryView,countryChoices,compareCountries} from "./assets/country-view.mjs?v=20261130-2";
@@ -7029,6 +7031,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         }
       }
       function showInquiryWorkflow(action="followup") {
+        if(action==="stage"&&$("#detail-status").disabled){toast(currentInquiry?.invalid_review_status==="pending"?"无效申请审核中，阶段暂不可修改；可记录跟进":currentInquiry?.validity!=="valid"?"有效性待确认，阶段暂不可修改；可记录跟进":"当前账号不可修改阶段");return;}
         setDetailTab("followup");
         $("#detail-followup-form").hidden=action==="stage";
         $("#detail-stage-editor").hidden=action!=="stage";
@@ -7136,6 +7139,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         $("#detail-glance-company").textContent=inquiry.companies?.name||inquiry.contact_name||"公司名称未填写";
         $("#detail-glance-demand").textContent=[inquiry.product_category||"产品未明确",inquiry.quantity||"数量未明确"].join(" · ");
         $("#detail-glance-followup").textContent="正在读取当前询盘的手动纪要…";
+        $("#follow-save-status").textContent="";$("#detail-manual-notes").textContent="正在读取…";
         $("#detail-source-material").open=false;
         $("#detail-kpi-owner").textContent = ownerProfile?.full_name || "暂未分配";
         $("#detail-kpi-time").textContent = fmtDate(intake?.received_at || inquiry.created_at);
@@ -7512,7 +7516,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         return { data: all, error: null };
       }
       async function loadTimelineUnsafe(id) {
-        const [{ data: stages }, { data: follows }, messagesResult, { data: summaries }, { data: audits }] = await Promise.all([
+        const [{ data: stages }, followsResult, messagesResult, { data: summaries }, { data: audits }] = await Promise.all([
           supabase
             .from("inquiry_stage_history")
             .select("to_status,entered_at")
@@ -7530,6 +7534,10 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
           supabase.from("audit_logs").select("id,actor_id,action,reason,before_data,after_data,created_at").eq("entity_type","inquiry").eq("entity_id",id).order("created_at",{ascending:false}).limit(200),
         ]);
         if(currentInquiry?.id!==id)return;
+        const follows=followsResult.data;
+        if(followsResult.error){$("#detail-manual-notes").textContent="跟进记录读取失败，请刷新重试";currentInquiry.manualNotes=null;throw followsResult.error;}
+        $("#detail-manual-notes").hidden=!["owner","sales_manager","sales"].includes(profile.role)||crmReadOnly;
+        currentInquiry.manualNotes=$("#detail-manual-notes").hidden?[]:paintManualNotes($("#detail-manual-notes"),follows||[],fmtDate);
         const messages = messagesResult.data;
         if (messagesResult.error) throw messagesResult.error;
         renderAuditTrail(audits||[]);
@@ -8393,7 +8401,9 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         if(error)return toast("营销触点保存失败："+error.message);["program","campaign","tactic","offer","url","evidence","reason"].forEach(key=>$("#marketing-touch-"+key).value="");$("#marketing-touch-primary").checked=false;toast("营销触点已保存并纳入归因记录");await openInquiryDetail(currentInquiry.id);
       });
       function syncDetailedOutcomeVisibility(){
-        const show=$("#detail-status").value==="lost";
+        const stage=$("#detail-status").value,show=stage==="lost";
+        ["detail-won-amount","detail-won-currency","detail-won-evidence"].forEach(id=>$("#"+id).closest(".field").hidden=stage!=="won");
+        ["detail-estimated-amount","detail-estimated-currency","detail-probability","detail-expected-close","detail-deal-type"].forEach(id=>$("#"+id).closest(".field").hidden=!["quoted","sample_sent","negotiating","won"].includes(stage));
         $("#detail-outcome-type-field").classList.toggle("hidden",!show);
         $("#detail-outcome-detail-field").classList.toggle("hidden",!show);
       }
@@ -9707,6 +9717,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         const noteOnly=currentInquiry.validity!=="valid"||currentInquiry.invalid_review_status==="pending";
         if(crmReadOnly||!["owner","sales"].includes(profile?.role))return toast("当前账号不能保存跟进纪要");
         if(profile?.role==="sales"&&currentInquiry.owner_id!==profile.id)return toast("只能跟进本人负责的询盘");
+        const inquiryId=currentInquiry.id;
         const content = $("#follow-content").value.trim();
         if (!content) {
           toast("请填写跟进内容");
@@ -9720,8 +9731,9 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         if(markFirst&&currentInquiry.first_valid_contact_at)return toast("该询盘已记录首次有效联系，请勿重复勾选");
         const button = $("#add-follow");
         button.disabled = true;
-        const { error } = noteOnly?await supabase.rpc("record_inquiry_note",{target_inquiry_id:currentInquiry.id,follow_method:$("#follow-method").value,follow_content:content,customer_response:$("#follow-feedback").value.trim()||null}):await supabase.rpc("record_inquiry_followup_v2",{
-          target_inquiry_id:currentInquiry.id,
+        $("#follow-save-status").textContent="正在保存…";
+        let result;try{result=noteOnly?await supabase.rpc("record_inquiry_note",{target_inquiry_id:inquiryId,follow_method:$("#follow-method").value,follow_content:content,customer_response:$("#follow-feedback").value.trim()||null}):await supabase.rpc("record_inquiry_followup_v2",{
+          target_inquiry_id:inquiryId,
           follow_method:$("#follow-method").value,
           follow_content:content,
           customer_response:$("#follow-feedback").value.trim()||null,
@@ -9729,9 +9741,12 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
           mark_first_valid_contact:markFirst,
           task_priority:$("#follow-priority").value,
           reminder_at:reminder?new Date(reminder).toISOString():null,
-        });
+        });}catch(error){result={error};}
+        if(currentInquiry?.id!==inquiryId)return;
+        const {error}=result;
         button.disabled = false;
         if (error) {
+          $("#follow-save-status").textContent="保存未确认，请核对后重试";
           toast("跟进保存失败：" + error.message);
           return;
         }
@@ -9741,8 +9756,18 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         $("#follow-remind").value = "";
         $("#follow-priority").value = "normal";
         $("#follow-first-contact").checked=false;
-        toast(markFirst?"跟进已保存，并计为首次有效联系":"跟进记录已保存");
-        await openInquiryDetail(currentInquiry.id);
+        $("#follow-save-status").textContent="已保存，正在读取记录…";
+        currentInquiry.manualNotes=null;
+        await loadTimeline(inquiryId);
+        if(currentInquiry?.id!==inquiryId)return;
+        const saved=(currentInquiry.manualNotes||[]).find(note=>note.content===content&&note.author_id===profile.id&&(typeof result.data!=="string"||note.id===result.data));
+        if(saved){
+          if(saved.is_first_valid_contact)$("#follow-first-contact").disabled=true;
+          $("#follow-save-status").textContent="已保存 · "+fmtDate(saved.created_at);
+          setDetailTab("followup");
+          $("#detail-manual-notes").scrollIntoView({block:"nearest",behavior:"smooth"});
+          toast(markFirst?"跟进已保存，并计为首次有效联系":"跟进已保存，见下方跟进记录");
+        }else $("#follow-save-status").textContent="已保存，记录回读未完成，请刷新核对";
       });
       async function refreshFollowAssistant(inquiryId,{automatic=false}={}){
         if(!inquiryId||followAssistantRefreshing.has(inquiryId))return;

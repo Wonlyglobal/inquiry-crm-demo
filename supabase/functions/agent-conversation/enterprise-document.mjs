@@ -2,8 +2,8 @@ import {materialConstraints,relevantMaterial} from './material-relevance.mjs';
 import {materialVersion} from './product-input.mjs';
 
 const DOCUMENT_TOPICS=[
- {id:'palette', match:/品牌(?:标准)?色|品牌颜色|标准色|色号|\bPantone\b|\bCMYK\b/i, file:/品牌|SI|VI|标识/i, terms:['品牌标准色','品牌色彩'], page:/品牌标准色|品牌色彩|Wonly Gold/i},
  {id:'spot', match:/专金|专银|金属(?:金|色)|特殊印刷/i, file:/品牌|SI|VI|标识/i, terms:['特殊印刷工艺','专金'], page:/特殊印刷工艺|专金|专银/i},
+ {id:'palette', match:/品牌(?:标准)?色|品牌颜色|标准色|色号|\bPantone\b|\bCMYK\b/i, file:/品牌|SI|VI|标识/i, terms:['品牌标准色','品牌色彩'], page:/品牌标准色|品牌色彩|Wonly Gold/i},
  {id:'sign', match:/(?:Logo|标志|标识|门头|VI).{0,12}(?:规范|用法|间距|留白|比例|规格|反白|用法|尺寸)|(?:使用规范|留白|反白).{0,10}(?:Logo|标志|标识)|(?:Logo|标志|标识).{0,8}用法/i, file:/品牌|Logo|SI|VI|标识/i, terms:['LOGO 使用规范','门头 LOGO'], page:/Logo|标志|标识|门头/i},
  {id:'space', match:/展厅.{0,8}(?:动线|分区|布局)|展位.{0,8}(?:动线|分区|布局)|(?:人流|空间)动线|展厅设计规范|SI\s*(?:手册|规范)/i, file:/SI|展厅|展位|空间/i, terms:['人流动线','平面布局'], page:/动线|平面布局|功能分布/},
  {id:'licence', match:/营业执照|统一社会信用代码|经营范围|法定代表人|登记机关/, file:/营业执照|工商登记/, terms:['营业执照','经营范围'], page:/经营范围|统一社会信用代码|法定代表人|登记机关/},
@@ -18,6 +18,7 @@ const internalLookup=/查(?:一下|询)|核对|找(?:一下)?|有没有|调(?:�
 const nonDocument=/竞品|市场机会|建议|推荐|评价|对比|计划|点子|选型|营销|报价|合作|客户|哪款|型号|智能锁|防火门|木门|安防门|产品参数|证书|报告|视频/;
 const DOCUMENT_CONTEXT='企业资料：';
 const scopedFollow=/^(?:那|还有|它|这个|这份|同一份|上面|接着|继续|再|只看|只列|用同|请补|具体|是否|有没)/;
+const explicitLogoFile=/^(?:(?:请|帮我)\s*)*(?:发我|给我|下载|找(?:一下)?|调出|打开|查看|有没有)\s*(?:王力|WONLY)?\s*(?:Logo|品牌标识)(?:\s*(?:文件|原件))?[？?。!！\s]*$/i;
 const documentRequest=/^(?:请\s*)?(?:帮我\s*)?(?:打开|发我|给我|下载|找(?:一下)?|调出|调取|查看|有没有).{0,45}(?:营业执照|原文件|原件|文件|资料|手册|规范|折页|画册|证书|报告|视频|图片)[？?。!！\s]*$/i;
 const creation=/生成|编写|撰写|起草|拟一|写一|写个|新建|设计一|制作一|做一(?:张|套|份)|模拟|假设|头脑风暴/;
 const sourceCue=/根据|依据|按.{0,10}(?:手册|规范|资料|制度)|(?:查|核对).{0,12}(?:公司|手册|原文|资料|规定)|是否|什么|多少|哪些|几页|怎么规定|怎么写的|原文|色号|标准色|说明|要求/;
@@ -60,19 +61,20 @@ export function enterpriseDocumentTurn(question, history=[]){
  const prior=previous.startsWith(DOCUMENT_CONTEXT)?previous.slice(DOCUMENT_CONTEXT.length):'';
  const isFollow=!!prior&&scopedFollow.test(q)&&q.length<90;
  if(isFollow&&/^(?:那|再|继续|只看)/.test(q)&&/^(?:那|再|继续|只看)[\s，,]*(?:本周|上周|本月|上月)/.test(q))return null;
- const known=DOCUMENT_TOPICS.find(topic=>topic.match.test(q))||(isFollow&&DOCUMENT_TOPICS.find(topic=>topic.match.test(prior)));
+ const known=DOCUMENT_TOPICS.find(topic=>topic.match.test(q))||(explicitLogoFile.test(q)?DOCUMENT_TOPICS.find(topic=>topic.id==='sign'):null)||(isFollow&&DOCUMENT_TOPICS.find(topic=>topic.match.test(prior)));
  const generalField=known?'':genericField(q)||(isFollow?genericField(prior):'');
  const match=known||(generalField?GENERIC_DOCUMENT:null);
  if(!match)return null;
  const subject=[q,isFollow&&match.id==='role'?prior:''].find(text=>/市场经理|销售经理|产品经理|品牌经理|运营经理|人力资源|财务经理|运营专员|销售专员/.test(text))?.match(/市场经理|销售经理|产品经理|品牌经理|运营经理|人力资源|财务经理|运营专员|销售专员/)?.[0]||'';
  const rawField=requestedField(q)||(isFollow&&match.match?.test(prior)?requestedField(prior):'');
  const field=generalField||({'语言要求':'工作语言','任职资格':'任职要求'}[rawField]||rawField);
- const requestFile=(documentRequest.test(q)||isFollow&&/^(?:那|再|请)?(?:把)?(?:原文件|原件|文件)(?:发我|给我|下载|打开)[？?。!！\s]*$/.test(q))&&!/(?:上的|的(?:工作语言|经营范围|色号|要求)|写了什么)/.test(q);
+ const requestFile=(documentRequest.test(q)||explicitLogoFile.test(q)||isFollow&&/^(?:那|再|请)?(?:把)?(?:原文件|原件|文件)(?:发我|给我|下载|打开)[？?。!！\s]*$/.test(q))&&!/(?:上的|的(?:工作语言|经营范围|色号|要求)|写了什么)/.test(q);
  const searchTerms=['palette','spot','sign','space'].includes(match.id)?['王力海外SI手册']:match.id==='role'&&field==='工作语言'?['语言要求']:match.id==='role'&&field==='任职要求'?['任职资格']:match.terms.slice(1);
- const searches=[...new Set([...requestFile&&match.id==='licence'?['营业执照']:[],field||match.terms[0],...searchTerms,...match.terms].filter(Boolean))].slice(0,2);
+ const fileTerm=requestFile?(match.id==='licence'?'营业执照':explicitLogoFile.test(q)?'Logo':/海外\s*SI\s*手册/i.test(q)?'王力海外SI手册':''):'';
+ const searches=[...new Set([fileTerm,field||match.terms[0],...searchTerms,...match.terms].filter(Boolean))].slice(0,2);
  const constraints=materialConstraints(q);
  const context=DOCUMENT_CONTEXT+(generalField?'内部 '+field: [...new Set([field||match.terms[0],subject].filter(Boolean))].join(' '));
- return {match,subject,field,requestFile,constraints,version:materialVersion(q),context,
+ return {match,subject,field,requestFile,fileTerm,question:q,constraints,version:materialVersion(q),context,
   retrievals:searches.map(term=>({query:[match.id==='role'?subject:'',term].filter(Boolean).join(' '),terms:[...match.id==='role'&&subject?[subject]:[],term],page:1,constraints}))};
 }
 
@@ -110,7 +112,9 @@ function excerpt(chunk,plan){
 
 function paletteExcerpt(text,plan){
  if(plan.match.id==='spot'){
-  return [...new Set(text.match(/PANTONE\s+(?:873|877)\s*C\s*\/\s*U/gi)||[])].map(p=>p.replace(/\s*\/\s*/,'/')).join('、');
+  const gold=/专金|金属金/.test(plan.question),silver=/专银/.test(plan.question);
+  const selections=[...text.matchAll(/(专金|专银)[\s\S]{0,200}?(PANTONE\s+\d{3,4}\s*C\s*\/\s*U)/gi)];
+  return [...new Set(selections.filter(m=>gold===silver||m[1]===(gold?'专金':'专银')).map(m=>m[2].replace(/\s*\/\s*/,'/')))].join('、');
  }
  if(plan.match.id!=='palette')return '';
  const hex=text.match(/#[\dA-F]{6}\b/i)?.[0];
@@ -127,7 +131,7 @@ export function enterpriseDocumentReply(plan,responses){
  if(!available.length)return {...empty,status:'unavailable',answer:'企业资料暂时无法读取，请稍后重试。'};
  const assets=[...new Map(available.flatMap(r=>r.assets||[]).filter(a=>plan.match.file.test(a.name)&&(!plan.subject||a.name.includes(plan.subject))&&relevantMaterial(a,plan.constraints)).map(a=>[a.id+'|'+(a.document?.pages||[]).map(p=>p.page).join(','),a])).values()];
  if(plan.requestFile&&assets.length){
-  const files=[...new Map(assets.filter(a=>plan.match.id!=='generic'||a.name.includes(plan.field)).map(a=>[a.id,a])).values()].slice(0,5);
+  const files=[...new Map(assets.filter(a=>(plan.match.id!=='generic'||a.name.includes(plan.field))&&(!plan.fileTerm||a.name.toLowerCase().includes(plan.fileTerm.toLowerCase())||plan.fileTerm==='Logo'&&/标识|标志/.test(a.name))).map(a=>[a.id,a])).values()].slice(0,5);
   if(!files.length)return {...empty,status:'not_found',answer:'这次在当前账号可查的资料里，没找到匹配的文件。'};
   return {status:'files',materials:files,answer:'找到了 '+files.length+' 份相关资料，可从下方文件卡片打开。\n来源：'+files.map(a=>a.name).join('、')};
  }

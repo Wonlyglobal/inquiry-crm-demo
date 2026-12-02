@@ -9,7 +9,7 @@ const OWNER='c43bd3c2-6e3a-4228-99c7-dc95f33643f2';
 const FIXTURES=[
  ['品牌标准色','品牌颜色','品牌SI规范样例.pdf','Wonly Gold #C5A271\n品牌标准色规范\nStarry Night Black Pantone Black 6C','WONLY 金 #C5A271','palette'],
  ['企业色号','标准色号','视觉品牌SI样例.pdf','Wonly Gold #A69168\n品牌标准色规范\nStarry Night Black Pantone Black 6C','#A69168','palette'],
- ['特殊印刷专金','金属金印刷','海外SI样例.pdf','特殊印刷工艺\n专金 PANTONE 873C/U','PANTONE 873C/U','spot'],
+ ['特殊印刷专金色号','金属金印刷','海外SI样例.pdf','特殊印刷工艺\n专金 PANTONE 873C/U','PANTONE 873C/U','spot'],
  ['Logo 留白规范','标识间距','Logo标识规范样例.pdf','Logo 留白规范\n四周至少保留一倍标识字高。','保留一倍标识字高','sign'],
  ['门头使用规范','门头标识用法','门店SI样例.pdf','门头 LOGO 使用规范\n单独悬挂时应与入口中心线对齐。','入口中心线对齐','sign'],
  ['展厅人流动线','展厅分区布局','展厅SI样例.pdf','人流动线\n参观顺序为迎宾区、展示区、洽谈区。','迎宾区、展示区','space'],

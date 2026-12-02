@@ -19,6 +19,9 @@ export function crmDataIntent(question){
  // Ambiguous words such as 来源/风险/排名 do not establish CRM intent.
  // Product evidence and source questions must reach the authenticated material gateway.
  if(!/CRM|询盘|商机|客户|成交|销售额|成交额|业绩|经营|渠道|数据看板|首次响应|响应率/i.test(q))return null;
+ // Never substitute the dashboard date filter for an explicit date or a different source.
+ if(/社媒|社交媒体|TikTok|Instagram|YouTube|Facebook|LinkedIn|SEO|GSC|GA4|曝光|播放量/i.test(q))return null;
+ if(/(?:20\d{2}[年/.-])?\d{1,2}月(?:\d{1,2}日|份|整月)?|20\d{2}[-/]\d{1,2}|昨天|昨日/.test(q)&&!/本月|这个月|上月|上个月/.test(q))return null;
  // A dated private report must not be replaced with today's browser aggregates.
  if(/周报|日报|私有知识|私有证据|新增证据|内部简报|同步的报告|同步.*证据/.test(q))return null;
  if(/[；;\n]|(?:并且|同时|另外|以及|然后|还要)(?:请|介绍|说明|告诉|查询|检查|列出|解释|给出|比较|分析|如何|怎么|帮我)/.test(q))return null;

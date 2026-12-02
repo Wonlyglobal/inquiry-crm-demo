@@ -472,10 +472,12 @@ async function handleAgent(req:Request,nested=false,onDelta?:(text:string)=>void
     if(error)return json({error:'暂时无法完成企业资料查询，请稍后重试。'},503);
     return json({...reply,provider:'internal',model:'enterprise-document',context:{route:'materials',status:reply.status,material_question:enterpriseDocument.context}});
    }
-   if(!guest&&crmStatisticQuestion(dataQuestion)&&questionPlan(input.question).parts.length<2){
-    const crm=await loadCrmStats(client),result=crmStatisticReply(dataQuestion,crm);
-    if(result){const {error}=await admin.from('audit_logs').insert({actor_id:user.id,entity_type:'profile',entity_id:user.id,action,after_data:{operation:'crm_stat_summary',persona:input.persona,provider:'internal',model:'crm-stat-summary',crm_status:crm.status,crm_period:crm.period},reason:'使用原身份权限内当次统计汇总生成回答，不使用历史模型答案，不外发新增数据'});if(error)return json({error:'调用审计失败'},503);
-     return json({...result,provider:'internal',model:'crm-stat-summary',context:{route:'crm_stat_summary',crm_status:crm.status,crm_period:crm.period,answer_status:'current_aggregate',material_question:enterpriseDataContext(dataQuestion)},ticket:await ticket({user:user.id,persona:input.persona,text:input.phone===true?phoneSpokenReply(result.answer):spokenReply(result.answer),expires:Date.now()+300000},key)});
+   const crmStatisticIntent=guest?null:crmStatisticQuestion(dataQuestion);
+   if(crmStatisticIntent&&questionPlan(input.question).parts.length<2){
+    const crm=crmStatisticIntent.unsupportedPeriod?null:await loadCrmStats(client,Date.now(),crmStatisticIntent.period);
+    const result=crmStatisticReply(dataQuestion,crm);
+    if(result){const {error}=await admin.from('audit_logs').insert({actor_id:user.id,entity_type:'profile',entity_id:user.id,action,after_data:{operation:'crm_stat_summary',persona:input.persona,provider:'internal',model:'crm-stat-summary',crm_status:crm?.status||'unsupported_period',crm_period:crm?.period},reason:'使用原身份权限内当次统计汇总生成回答，不使用历史模型答案，不外发新增数据'});if(error)return json({error:'调用审计失败'},503);
+     return json({...result,provider:'internal',model:'crm-stat-summary',context:{route:'crm_stat_summary',crm_status:crm?.status||'unsupported_period',crm_period:crm?.period,answer_status:'current_aggregate',material_question:enterpriseDataContext(dataQuestion)},ticket:await ticket({user:user.id,persona:input.persona,text:input.phone===true?phoneSpokenReply(result.answer):spokenReply(result.answer),expires:Date.now()+300000},key)});
     }
    }
    // Internal writing is owner-only through the existing eligible check and quota above.

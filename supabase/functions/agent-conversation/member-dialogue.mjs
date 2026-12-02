@@ -29,11 +29,11 @@ export async function memberDialogue({user,profile,input,client,audit,answerGene
  await audit({actor_id:user.id,entity_type:'profile',entity_id:user.id,action:'grace_member_query',after_data:{operation:guide?'crm_guide':general?'general':'crm_statistics',role:profile.role},reason:general?'已授权成员通用问答；不包含企业资料或服务端业务数据':'按调用者JWT与RLS读取当前成员有权查看的CRM汇总'});
  if(guide)return {status:200,body:{answer:crmGuideAnswer(guide),provider:'internal',model:'crm-usage-guide',context:{route:'crm_guide'}}};
  if(statistics){
-  const crm=await loadCrmStats(client);
-  if(crm.status==='unavailable')return {status:503,body:{error:'暂时未能完整读取你有权限的 CRM 数据，请稍后重试'}};
+  const crm=statistics.unsupportedPeriod?null:await loadCrmStats(client,Date.now(),statistics.period);
+  if(crm?.status==='unavailable')return {status:503,body:{error:'暂时未能完整读取你有权限的 CRM 数据，请稍后重试'}};
   const result=crmStatisticReply(dataQuestion,crm);
   if(!result)return {status:400,body:{error:'请补充需要统计的指标'}};
-  return {status:200,body:{...result,provider:'internal',model:'crm-stat-summary',context:{route:'crm_stat_summary',crm_status:crm.status,crm_period:crm.period,material_question:enterpriseDataContext(dataQuestion)}}};
+  return {status:200,body:{...result,provider:'internal',model:'crm-stat-summary',context:{route:'crm_stat_summary',crm_status:crm?.status||'unsupported_period',crm_period:crm?.period,material_question:enterpriseDataContext(dataQuestion)}}};
  }
  return {status:200,body:{answer:await answerGeneral({action:'chat',persona:'Grace',question,history:[]}),provider:'bailian',model:'qwen-plus',context:{route:'general'}}};
 }

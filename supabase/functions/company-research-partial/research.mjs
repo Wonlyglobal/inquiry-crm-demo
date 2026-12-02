@@ -22,10 +22,11 @@ export async function fetchHtml(value,{fetcher=fetch,resolve}={}){
  }throw Error('redirect_limit');
 }
 const legal=new Set(['ltd','limited','llc','plc','pvt','inc','company','co','group','holding','holdings','trading','sarl','gmbh']);
-export function searchCompanyLabel(v){return text(v,200).replace(/\([^)]*\)|（[^）]*）/g,' ').replace(/(?:产品里面|备注[：:]|联系人[：:]|需求[：:]).*$/,'').replace(/\s+/g,' ').trim().slice(0,120)}
+const businessQualifier=v=>/alumin|doors?|locks?|windows?|glaz|hardware|construction|engineering|security|门|五金/i.test(v)&&!/@|https?:|\.(?:com|lk|net|org)\b/i.test(v);
+export function searchCompanyLabel(v){return text(v,200).replace(/\(([^)]*)\)|（([^）]*)）/g,(_,a,b)=>businessQualifier(a||b)?' '+(a||b)+' ':' ').replace(/(?:产品里面|备注[：:]|联系人[：:]|需求[：:]).*$/,'').replace(/\s+/g,' ').trim().slice(0,120)}
 function tokens(v){return String(v||'').slice(0,30000).normalize('NFKD').replace(/\p{M}/gu,'').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').split(' ').filter(x=>x.length>2&&!legal.has(x)).map(x=>x.length>5?x.replace(/s$/,''):x)}
 export function matchesCompany(name,page){
- const variants=[searchCompanyLabel(name),...String(name).matchAll(/\(([^)]{5,})\)|（([^）]{5,})）/g)].map(v=>typeof v==='string'?v:v[1]||v[2]);
+ const variants=[searchCompanyLabel(name),...String(name).matchAll(/\(([^)]{5,})\)|（([^）]{5,})）/g)].map(v=>typeof v==='string'?v:businessQualifier(v[1]||v[2])?'':v[1]||v[2]).filter(Boolean);
  const hay=tokens(page).join(' '),compact=hay.replace(/ /g,'');
  return variants.some(v=>{const ts=tokens(v);if(!ts.length||/待核实|待确认|未提供|unknown/i.test(v))return false;
   if(ts.length===1&&ts[0].length<=3)return new RegExp('(?:^| )'+ts[0]+' (?:company|holding|group|system|limited|ltd)(?: |$)','i').test(String(page).normalize('NFKD').replace(/\p{M}/gu,'').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' '));

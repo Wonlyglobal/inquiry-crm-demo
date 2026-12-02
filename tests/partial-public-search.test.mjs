@@ -17,3 +17,11 @@ test('provider candidates are read as pages and never adopted as independently v
  const r=await collectResearch({name:'Colombo Net Solutions (CNS)',country:'Sri Lanka',domain:''},{discover:async()=>[{title:'CNS',url:'https://cns.lk/'}],fetcher:async url=>String(url).includes('bing')?new Response('<rss></rss>'):new Response('<title>Colombo Net Solutions</title><p>Colombo Net Solutions provides networking and access control services in Sri Lanka.</p>',{headers:{'content-type':'text/html'}})});
  assert.ok(r.facts.length);assert.ok(r.facts.every(f=>f.verification==='public_candidate'));assert.equal(r.independently_verified_facts.length,0);
 });
+
+test('business qualifiers prevent unrelated same-name brands from becoming company evidence',()=>{
+ assert.equal(searchCompanyLabel('Lumin (Aluminium Doors & Windows)'),'Lumin Aluminium Doors & Windows');
+ assert.equal(matchesCompany('Lumin (Aluminium Doors & Windows)','Lumin creates premium men skincare products'),false);
+ assert.equal(matchesCompany('Lumin (Aluminium Doors & Windows)','Lumin PDF agreement drafting sidekick'),false);
+ assert.equal(matchesCompany('Lumin (Aluminium Doors & Windows)','Lumin Aluminium Doors & Windows Sri Lanka'),true);
+ assert.deepEqual(JSON.parse(publicSearchBody({name:'Lumin (Aluminium Doors & Windows)',country:'Sri Lanka'}).input.messages[1].content),{company_name:'Lumin Aluminium Doors & Windows',country:'Sri Lanka'});
+});

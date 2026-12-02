@@ -15,7 +15,7 @@ export function renderPartialReport(panel,report){
  const names={checked_found:'已读取',checked_not_found:'未命中',access_failed:'访问失败',identity_conflict:'身份不匹配',not_checked:'未检查'};
  for(const c of report.source_checks||[]){const p=document.createElement('p');p.textContent=`${names[c.status]||c.status} · ${c.url}${c.query?' · '+c.query:''}`;detail.append(p)}panel.append(detail);
 }
-export async function researchOne(client,companyId){const response=await client.functions.invoke('company-research-partial',{body:{company_id:companyId}});if(response.error||response.data?.error){let code=response.data?.error||'';if(!code&&response.error?.context?.clone)try{code=(await response.error.context.clone().json()).error}catch{}throw Error(code||'research_failed')}
+export async function researchOne(client,companyId){const response=await client.functions.invoke('company-research-partial',{body:{company_id:companyId}});if(response.error||response.data?.error){let code=response.data?.error||'';const context=response.error?.context;if(!code&&context?.clone)try{const body=await context.clone().json();code=body.error||(/^[A-Z_]{2,60}$/.test(body.code||'')?`服务未完成（HTTP ${Number(context.status)||0} · ${body.code}）`:'')}catch{}throw Error(code||(context?.status?`服务未完成（HTTP ${Number(context.status)}）`:'连接未确认，请重试'))}
  if(!response.data?.readback_verified||response.data.company_id!==companyId)throw Error('readback_unconfirmed');return response.data;
 }
 export async function runResearchBatch({client,companies,onProgress,onSaved,wait=ms=>new Promise(r=>setTimeout(r,ms)),stopped=()=>false}){

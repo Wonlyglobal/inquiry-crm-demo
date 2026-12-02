@@ -1,5 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {publicUrl,publicIp,fetchHtml,matchesCompany,searchResults,collectResearch,reportFromPages,summaryText,privateClaimKind,publicSearchName,companyResearchTarget} from '../supabase/functions/company-research-partial/research.mjs';
+import {publicUrl,publicIp,fetchHtml,matchesCompany,searchResults,collectResearch,reportFromPages,summaryText,privateClaimKind,publicSearchName,companyResearchTarget,companyWebsiteCandidate} from '../supabase/functions/company-research-partial/research.mjs';
 import {needsResearch,runResearchBatch,reportCounts} from '../assets/partial-company-research-ui.mjs';
 const company={id:'one',name:'Example Hardware Ltd',domain:'example.com',country:'UK'};
 const html='<title>Example Hardware</title><meta name="description" content="Example Hardware supplies residential doors and architectural hardware in the United Kingdom."><a href="/about">About</a>';
@@ -10,7 +10,7 @@ test('company fetch rejects providers, credentials, local addresses and redirect
  await assert.rejects(()=>fetchHtml('example.com',{fetcher:async()=>new Response(null,{status:302,headers:{location:'https://127.0.0.1'}})}));
 });
 test('short names require actual name tokens and generic search matches are excluded',()=>{
- assert.equal(matchesCompany('MSB Company','Money Services Business (MSB) registration'),true); // token match alone remains an unverified candidate
+ assert.equal(matchesCompany('MSB Company','Money Services Business (MSB) registration'),false); // Generic financial acronyms are not company identities
  assert.equal(matchesCompany('Example Hardware Ltd','Example Door Supplies'),false);
  assert.deepEqual(searchResults('<rss><item><title>FinCEN registration</title><link>https://example.com/</link><description>Money services businesses</description></item></rss>','MSB Company'),[]);
 });
@@ -33,7 +33,7 @@ test('batch isolates failures, confirms persisted response, preserves scope and 
  const seen=[],saved=[],client={functions:{invoke:async(fn,{body})=>{seen.push([fn,body]);return body.company_id==='bad'?{error:{message:'down'}}:{data:{readback_verified:true,company_id:body.company_id,report:{facts:[]}}}}}};
  const results=await runResearchBatch({client,companies:[{id:'one'},{id:'bad'},{id:'two'}],wait:async()=>{},onSaved:async c=>saved.push(c.id)});
  assert.deepEqual(results.map(r=>r.status),['saved','failed','saved']);assert.deepEqual(saved,['one','two']);assert.ok(seen.every(([fn,body])=>fn==='company-research-partial'&&Object.keys(body).join()==='company_id'));
- assert.equal(needsResearch({ai_summary:'manual',main_business:'manual'}),false);assert.equal(needsResearch({ai_summary:''}),true);assert.equal(needsResearch({research_sales_brief:{public_research:{schema:'partial-research-v1'}}}),false);
+ assert.equal(needsResearch({ai_summary:'manual',main_business:'manual'}),false);assert.equal(needsResearch({ai_summary:''}),true);assert.equal(needsResearch({research_sales_brief:{public_research:{schema:'partial-research-v1',facts:[{fact:'candidate'}]}}}),false);assert.equal(needsResearch({research_sales_brief:{public_research:{schema:'partial-research-v1',facts:[]}}}),true);
 });
 
 // Shared runtime copy stays byte-identical to the client parser; the deployed bundle stays inside functions/.
@@ -46,3 +46,7 @@ test('internal lead registration is not misrepresented as a customer email claim
 test('a person registered in the company-name field is not sent to public search',async()=>{assert.equal(publicSearchName('John Doe'),false);assert.equal(publicSearchName('Example Hardware Ltd'),true);assert.equal(publicSearchName('Schumacher Inovação e Desenvolvimento'),true);assert.equal(publicSearchName('Puertas y Cerraduras D-inox'),true);let calls=0;const r=await collectResearch({name:'John Doe',domain:'',country:'UK'},{fetcher:async()=>{calls++;throw Error()}});assert.equal(calls,0);assert.ok(r.source_checks.some(x=>x.status==='not_checked'))});
 
 test('inquiry country constrains company search without overwriting registered identity',()=>{const c={name:'MSB Company',country:'',domain:''};const {target,fromClaim}=companyResearchTarget(c,[{target_country:'沙特阿拉伯'}],[]);assert.equal(target.country,'沙特阿拉伯');assert.equal(c.country,'');assert.equal(fromClaim,false);assert.equal(companyResearchTarget(c,[{target_country:'john@example.com'}],[]).target.country,'');assert.equal(companyResearchTarget(c,[{target_country:'UK'},{target_country:'US'}],[]).target.country,'')});
+
+test('explicit company website is used as a candidate without treating sender email as a domain',()=>{const c={name:'Synthetic Hardware'};assert.deepEqual(companyWebsiteCandidate(c,[{original_message:'Website: https://hardware.example.org/'}]),{domain:'hardware.example.org',source:'customer_website_field'});assert.equal(companyWebsiteCandidate(c,[{original_message:'Email: person@private.example.org'}]),null);assert.equal(companyWebsiteCandidate(c,[{original_message:'Website: https://one.example.org/\nWebsite: https://two.example.org/'}]),null);assert.equal(companyWebsiteCandidate({...c,research_evidence_sources:[{url:'https://synthetichardware.example.org/about'}]},[]).source,'saved_public_evidence')});
+
+test('short company acronyms keep business suffix checks and single person names stay private',()=>{assert.equal(matchesCompany('MSB Company','MSB Holding Saudi Arabia'),true);assert.equal(matchesCompany('MSB Company','Money Services Business (MSB) registration'),false);assert.equal(publicSearchName('Hassan'),false);assert.equal(publicSearchName('Ryan'),false);assert.equal(publicSearchName('MSB'),true)});

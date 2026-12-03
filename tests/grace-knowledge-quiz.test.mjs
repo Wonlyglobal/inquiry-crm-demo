@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {knowledgeQuizRequest,knowledgeQuizReply,knowledgeQuizFollowup,knowledgeQuizAnswer,quizNeedsWoodTraining} from '../supabase/functions/agent-conversation/knowledge-quiz.mjs';
+import {knowledgeQuizRequest,knowledgeQuizReply,knowledgeQuizFollowup,knowledgeQuizAnswer,quizNeedsWoodTraining,quizNeedsSteelTraining} from '../supabase/functions/agent-conversation/knowledge-quiz.mjs';
 
 import {nextMaterialHistory} from '../assets/agent-question-plan.mjs';
 
@@ -165,4 +165,40 @@ test('company fallback uses a different sourced topic when listing fields are in
  assert.match(quiz.answer,/1\. .*永康工厂[^\n]+\n2\. .*吉尼斯纪录/u);
  const answer=knowledgeQuizAnswer(knowledgeQuizFollowup('第一题的答案',[quiz.context]),sources);
  assert.match(answer.answer,/2021年获评[\s\S]*2025年获工信部[\s\S]*零售画册 PDF第3页/u);
+});
+
+test('twelve steel door questions use each concept once across models and sources, then report the shortage',()=>{
+ const [max,pro]=doorProducts.slice(2,4);
+ const powers='220 V/24 V mains + 4200 mAh backup lithium battery';
+ const products=[
+  {...max,specs:{...max.specs,Power:powers,Hinges:'Concealed-mount hinges'}},
+  {...pro,specs:{...pro.specs,Power:powers,'Burglary resistance':'Grade 4'}},
+  {...max,catalog:'c1',page:15,specs:{'Core fill':'Standard fill with steel mesh frame'}},
+  {...doorProducts[4],specs:{...doorProducts[4].specs,'Video storage':'3-day rolling cloud storage (optional)'}},
+ ];
+ const training={evidence_gate:{version:1},assets:[{
+  name:'钢质门培训.pptx',isCurrentVersion:true,document:{pages:[
+   {page:4,chunks:['型号：X50 Pro\n室内开门：电子按键 + 机械释放']},
+   {page:5,chunks:['型号：X50 Max\n合页：隐藏式合页']},
+   {page:6,chunks:['型号：X50 Pro\n型号：L5601\n视频存储：可选 3 天循环云存储']},
+   {page:7,truncated:true,chunks:['型号：X50 Pro\n防夹：物理防夹']},
+   {page:8,chunks:['']},
+  ]},
+ }]};
+ const request=knowledgeQuizRequest('出12道钢质门题');
+ assert.deepEqual(request,{count:12,answers:false,groups:[{label:'钢质门',count:12}]});
+ const sources={catalog:{products},steelTraining:[training]};
+ const quiz=knowledgeQuizReply(request,sources);
+ assert.equal(quiz.count,7);
+ assert.match(quiz.answer,/钢质门要求 12 道，本次可提供 7 道/u);
+ assert.equal(quiz.answer.split('\n').filter(line=>line.includes('厚')).length,1);
+ assert.doesNotMatch(quiz.answer,/参考答案|L5601|录像|防夹/u);
+ assert.ok(quizNeedsSteelTraining(request,null));
+ const turn=knowledgeQuizFollowup('第七题答案',[quiz.context]);
+ assert.ok(quizNeedsSteelTraining(null,turn));
+ assert.match(knowledgeQuizAnswer(turn,sources).answer,/电子按键和机械释放[\s\S]*钢质门培训\.pptx》第 4 页/u);
+ const all=knowledgeQuizReply({...request,answers:true},sources);
+ assert.match(all.answer,/工程画册 PDF第15页/u);
+ assert.match(all.answer,/钢质门培训\.pptx》第 5 页、零售画册 PDF第17页/u);
+ assert.equal(knowledgeQuizReply(request,{...sources,steelTraining:[{...training,evidence_gate:null}]}).count,6);
 });

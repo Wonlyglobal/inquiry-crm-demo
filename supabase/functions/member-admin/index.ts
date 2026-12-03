@@ -1,4 +1,4 @@
-import { withReadOnlyGuard } from "../_shared/read-only.ts";
+import { memberAccess } from "./access.mjs";
 import { createClient } from "npm:@supabase/supabase-js@2.57.4";
 
 const cors = {
@@ -33,8 +33,9 @@ function createTemporaryPassword() {
   return Array.from(bytes, (value) => alphabet[value % alphabet.length]).join("");
 }
 
-Deno.serve(withReadOnlyGuard(async (req) => {
+Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
+  if(req.method!=="POST")return new Response(JSON.stringify({error:"不支持的请求方法"}),{status:405,headers:cors});
   try {
     const authorization = req.headers.get("Authorization") || "";
     const url = Deno.env.get("SUPABASE_URL")!;
@@ -47,14 +48,14 @@ Deno.serve(withReadOnlyGuard(async (req) => {
     const { data: { user }, error: userError } = await userClient.auth.getUser();
     if (userError || !user) return new Response(JSON.stringify({ error: "未登录" }), { status: 401, headers: cors });
 
-    const { data: caller, error: callerError } = await userClient.from("profiles").select("role,email").eq("id", user.id).single();
+    const { data: caller, error: callerError } = await userClient.from("profiles").select("role,email,active,is_test_data,data_environment").eq("id", user.id).single();
     if (callerError) throw callerError;
-    if (caller.role !== "owner") {
-      return new Response(JSON.stringify({ error: "当前账号无权新增成员" }), { status: 403, headers: cors });
-    }
-
     const body = await req.json();
-    const action = String(body.action || "create");
+    const capabilities=await userClient.rpc("member_account_creation_workspace");
+    if(capabilities.error)throw new Error("成员授权读取失败，请稍后重试");
+    let access;
+    try{access=memberAccess(caller,user,capabilities.data,body)}catch(error){return new Response(JSON.stringify({error:errorText(error)}),{status:403,headers:cors})}
+    const action=access.action;
     if (["disable", "enable"].includes(action)) {
       const targetUserId = String(body.user_id || "");
       if (!targetUserId) return new Response(JSON.stringify({ error: "缺少成员账号" }), { status: 400, headers: cors });
@@ -127,6 +128,8 @@ Deno.serve(withReadOnlyGuard(async (req) => {
       return new Response(JSON.stringify({ error: "请完整填写成员信息" }), { status: 400, headers: cors });
     }
 
+    const requested=await admin.from("audit_logs").insert({actor_id:user.id,entity_type:"profile",entity_id:user.id,action:"member_creation_requested",after_data:{email,full_name:fullName,team,job_title:jobTitle,role,delegated:!access.owner},reason:"已授权成员创建请求；不记录密码"});
+    if(requested.error)throw new Error("创建请求审计未保存，未创建账号");
     const temporaryPassword = createTemporaryPassword();
     const { data: created, error: createError } = await admin.auth.admin.createUser({
       email,
@@ -135,26 +138,18 @@ Deno.serve(withReadOnlyGuard(async (req) => {
     });
     if (createError || !created.user) throw createError || new Error("账号创建失败");
 
-    const { error: profileError } = await admin.from("profiles").insert({
-      id: created.user.id,
-      email,
-      full_name: fullName,
-      team,
-      job_title: jobTitle,
-      role,
-      active: true,
-      must_change_password: true,
-    });
-    if (profileError) {
-      await admin.auth.admin.deleteUser(created.user.id);
-      throw profileError;
+    const saved=await userClient.rpc("finalize_member_account_creation",{target_user:created.user.id,member_email:email,member_name:fullName,member_team:team,member_title:jobTitle,member_role:role});
+    if(saved.error){
+      const rollback=await admin.auth.admin.deleteUser(created.user.id);
+      if(rollback.error)throw new Error("账号创建未完成且回滚待核对，请联系管理员，勿重复创建");
+      throw saved.error;
     }
 
     return new Response(JSON.stringify({
-      member: { id: created.user.id, email, full_name: fullName },
+      member: saved.data,
       temporary_password: temporaryPassword,
     }), { headers: cors });
   } catch (error) {
     return new Response(JSON.stringify({ error: errorText(error) }), { status: 400, headers: cors });
   }
-}));
+});

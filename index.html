@@ -2762,6 +2762,7 @@
       })();
     </script>
     <script type="module">
+      import {emptyMemberWorkspace,allowedMemberRoles,memberCreateRequestAllowed,configureMemberRoles} from "./assets/member-account-access.mjs?v=20261203-members1";
 import {readAnswerStream} from './assets/grace-answer-stream.mjs';
 import {recoveryIntent,recoveryRedirect,cleanRecoveryUrl,observePasswordRecovery} from "./assets/password-recovery.mjs?v=20261116-recovery1";
       import {memberAvatarColor} from "./assets/member-avatar-color.mjs?v=20261201-1";
@@ -2854,15 +2855,18 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
       }
       const { createClient } = supabaseModule;
       let crmReadOnly = false;
-      function readOnlyRequestAllowed(input, method) {
+      let memberAccountWorkspace=emptyMemberWorkspace();
+      function readOnlyRequestAllowed(input, method, init = {}) {
         const url = new URL(typeof input === "string" ? input : input.url, location.href);
         if (url.pathname.startsWith("/auth/v1/")) return true;
+        if (memberCreateRequestAllowed(url.pathname,method,init,memberAccountWorkspace)) return true;
         if (url.pathname.startsWith("/functions/v1/")) return false;
         if (method === "POST" && /^\/storage\/v1\/object\/(sign|list)\//.test(url.pathname)) return true;
         if (["GET", "HEAD", "OPTIONS"].includes(method)) return true;
-        return method === "POST" && ["/rest/v1/rpc/get_inquiry_channel_origins", "/rest/v1/rpc/company_export_workspace", "/rest/v1/rpc/get_shared_inquiry_mailbox_status", "/rest/v1/rpc/finish_initial_password_change", "/rest/v1/rpc/finish_readonly_initial_password_change", "/rest/v1/rpc/get_my_sales_360_workspace", "/rest/v1/rpc/submit_sales_360_evaluation"].includes(url.pathname);
+        return method === "POST" && ["/rest/v1/rpc/member_account_creation_workspace", "/rest/v1/rpc/get_inquiry_channel_origins", "/rest/v1/rpc/company_export_workspace", "/rest/v1/rpc/get_shared_inquiry_mailbox_status", "/rest/v1/rpc/finish_initial_password_change", "/rest/v1/rpc/finish_readonly_initial_password_change", "/rest/v1/rpc/get_my_sales_360_workspace", "/rest/v1/rpc/submit_sales_360_evaluation"].includes(url.pathname);
       }
       function readOnlyMutationControl(button) {
+        if(memberAccountWorkspace.can_create&&(button.id==="add-member"||button.closest("#member-modal"))){if(button.dataset.crmReadOnlyDisabled){button.disabled=false;delete button.dataset.crmReadOnlyDisabled;button.title=""}return false;}
         // Dedicated export RPC rechecks the exact per-user grant and approval state.
         if (button.closest("#company-export-request,#company-export-review") || button.matches("[data-download],[data-preview],[data-revoke],#company-export-back")) return false;
         if (button.matches(".nav,[data-view],.detail-tab,[data-detail-tab],[data-close]")) return false;
@@ -2891,14 +2895,14 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         }
       }, true);
       document.addEventListener("submit", event => {
-        if (crmReadOnly && !["login-form","password-form","forgot-password-form","sales360-evaluation-form","company-export-request","company-export-review"].includes(event.target.id)) {
+        if (crmReadOnly && !(memberAccountWorkspace.can_create&&event.target.id==="member-form") && !["login-form","password-form","forgot-password-form","sales360-evaluation-form","company-export-request","company-export-review"].includes(event.target.id)) {
           event.preventDefault(); event.stopImmediatePropagation(); toast("当前账号为市场部只读权限");
         }
       }, true);
       async function resilientFetch(input, init = {}) {
         const method = String(init.method || (input instanceof Request ? input.method : "GET") || "GET").toUpperCase();
         const requestUrl = String(input instanceof Request ? input.url : input || "");
-        if (crmReadOnly && !readOnlyRequestAllowed(input, method)) {
+        if (crmReadOnly && !readOnlyRequestAllowed(input, method, init)) {
           return new Response(JSON.stringify({code:"42501",message:"市场部只读账号不能执行此操作",error:"市场部只读账号不能执行此操作"}), {status:403,headers:{"Content-Type":"application/json"}});
         }
         const retryable = method === "GET" || method === "HEAD";
@@ -3016,6 +3020,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
       ];
       function canAccessView(view, role = profile?.role) {
         if(view==="agent-world")return canUseAgentWorld(profile,currentAuthUser);
+        if(view==="settings"&&memberAccountWorkspace.can_create)return true;
         if(view==="sales-lead-entry"||view==="sales-lead-details")return role==="sales"&&Boolean(roleViewAccess[role]?.has("sales-leads"));
         if(view==="weekly-customers")return Boolean(roleViewAccess[role]?.has("sales-leads"));
         return Boolean(role && roleViewAccess[role]?.has(view));
@@ -3200,8 +3205,14 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
           if(!error && data?.grace_member===true && currentAuthUser?.id===user.id && profile?.id===user.id)graceMemberAccountId = user.id;
         } catch {}
       }
+      async function loadMemberCreationWorkspace(){
+        const {data,error}=await supabase.rpc("member_account_creation_workspace");
+        memberAccountWorkspace=!error&&data?.actor_id===currentAuthUser?.id?data:emptyMemberWorkspace();
+        applyReadOnlyControls();return {data:memberAccountWorkspace,error};
+      }
       async function loadProfile(user) {
         graceMemberAccountId = null;
+        memberAccountWorkspace=emptyMemberWorkspace();
         currentAuthUser = user;
         crmReadOnly = user.app_metadata?.crm_read_only === true;
         const { data, error } = await supabase
@@ -3223,6 +3234,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
           $("#password-modal").classList.remove("hidden");
           return;
         }
+        try{await withTimeout(loadMemberCreationWorkspace(),4000,"成员创建授权读取超时")}catch{memberAccountWorkspace=emptyMemberWorkspace()}
         await loadGraceMemberAccess(user);
         showApp();
       }
@@ -4810,6 +4822,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         }catch(error){toast("导入失败："+error.message)}finally{$("#customer-import-file").value="";$("#customer-import").disabled=false;$("#customer-import").textContent="导入现有客户"}
       }
       async function loadModule(view, options = {}) {
+        const delegatedMemberSettings=view==="settings"&&profile.role!=="owner"&&memberAccountWorkspace.can_create;
         if (view !== "inquiries") { activeInquiryScope = ""; activeInquiryArchive = false; }
         if (view === "inquiries" && Object.prototype.hasOwnProperty.call(options, "inquiryScope")) activeInquiryScope = options.inquiryScope || "";
         if (view === "inquiries" && Object.prototype.hasOwnProperty.call(options, "inquiryArchive")) activeInquiryArchive = Boolean(options.inquiryArchive);
@@ -4882,15 +4895,15 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
           prospectReminders.refresh();
         }
         $("#festival-calendar").classList.toggle("hidden",view!=="exhibition-calendar");
-        $("#operations-settings").classList.toggle("hidden",view!=="settings");
-        $("#followup-settings").classList.toggle("hidden",view!=="settings");
+        $("#operations-settings").classList.toggle("hidden",view!=="settings"||delegatedMemberSettings);
+        $("#followup-settings").classList.toggle("hidden",view!=="settings"||delegatedMemberSettings);
         $("#sales360-quarter-panel").classList.add("hidden");
         $("#sales360-framework").classList.toggle("hidden",view!=="performance-360");
         $("#role-guide-live").classList.toggle("hidden",view!=="sop");
         if(view==="sop")renderRoleGuideLive();
         $("#whatsapp-workspace").classList.toggle("hidden",view!=="whatsapp");
         $("#customer-core").classList.toggle("hidden",view!=="customers");
-        const websiteMonitorVisible=view==="settings"&&["owner","marketing"].includes(profile.role);
+        const websiteMonitorVisible=view==="settings"&&["owner","marketing"].includes(profile.role)&&!delegatedMemberSettings;
         $("#website-intake-panel").classList.toggle("hidden",!websiteMonitorVisible);
         if(websiteMonitorVisible)loadWebsiteIntakeMonitor();
         if(view==="customers")$("#customer-core").innerHTML='<article class="customer-core-card"><h3>正在加载客户主档…</h3><p>按当前账号权限读取公司、联系人和商机。</p></article>';
@@ -4910,7 +4923,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         selectedMailboxMessageIds.clear();$("#mailbox-selected-count").textContent="已选 0 封";
         $("#inquiry-filter-group").classList.toggle("hidden", view !== "inquiries");
         $("#knowledge-filter-group").classList.toggle("hidden",view!=="knowledge");
-        $("#member-filter-group").classList.toggle("hidden",view!=="settings");
+        $("#member-filter-group").classList.toggle("hidden",view!=="settings"||delegatedMemberSettings);
         if(!preserveMemberFilters)$("#member-mailbox-filter").value="";
         $("#inquiry-validity-filter").value = "";
         $("#inquiry-source-filter").innerHTML = '<option value="">全部来源</option>';$("#inquiry-country-filter").innerHTML='<option value="">全部国家 / 地区</option>';$("#inquiry-country-sort").value="recent";
@@ -4943,8 +4956,9 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
           }
         }
         $("#inquiry-definitions").classList.toggle("hidden",view!=="inquiries");
-        $("#add-member").classList.toggle("hidden", view !== "settings" || profile.role !== "owner");
+        $("#add-member").classList.toggle("hidden", view !== "settings" || !memberAccountWorkspace.can_create);
         if (view === "settings") { modulePrimary.textContent = profile.role === "owner" ? "连接业务员邮箱" : "连接我的邮箱"; $("#module-subtitle").textContent = profile.role === "owner" ? "成员、角色与首次登录状态" : "查看全部正式成员的基本资料与负责区域；管理自己的邮箱连接"; }
+        if(delegatedMemberSettings){modulePrimary.classList.add("hidden");$("#module-subtitle").textContent="成员账号管理";}
         if (view === "communications") modulePrimary.textContent = "测试我的邮箱收发";
         if (view === "mailbox") modulePrimary.textContent = "+ 写邮件";
         if (view === "whatsapp") modulePrimary.textContent = "配置 WhatsApp 通道";
@@ -5215,6 +5229,10 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
           query = (async()=>{const pageSize=500,all=[];for(let from=0;;from+=pageSize){const result=await supabase.from("legacy_engineering_projects").select("legacy_project_id,country,partner_name,partner_province,partner_city,customer_type,project_name,product_type,funnel_bucket,factory_price_amount,contract_no,contract_quantity,contract_amount_wan,website,project_status,next_milestone_at,project_total_quantity,lead_source,follow_up_status,contact_name,contact_details,contact_title,lost_reason,lost_reason_description,legacy_owner_name,legacy_creator_name,source_created_at,legacy_modifier_name,source_updated_at,department").order("legacy_project_id",{ascending:false}).range(from,from+pageSize-1);if(result.error)return result;all.push(...(result.data||[]));if((result.data||[]).length<pageSize)return {data:all,error:null}}})();
           columns = ["旧 ID", "国家/地区", "合作方", "项目名称", "产品", "分类", "项目状态", "负责人", "下一节点", "合同金额（万元）", "操作"];
           mapper = (x) => ({ cells: [x.legacy_project_id, x.country, x.partner_name, x.project_name, x.product_type, x.funnel_bucket, x.project_status, x.legacy_owner_name === "石舒" ? "石奕舒" : x.legacy_owner_name, x.next_milestone_at || "—", x.contract_amount_wan ?? "—"], actions: [{ label: "查看", onClick: () => openLegacyProject(x) }] });
+        } else if(delegatedMemberSettings) {
+          query=(async()=>{const result=await loadMemberCreationWorkspace();return {data:result.data.can_create?result.data.members:[],error:result.error||(!result.data.can_create?{message:"新增成员授权已失效"}:null)}})();
+          columns=["姓名","公司邮箱","职称","部门","角色","状态"];
+          mapper=x=>({cells:[x.full_name,x.email,x.job_title,x.team,roleNames[x.role]||x.role,x.active?"启用":"已停用"],actions:[]});
         } else if(view==="settings" && profile.role!=="owner") {
           modulePrimary.textContent="正在读取邮箱状态…";
           query=(async()=>{
@@ -10006,7 +10024,9 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         openDashboardModal("公共询盘邮箱状态",`<div class="legacy-detail-grid"><div class="legacy-detail-item"><span>邮箱</span><div>inquiry@wonlyglobal.com</div></div><div class="legacy-detail-item"><span>状态</span><div>${esc(status)}</div></div><div class="legacy-detail-item"><span>最近测试</span><div>${data?.last_tested_at?fmtDate(data.last_tested_at):"—"}</div></div><div class="legacy-detail-item"><span>最近同步</span><div>${data?.last_synced_at?fmtDate(data.last_synced_at):"—"}</div></div></div>${data?.error_message?`<p class="danger-text">异常：${esc(data.error_message)}</p>`:""}<p class="hint">市场部仅查看同步状态；连接凭据和集成配置由系统管理员维护。</p>`);
       });
       $("#add-member").addEventListener("click", () => {
+        if(!memberAccountWorkspace.can_create)return toast("当前账号无新增成员权限");
         $("#member-form").reset();
+        configureMemberRoles($("#member-role"),memberAccountWorkspace);
         $("#member-modal").classList.remove("hidden");
       });
       function openDisableMember(member) {
@@ -10048,10 +10068,12 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
       ["#close-member", "#cancel-member"].forEach((selector) => $(selector).addEventListener("click", () => $("#member-modal").classList.add("hidden")));
       $("#member-form").addEventListener("submit", async (event) => {
         event.preventDefault();
+        if(!allowedMemberRoles(memberAccountWorkspace).includes($("#member-role").value))return toast("当前账号无权新增此角色");
         const button = event.submitter;
         button.disabled = true;
         button.textContent = "正在创建…";
         const { data, error } = await supabase.functions.invoke("member-admin", { body: {
+          action:"create",
           full_name: $("#member-name").value.trim(),
           email: $("#member-email").value.trim(),
           team: $("#member-team").value.trim(),

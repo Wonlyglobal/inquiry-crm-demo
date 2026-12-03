@@ -73,3 +73,15 @@ test('wood structure questions retrieve the authorized training section and dist
  asset.document.pages[0].chunks=['其他材料包含竖门套板、横门套板。'];
  assert.equal(trainingAnswer(data,'木门门套由什么组成？'),null);
 });
+
+test('split slide runs retain the flat door components without including another generation',()=>{
+ const flat=['二、木门产品组成\n1\n：\n1\n、门\n扇','2\n、门套\n(\n含竖门套板和横门套板\n)','3\n、门套线\n4\n、常规选配五金\n1.0\n平开木门'];
+ const alternative=['二、木门产品组成\n3：\n1、门扇\n2、门套（含竖门套板和横门套板）\n3、副套\n4、门套线\n3.0钢木防变形'];
+ const asset={name:'木门结构培训.pptx',isCurrentVersion:true,document:{pages:[{page:5,chunks:flat},{page:10,chunks:alternative}]}};
+ const data={evidence_gate:{version:1},assets:[asset]};
+ assert.match(trainingAnswer(data,'平开木门的三项主要结构是什么？'),/门扇、门套和门套线[\s\S]*第 5 页/);
+ assert.doesNotMatch(trainingAnswer(data,'平开木门的三项主要结构是什么？'),/第 10 页/);
+ const frame=trainingAnswer(data,'平开木门的门套包括哪两部分？');
+ assert.match(frame,/竖门套板和横门套板[\s\S]*第 5 页/);
+ assert.doesNotMatch(frame,/第 10 页/);
+});

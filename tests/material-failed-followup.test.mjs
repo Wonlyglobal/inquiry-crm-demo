@@ -9,3 +9,16 @@ test('new products, topics, auth failure, abort and empty context never inherit 
  for(const e of [{status:401},{status:403},{name:'AbortError'}])assert.deepEqual(materialHistoryAfterFailure('尺寸呢',e,prior),[]);
  assert.deepEqual(materialHistoryAfterFailure('尺寸呢',{},[]),[]);
 });
+
+test('a throttled quiz answer can be retried with the same original question order',()=>{
+ const quiz=['knowledge-quiz:v1|0|record,offline:S936-G,company-date'];
+ for(const q of ['第一题答案','第二题呢？','接着答下一题','第一题答案是什么，第二题答案是什么']){
+  assert.deepEqual(materialHistoryAfterFailure(q,{status:429},quiz),quiz);
+ }
+ for(const q of ['换一套题','客户说第二题答案是什么','木门保修多久']){
+  assert.deepEqual(materialHistoryAfterFailure(q,{status:429},quiz),[]);
+ }
+ for(const error of [{status:401},{status:403},{name:'AbortError'}]){
+  assert.deepEqual(materialHistoryAfterFailure('第一题答案',error,quiz),[]);
+ }
+});

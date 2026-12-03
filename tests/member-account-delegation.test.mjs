@@ -11,7 +11,8 @@ test('verified read-only creator gets only explicit creation, never existing-acc
  assert.throws(()=>memberAccess(caller,user,emptyMemberWorkspace(),body));
  assert.throws(()=>memberAccess({...caller,active:false},user,workspace,body));
  assert.throws(()=>memberAccess(caller,{...user,app_metadata:{crm_read_only:true,crm_disabled:true}},workspace,body));
- assert.throws(()=>memberAccess(caller,user,workspace,{...body,email:'employee@external.example'}));
+ for(const email of ['employee@external.example','member@wangligroup.com','member+tag@another.example'])assert.equal(memberAccess(caller,user,workspace,{...body,email}).owner,false);
+ for(const email of ['invalid','two@@example.com','member@bad domain.com'])assert.throws(()=>memberAccess(caller,user,workspace,{...body,email}));
  assert.throws(()=>memberAccess({...caller,role:'owner'},user,emptyMemberWorkspace(),body));
  assert.equal(memberAccess({...caller,role:'owner'},{role:'authenticated'}, {can_create:true,allowed_roles:['owner']},{...body,role:'owner'}).owner,true);
 });
@@ -31,4 +32,13 @@ test('actual read-only UI boundary enables only delegated member controls and ke
  const saving=button('','创建成员账号',true);assert.equal(c.readOnlyMutationControl(saving),false);assert.equal(saving.disabled,true);
  assert.equal(c.readOnlyMutationControl(button('','发送邮件')),true);assert.equal(c.readOnlyMutationControl(button('','保存客户')),true);
  c.memberAccountWorkspace=emptyMemberWorkspace();assert.equal(c.readOnlyMutationControl(button('add-member','新增成员')),true);
+});
+
+test('both actual member forms stop normalized duplicate email before invoking account creation',async()=>{
+ for(const name of ['index.html','grace.html']){
+  const html=await readFile(new URL('../'+name,import.meta.url),'utf8');const start=html.indexOf('      $("#member-form").addEventListener("submit"');const end=html.indexOf('      $("#mailbox-user").addEventListener',start);
+  let submit,message;const fields={'#member-role':{value:'sales'},'#member-email':{value:'  MEMBER@EXAMPLE.TEST  '}};
+  const c=vm.createContext({$:id=>id==='#member-form'?{addEventListener:(_,fn)=>submit=fn}:fields[id],memberAccountWorkspace:{...workspace,members:[{email:'member@example.test'}]},allowedMemberRoles,toast:m=>message=m,supabase:{functions:{invoke(){throw Error('duplicate must not reach network')}}}});
+  vm.runInContext(html.slice(start,end),c);await submit({preventDefault(){},submitter:{}});assert.match(message,/账号已存在/);
+ }
 });

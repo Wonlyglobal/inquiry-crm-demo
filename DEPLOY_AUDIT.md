@@ -380,3 +380,6 @@
 Recognized company/product facts cannot fall through to unsupported model-generated claims. Model identity questions stay internal; ambiguous multi-model followups clarify the model and retain the requested field on selection. Natural project supply and short company-name followups retain their scopes. Company fact answers omit report-action controls; retry text is not duplicated. Source gaps remain explicit.
 
 Validation: 2,821 offline tests passed; browser syntax and diff checks passed. Owner-only preview browser and physical iPhone Safari checks cover a three-turn identity/certification/model-selection chain, company-name followup, project filtering/supply, known dimensions/panel followup and fresh query after refresh. This is bounded acceptance, not full knowledge coverage. No internal evidence or screenshots are committed. Preview preserves original caller authentication, RLS, source limits and voice validation. Production has not changed. Rollback uses the saved full pre-change runtime.
+
+## 2026-12-03 新增成员邮箱域名限制修复候选
+授权人：本聊天项目负责人明确“不要限制域名”；执行Codex。删除member-admin及finalize_member_account_creation对邮箱域名的限制，保留有效格式、本人授权角色、启用生产账号、真实JWT、首次改密与审计。两前端和服务端预检已有成员邮箱，数据库按规范化邮箱防重复，Auth唯一性兜底。不新增或更改现有成员、不发信、不改客户只读。3118项回归、真实枚举隔离PostgreSQL跨域创建/重复/撤权/审计回滚与语法检查通过，尚待部署；回滚恢复旧函数及旧finalize定义、正常revert前端，保留全部账号与审计。

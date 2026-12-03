@@ -2050,7 +2050,7 @@
           <p class="hint">系统将生成一次性强随机临时密码，并仅在创建成功后显示一次；新成员首次登录后必须修改。CRM 权限角色仅决定系统权限，对外展示仍使用职称。</p>
           <div class="grid2">
             <div class="field"><label>姓名 *</label><input id="member-name" class="input" required /></div>
-            <div class="field"><label>公司邮箱 *</label><input id="member-email" class="input" type="email" required /></div>
+            <div class="field"><label>登录邮箱 *</label><input id="member-email" class="input" type="email" required /></div>
             <div class="field"><label>部门 *</label><input id="member-team" class="input" required /></div>
             <div class="field"><label>职称 *</label><input id="member-title" class="input" required /></div>
             <div class="field"><label>CRM 权限角色 *</label><select id="member-role" class="input" required><option value="sales">销售</option><option value="marketing">市场部</option><option value="sales_manager">销售主管</option><option value="owner">老板</option></select></div>
@@ -10061,13 +10061,15 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
       $("#member-form").addEventListener("submit", async (event) => {
         event.preventDefault();
         if(!allowedMemberRoles(memberAccountWorkspace).includes($("#member-role").value))return toast("当前账号无权新增此角色");
+        const email=$("#member-email").value.trim().toLowerCase();
+        if((memberAccountWorkspace.members||[]).some(member=>String(member.email||"").trim().toLowerCase()===email))return toast("该邮箱账号已存在，请在成员列表中查看，无需重复创建");
         const button = event.submitter;
         button.disabled = true;
         button.textContent = "正在创建…";
         const { data, error } = await supabase.functions.invoke("member-admin", { body: {
           action:"create",
           full_name: $("#member-name").value.trim(),
-          email: $("#member-email").value.trim(),
+          email,
           team: $("#member-team").value.trim(),
           job_title: $("#member-title").value.trim(),
           role: $("#member-role").value,

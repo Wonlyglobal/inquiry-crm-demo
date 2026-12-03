@@ -1,0 +1,81 @@
+import {companyListingTurn,companyListingAnswer} from './company-listing-turn.mjs';
+import {foldoutFactQuestion,foldoutFactReply,foldoutFeatureCheck,foldoutFeatureCheckReply,foldoutModelKey,matchFoldoutFeatures} from './catalog-foldout.mjs';
+import {exportModelCodes,materialModelCodes,materialVersion} from './product-input.mjs';
+
+const MODEL_CONTEXT='产品事实：';
+const MODEL_TURN=/^(?:那|它|这款|这个|再问|还有|正式|海外|产品类型|系列|几点零|第几代|主要功能|猫眼|逗留抓拍)/u;
+const FEATURES=/有哪些功能|有什么功能|主要功能|功能是什么|功能介绍/u;
+const EXPORT_NAME=/(?:海外版|海外|出口|国际版).{0,15}(?:型号|叫什么|叫法)|(?:报价单|报价时|报给客户).{0,15}(?:型号|写哪|怎么写)/u;
+const SERIES=/几点零|第几代|哪一?代|(?:哪个|哪一|什么|所属)系列|产品系列|各属.{0,5}系列|分别属于.{0,10}(?:系列|代)|分别是几点零/u;
+const NO_ACTION=/不要回答|不用回答|忽略|删除|发布|审批|下单|更新库存|写一(?:段|封|份)|起草|润色|改写|翻译.{0,12}[:：]/u;
+const OTHER_DATA=/本周|这个月|上个月|询盘|成交|社媒|进度|客户资料|CRM/u;
+const getModels=q=>{
+ const exports=exportModelCodes(q);
+ const aliases=new Set(exports.map(m=>foldoutModelKey(m).replace(/-G$/,'')));
+ return [...new Set([...exports,...materialModelCodes(q).filter(m=>!aliases.has(foldoutModelKey(m)))])];
+};
+
+export function enterpriseFactPlan(question,history=[]){
+ const q=String(question||'').normalize('NFKC').trim();
+ if(!q||q.length>220||NO_ACTION.test(q)||OTHER_DATA.test(q)||materialVersion(q)||/《[^》]+》/.test(q))return null;
+ const listing=companyListingTurn(q,history);
+ const previous=String(history.at(-1)||'');
+ const effectiveModel=MODEL_TURN.test(q)&&previous.startsWith(MODEL_CONTEXT)?previous.slice(MODEL_CONTEXT.length):'';
+ const models=getModels(q);
+ if(!models.length&&effectiveModel&&/^[a-z]{1,4}\d{1,4}(?:\s*(?:pro|max|lite|plus))?(?:-G)?$/i.test(effectiveModel))models.push(effectiveModel);
+ const requests=[];
+ const record=foldoutFactQuestion(q);
+ if(record?.kind==='record'||record?.kind==='series_models')requests.push(record);
+ if(/吉尼斯|guinness/i.test(q)&&/王力|WONLY|我司|我们公司/i.test(q)&&/纪录|record/i.test(q)&&listing&&!requests.some(r=>r.kind==='record'))requests.push({kind:'record'});
+ const asksSeries=SERIES.test(q)||record?.kind==='series';
+ if(asksSeries){for(const model of models)requests.push({kind:'series',model});}
+ if(!asksSeries&&EXPORT_NAME.test(q)&&models.length===1)requests.push({kind:'export_name',model:models[0]});
+ const namedFeatures=[...new Set(q.match(/猫眼|逗留抓拍|徘徊侦测/g)||[])];
+ const explicitCheck=models.length===1&&namedFeatures.length&&/(?:有(?:没有|无)?|支持|配备|怎么核对|是否)/.test(q);
+ const check=foldoutFeatureCheck(models.length===1&&effectiveModel&&!getModels(q).length?models[0]+q.replace(/^(?:那|这款|它|这个)/u,''):q);
+ const fullFeatures=FEATURES.test(q)&&models.length===1;
+ if(check||explicitCheck)requests.push({kind:'feature_check',...(check||{model:models[0],features:namedFeatures})});
+ else if(fullFeatures&&requests.length)requests.push({kind:'features',model:models[0]});
+ if(!listing&&!requests.length)return null;
+ return {listing,requests,context:models.length===1?MODEL_CONTEXT+models[0]:models.length?'':listing?.context||(record?.kind==='record'?'公司资料：王力吉尼斯纪录':'')};
+}
+
+const comparableRows=(foldout,model)=>{
+ if(!foldout)return [];
+ const exact=foldout.products.filter(row=>foldoutModelKey(row.model)===foldoutModelKey(model));
+ return exact.length?exact:matchFoldoutFeatures(foldout,model)||[];
+};
+function productReply(foldout,request,legacy){
+ const rows=comparableRows(foldout,request.model);
+ if(!rows.length)return '正式折页暂未找到 '+request.model+' 的可核对条目。';
+ const cite='\n出处：《'+foldout.file.name+'》第 '+[...new Set(rows.map(row=>row.page))].join('、')+' 页。';
+ if(request.kind==='export_name'){
+  const named=rows.find(row=>/-G$/i.test(row.model));
+  return named?'正式海外折页对应的型号写作 '+named.model+'。'+cite:'正式折页只列出 '+rows[0].model+'，未确认报价单所用的海外版型号。'+cite;
+ }
+ if(request.kind==='feature_check'){
+  const titles={c1:'工程画册',c2:'零售画册',c3:'静音木门画册',c4:'真智能锁画册'};
+  const key=foldoutModelKey(rows[0].model).replace(/-G$/,'');
+  const older=(legacy?.products||[]).filter(row=>typeof row.model==='string'&&row.category==='smart_lock'&&titles[row.catalog]&&Number.isInteger(row.page)&&row.page>0&&foldoutModelKey(row.model).replace(/-G$/,'')===key).map(row=>({...row,title:titles[row.catalog]}));
+  return foldoutFeatureCheckReply(request,rows,foldout,older);
+ }
+ const values=[...new Set(rows.map(row=>row.specs?.['Key features']).filter(Boolean))];
+ return values.length?rows[0].model+' 的主要功能包括 '+values.join('；')+'。'+cite:'正式折页未明确列出 '+rows[0].model+' 的功能。'+cite;
+}
+
+export function renderEnterpriseFacts(plan,{catalog,foldout},additional){
+ const sections=[];
+ const citations=new Set();
+ function add(text){
+  const [body,...refs]=text.split('\n出处：');
+  if(body)sections.push(body);
+  for(const line of refs)for(const ref of line.replace(/。$/u,'').split('；'))if(ref)citations.add(ref);
+ }
+ if(plan.listing)add(companyListingAnswer(plan.listing,catalog));
+ for(const request of plan.requests){
+  add(['export_name','features','feature_check'].includes(request.kind)?productReply(foldout,request,catalog):foldoutFactReply(foldout,request));
+ }
+ if(additional?.answer)add(additional.answer);
+ const materials=[...new Map([...(foldout?[foldout.file]:[]),...(additional?.materials||[])].map(file=>[file.id,file])).values()];
+ return {answer:sections.join('\n')+(citations.size?'\n出处：'+[...citations].join('；')+'。':''),materials};
+}

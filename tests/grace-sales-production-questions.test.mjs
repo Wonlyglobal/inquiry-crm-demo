@@ -127,3 +127,15 @@ test('线上第 98 题客户端场景仍返回该海外型号原图',()=>{
   assert.deepEqual(materialDirectoryReply([{status:'available',assets}],request).materials,[{id,name,type:'图片'}]);
   assert.equal(materialDirectoryReply([{status:'unavailable',assets:[]}],request),null);
 });
+
+test('new sales phrasing still resolves both series and asks the library for photos',()=>{
+  const series=enterpriseFactPlan('请分别写清 P10Pro-G 与 S922Pro-G 的系列及各自页码。');
+  assert.deepEqual(series?.requests,[
+    {kind:'series',model:'P10Pro-G'},
+    {kind:'series',model:'S922Pro-G'},
+  ]);
+  const photo=materialDirectoryRequest('准备客户提案，库里有 S60Max-G 的高清产品照片吗？');
+  assert.equal(photo?.kind,'product_image');
+  assert.equal(photo.model,'S60Max-G');
+  assert.equal(materialDirectoryRequest('库里有 S60Max-G 的产品照片尺寸说明吗？'),null);
+});

@@ -52,7 +52,8 @@ export function materialDirectoryRequest(question) {
   const models = modelCodes(text);
   const imageSubject = /^(?:什么|哪些)?(?:[a-z0-9_-]+(?:的)?)?(?:产品图|产品图片|产品照片|产品实拍图|产品外观图|外观图)$/i;
   const views = REQUESTED_VIEW.filter(([,pattern])=>pattern.test(text));
-  if (models.length <= 1 && (imageSubject.test(subject)||requestFile&&(/产品图|产品照片|实拍图|外观图/.test(text)||models.length===1&&views.length&&/图|照片/.test(text))) && (!/^[a-z]/i.test(subject) || models.length === 1)) {
+  const requestImage = requestFile || /库里有.{0,80}(?:图|照片)(?:吗|么|呢)?$/u.test(text);
+  if (models.length <= 1 && (imageSubject.test(subject)||requestImage&&(/产品图|产品照片|实拍图|外观图/.test(text)||models.length===1&&views.length&&/图|照片/.test(text))) && (!/^[a-z]/i.test(subject) || models.length === 1)) {
     const exportModel = exportModelCodes(text)[0];
     const model = exportModel || models[0] || '';
     const compactModel = model.replace(/\s+/g,'');

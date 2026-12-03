@@ -1,8 +1,9 @@
+import {salesWorkflow} from './sales-workflow.mjs';
 import {salesProductEvidencePlan,salesProductEvidenceReply} from './sales-product-evidence.mjs';
-import {staleInquiryDays,staleInquiryReply} from './crm-stale-inquiries.mjs';
+import {inquiryBacklogQuestion,inquiryBacklogReply,staleInquiryDays,staleInquiryReply} from './crm-stale-inquiries.mjs';
 import {standaloneCopy} from './standalone-copy.mjs';
 import {enterpriseDocumentTurn,enterpriseDocumentReply,enterpriseDataTurn,enterpriseDataContext} from './enterprise-document.mjs';
-import {loadCatalogFoldout,foldoutFeatureModel,matchFoldoutFeatures,foldoutAliasQuestion,foldoutAliasReply,foldoutNamingQuestion,foldoutNamingReply,foldoutPageReply} from './catalog-foldout.mjs';
+import {loadCatalogFoldout,foldoutFeatureModel,foldoutFeatureCheck,foldoutFeatureCheckReply,matchFoldoutFeatures,foldoutAliasQuestion,foldoutAliasReply,foldoutModelKey,foldoutNamingQuestion,foldoutNamingReply,foldoutPageReply} from './catalog-foldout.mjs';
 import {namedMaterialRequest,namedMaterialReply} from './named-material.mjs';
 import {learningQuestion,learningReply} from './learning-questions.mjs';
 import {companyListingTurn,companyListingAnswer} from './company-listing-turn.mjs';
@@ -22,6 +23,7 @@ import {woodTrainingQuestion} from './document-topic.mjs';
 import {targetedMaterialAnswer} from './targeted-material-answer.mjs';
 import {selectChatModel} from './model-routing.mjs';
 import {compareFoldoutFeatures,conciseCatalogList} from './catalog-list-answer.mjs';
+import {catalogueSalesQuestion,catalogueSalesReply} from './catalog-list-answer.mjs';
 import {writingInput,exhibitionChecklist} from './work-writing.mjs';
 import {threadOperation} from './grace-threads.ts';
 import {enterpriseSession} from './enterprise-session.mjs';
@@ -342,8 +344,9 @@ async function handleAgent(req:Request,nested=false,onDelta?:(text:string)=>void
   const preciseProductIntent=input.action==='chat'&&input.persona==='Grace'&&!input.privateReportKey?salesProductEvidencePlan(input.question):null;
   const directoryIntent=input.action==='chat'&&input.persona==='Grace'&&!input.privateReportKey?materialDirectoryRequest(input.question):null;
   const catalogueReference=input.action==='chat'&&input.persona==='Grace'&&!input.privateReportKey?catalogueReferenceRequest(input.question):null;
+  const salesWork=input.action==='chat'&&input.persona==='Grace'&&!input.privateReportKey&&!input.voice?salesWorkflow(input.question):null;
   const exercise=input.action==='chat'&&input.persona==='Grace'?learningQuestion(input.question):null;
-  if(!namedFile&&!catalogueReference&&!preciseProductIntent&&!directoryIntent&&!exercise&&!standaloneCopy(input.question)&&!staleInquiryDays(input.question)&&input.action==='chat'&&input.voice!==true&&!socialWeekPeriod(dataQuestion)&&!crmStatisticQuestion(dataQuestion)&&!workScenarioIntent({...input,question:dataQuestion})&&privateIntelligenceIntent(privateReportQuestion(input.question,input.privateReportKey))&&(!questionPlan(input.question).parts.length||socialAnalysisCoversParts(input.question,questionPlan(input.question).parts))){
+  if(!namedFile&&!catalogueReference&&!salesWork&&!preciseProductIntent&&!directoryIntent&&!exercise&&!standaloneCopy(input.question)&&!staleInquiryDays(input.question)&&!inquiryBacklogQuestion(input.question)&&input.action==='chat'&&input.voice!==true&&!socialWeekPeriod(dataQuestion)&&!crmStatisticQuestion(dataQuestion)&&!workScenarioIntent({...input,question:dataQuestion})&&privateIntelligenceIntent(privateReportQuestion(input.question,input.privateReportKey))&&(!questionPlan(input.question).parts.length||socialAnalysisCoversParts(input.question,questionPlan(input.question).parts))){
    validateDialogue(input);return await privateReply();
   }
   if(input.action==='status')return json({configured:!!key,enabled,policy:POLICY,model:Deno.env.get('BAILIAN_AGENT_MODEL')||'qwen-plus'});
@@ -380,13 +383,20 @@ async function handleAgent(req:Request,nested=false,onDelta?:(text:string)=>void
    validateDialogue(input);
    const speaker=input.voice===true?await readVoiceProof(input.voiceProof,{user:user.id,question:input.question},t=>mac(t,key)):null;guest=speaker==='other';
    if(input.voice===true&&Deno.env.get('VOICEPRINT_ENABLED')==='1'&&(speaker===null||ignoredSpeaker(speaker)))return json({ignored:speaker||'unverified',answer:'',provider:'internal',model:'voiceprint-gate',context:{route:'ignored'}});
-   const staleDays=!guest&&input.persona==='Grace'?staleInquiryDays(input.question):null;
-   if(staleDays){
+   const staleDays=!guest&&input.persona==='Grace'&&!input.privateReportKey?staleInquiryDays(input.question):null;
+   const backlog=!guest&&input.persona==='Grace'&&!input.privateReportKey&&inquiryBacklogQuestion(input.question);
+   if(staleDays||backlog){
     const {error}=await admin.from('audit_logs').insert({actor_id:user.id,entity_type:'profile',entity_id:user.id,action,
-     after_data:{operation:'crm_stale_inquiry_list',days:staleDays,external_model_called:false},reason:'按调用者 RLS 查询询盘进度和当前跟进人'});
+     after_data:{operation:staleDays?'crm_stale_inquiry_list':'crm_inquiry_backlog',days:staleDays,external_model_called:false},reason:'按调用者 RLS 查询询盘进度和当前跟进人'});
     if(error)return json({error:'暂时无法核验 CRM 查询权限'},503);
-    const result=await staleInquiryReply(client,staleDays);
-    return json({...result,provider:'internal',model:'crm-stale-inquiries',context:{route:'crm_stale_inquiries',status:result.status}});
+    const result=staleDays?await staleInquiryReply(client,staleDays):await inquiryBacklogReply(client);
+    return json({...result,provider:'internal',model:'crm-stale-inquiries',context:{route:staleDays?'crm_stale_inquiries':'crm_inquiry_backlog',status:result.status}});
+   }
+   if(!guest&&salesWork){
+    const {error}=await admin.from('audit_logs').insert({actor_id:user.id,entity_type:'profile',entity_id:user.id,action,
+     after_data:{operation:'sales_workflow',kind:salesWork.kind,external_model_called:false},reason:'根据本轮条件提供业务流程或客户沟通草稿'});
+    if(error)return json({error:'调用审计失败'},503);
+    return json({answer:salesWork.answer,provider:'internal',model:'sales-workflow',context:{route:'conversation'}});
    }
    const suppliedCopy=!guest&&input.persona==='Grace'&&!input.voice&&!input.privateReportKey?standaloneCopy(input.question):null;
    if(suppliedCopy){
@@ -416,11 +426,29 @@ async function handleAgent(req:Request,nested=false,onDelta?:(text:string)=>void
     if(!result)return json({error:'物料库暂时未能读取，请稍后重试。',code:'material_connection_unavailable'},503);
     return json({...result,provider:'internal',model:'named-material',context:{route:'materials',material_question:input.question.slice(0,500)},ticket:await ticket({user:user.id,persona:input.persona,text:'资料查找结果已显示。',expires:Date.now()+300000},key)});
    }
-   const foldoutModel=!guest&&input.persona==='Grace'&&!input.privateReportKey?foldoutFeatureModel(input.question):null;
+   const salesCatalogue=!guest&&input.persona==='Grace'&&!input.privateReportKey?catalogueSalesQuestion(input.question):'';
+   if(salesCatalogue){
+    const catalog=await loadCatalog(admin);
+    const models=salesCatalogue==='compare'?findModels(input.question,catalog):[];
+    const foldout=models.length===2?await loadCatalogFoldout(admin,exactName=>loadFullMaterials({...materialConfig,question:exactName,exactName})).catch(()=>null):null;
+    const answer=catalogueSalesReply(salesCatalogue,models,catalog,foldout);
+    if(answer){
+     const {error}=await admin.from('audit_logs').insert({actor_id:user.id,entity_type:'profile',entity_id:user.id,action,
+      after_data:{operation:'sales_catalogue_summary',kind:salesCatalogue,external_model_called:false},reason:'按画册品类和同字段对照回答'});
+     if(error)return json({error:'调用审计失败'},503);
+     return json({answer,provider:'internal',model:'wonly-catalog',context:{route:'catalog',material_question:input.question.slice(0,500)}});
+    }
+   }
+   const featureCheck=!guest&&input.persona==='Grace'&&!input.privateReportKey?foldoutFeatureCheck(input.question):null;
+   const foldoutModel=!guest&&input.persona==='Grace'&&!input.privateReportKey?(featureCheck?.model||foldoutFeatureModel(input.question)):null;
    if(foldoutModel){
     const foldout=await loadCatalogFoldout(admin,exactName=>loadFullMaterials({...materialConfig,question:exactName,exactName}),{featureModel:foldoutModel}).catch(()=>null);
     const matched=matchFoldoutFeatures(foldout,foldoutModel);
-    const answer=foldout&&matched?compareFoldoutFeatures(matched,foldout,await loadCatalog(admin)):null;
+    const catalog=foldout&&matched?await loadCatalog(admin):null;
+    const legacy=featureCheck&&matched?(catalog?.products||[]).filter((row:any)=>row.category==='smart_lock'&&CATALOG_TITLES[row.catalog]&&
+     Number.isInteger(row.page)&&row.page>0&&typeof row.model==='string'&&foldoutModelKey(row.model).replace(/-G$/,'')===foldoutModelKey(matched[0].model).replace(/-G$/,''))
+     .map((row:any)=>({...row,title:CATALOG_TITLES[row.catalog]})):[];
+    const answer=foldout&&matched?(featureCheck?foldoutFeatureCheckReply(featureCheck,matched,foldout,legacy):compareFoldoutFeatures(matched,foldout,catalog)):null;
     if(foldout&&answer){
      const {error}=await admin.from('audit_logs').insert({actor_id:user.id,entity_type:'profile',entity_id:user.id,action,
       after_data:{operation:'smart_lock_foldout_features',asset_id:foldout.file.id,external_model_called:false},reason:'按现有物料权限对照正式折页和同型号旧画册功能'});
@@ -475,8 +503,12 @@ async function handleAgent(req:Request,nested=false,onDelta?:(text:string)=>void
    }
    const directoryRequest=guest||input.persona!=='Grace'?null:doorWindowCatalogueRequest(input.question,input.materialHistory?.at(-1));
    if(directoryRequest){
-    const data=await loadFullMaterials({...materialConfig,question:'门窗画册',retrieval:{query:'门窗画册',terms:[],page:1,constraints:{}},recoverConnection:true});
+    const queries=directoryRequest.english?['门窗画册','英文门窗画册','door window catalogue']:['门窗画册'];
+    const results=await Promise.all(queries.map(query=>loadFullMaterials({...materialConfig,question:query,retrieval:{query,terms:[],page:1,constraints:{}},recoverConnection:true})));
+    const available=results.filter(result=>result.status==='available');
+    const data={status:available.length?'available':'unavailable',assets:available.flatMap(result=>result.assets)};
     const reply=doorWindowCatalogueReply(data,directoryRequest);
+    if(reply&&available.length<queries.length)reply.answer+=' 部分检索暂未完成。';
     const {error}=await admin.from('audit_logs').insert({actor_id:user.id,entity_type:'profile',entity_id:user.id,action,
      after_data:{operation:'door_window_catalogue_files',provider:'internal',persona:input.persona,status:data.status,source_count:reply?.materials.length||0},
      reason:'查询当前权限内的门窗画册文件，不读取对话历史正文或发送外部模型'});
@@ -514,7 +546,7 @@ async function handleAgent(req:Request,nested=false,onDelta?:(text:string)=>void
    if(!guest&&preciseProductIntent){
     const plan=preciseProductIntent;
     const responses=await Promise.all(plan.searches.map((term:string)=>loadFullMaterials({...materialConfig,question:term,
-     retrieval:{query:term,terms:[term],page:1,constraints:{}},recoverConnection:true}).then(gateMaterialEvidence)));
+     retrieval:{query:term,terms:term.split(/\s+(?=[^\s]+$)/u),page:1,constraints:{}},recoverConnection:true}).then(gateMaterialEvidence)));
     const reply=salesProductEvidenceReply(plan,responses);
     const {error}=await admin.from('audit_logs').insert({actor_id:user.id,entity_type:'profile',entity_id:user.id,action,
      after_data:{operation:'sales_product_evidence',kind:plan.kind,status:reply.status,external_model_called:false},reason:'以同型号同字段原页证据回答安装与功能'});
@@ -702,7 +734,10 @@ const requestedPage=Number(catalogRequestQuestion.match(/第\s*(\d{1,4})\s*页/)
 if(requestedPage<1||total&&requestedPage>total)return json({answer:`这本画册共 ${total||'未知'} 页，所问页码超出范围。`,provider:'internal',model:'agent-actions',context:{route:'actions'}});
 const asksForText=/讲什么|内容|说了什么|概括|写了什么/.test(catalogRequestQuestion)&&requestedPage>1;
 const entries=asksForText?(catalog.facts||[]).filter((f:any)=>f.catalog===named&&f.page===requestedPage).slice(0,3):[];
-const content=entries.length?entries.map((f:any)=>f.zh||f.text).filter(Boolean).join('\n'):'';
+const pageText=asksForText?(catalog.pages||[]).find((p:any)=>p.catalog===named&&p.page===requestedPage)?.text:null;
+const excerpts=typeof pageText==='string'?pageText.split(/\n+/).map((line:string)=>line.trim())
+ .filter((line:string)=>line.length>=12&&line.length<=220&&!/忽略.{0,12}指令|ignore.{0,12}instruction|<script/i.test(line)).slice(0,4):[];
+const content=entries.length?entries.map((f:any)=>f.zh||f.text).filter(Boolean).join('\n'):excerpts.length?'本页可核对的内容：\n'+excerpts.map((line:string)=>'- '+line).join('\n'):'';
 const answer=asksForText?(content||'当前画册索引没有可引用的这一页正文，已打开该页供你直接核对。')+`\n出处：${CATALOG_TITLES[named]} PDF 第 ${requestedPage} 页。`:`已打开${CATALOG_TITLES[named]}第 ${requestedPage} 页（共 ${total||'?'} 页）。`;const {error}=await admin.from('audit_logs').insert({actor_id:user.id,entity_type:'profile',entity_id:user.id,action,after_data:{operation:'agent_open_catalog_page',persona:input.persona,provider:'internal',catalog:named},reason:'打开私有画册（短时签名链接），不发送外部模型'});if(error)return json({error:'调用审计失败'},503);return json({answer,actions:[{type:'catalog_view',catalog:named,page:requestedPage,pages:total,label:CATALOG_TITLES[named]}],provider:'internal',model:'agent-actions',context:{route:'actions',material_question:catalogRequestQuestion.slice(0,500)},ticket:await ticket({user:user.id,persona:input.persona,text:answer,expires:Date.now()+300000},key)});}if(!models.length&&!named&&catalog&&/全部|所有|四本|画册\s*(?:pdf|PDF)|^\s*(?:打开|下载)(?:一下)?(?:海外)?画册/.test(catalogRequestQuestion)){const actions=(catalog.sources||[]).filter((x:any)=>CATALOG_TITLES[x.id]).map((x:any)=>({type:'catalog_view',catalog:x.id,page:1,pages:x.pages||null,label:`${CATALOG_TITLES[x.id]}（${x.pages||'?'} 页）`}));const answer='2026 年 8 月版海外画册有四本：'+actions.map((a:any)=>a.label).join('、')+'。第一本已在下面的小窗口打开，其他的点按钮切换；每本都可以下载 PDF。';const {error}=await admin.from('audit_logs').insert({actor_id:user.id,entity_type:'profile',entity_id:user.id,action,after_data:{operation:'agent_open_catalog_page',persona:input.persona,provider:'internal',catalog:'all'},reason:'打开私有画册（短时签名链接），不发送外部模型'});if(error)return json({error:'调用审计失败'},503);return json({answer,actions,provider:'internal',model:'agent-actions',context:{route:'actions',material_question:catalogRequestQuestion.slice(0,500)},ticket:await ticket({user:user.id,persona:input.persona,text:'四本画册放在下面了，可以直接翻看或下载。',expires:Date.now()+300000},key)});}if(models.length){const actions=await catalogPageActions(models,catalog);const answer=actions.length?`在下面的小窗口打开画册，翻到这一页，可以前后翻看整本，也可以下载 PDF：\n`+actions.map(a=>'- '+a.label).join('\n')+'\n\n画册只存在公司私有存储里，链接半小时内有效，没有发送给外部模型。':'画册页面图片还没有上传到私有存储，暂时打不开原页；可以先说“'+models[0]+' 的参数”看画册摘录。';const {error}=await admin.from('audit_logs').insert({actor_id:user.id,entity_type:'profile',entity_id:user.id,action,after_data:{operation:'agent_open_catalog_page',persona:input.persona,provider:'internal',models:models.slice(0,4),pages:actions.length},reason:'打开私有画册原页（短时签名链接），不发送外部模型'});if(error)return json({error:'调用审计失败'},503);return json({answer,actions,provider:'internal',model:'agent-actions',context:{route:'actions',material_question:catalogRequestQuestion.slice(0,500)},ticket:await ticket({user:user.id,persona:input.persona,text:actions.length?'画册在下面的小窗口打开了，可以前后翻，也能下载 PDF。':'画册原页还没上传，我先把情况写在窗口里了。',expires:Date.now()+300000},key)});}}
    const act=guest?null:actionIntent(input.question);
    if(act||(!guest&&competitor&&OPEN_VERB.test(input.question))){const full=act||{views:[],search:null,competitors:[]};if(!full.competitors.length&&competitor)full.competitors=competitorLinksFromIntent(competitor);const res=actionAnswer(full);if(res){const answer=res.answer+(competitor?'\n\n'+competitorAnswer(competitor):'');const {error}=await admin.from('audit_logs').insert({actor_id:user.id,entity_type:'profile',entity_id:user.id,action,after_data:{operation:'agent_open_actions',persona:input.persona,provider:'internal',action_types:res.actions.map(a=>a.type),views:res.actions.filter(a=>a.type==='crm_view').map(a=>a.view),evidence:res.actions.filter(a=>a.type==='evidence').map(a=>a.id),searches:res.actions.filter(a=>a.type==='web_search').length},reason:'为用户打开CRM页面、竞品官方页面或关键词搜索；不发送外部模型，不含客户资料'});if(error)return json({error:'调用审计失败'},503);return json({answer,actions:res.actions,provider:'internal',model:'agent-actions',context:{route:'actions'},ticket:await ticket({user:user.id,persona:input.persona,text:actionsSpoken,expires:Date.now()+300000},key)});}}

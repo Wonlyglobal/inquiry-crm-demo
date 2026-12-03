@@ -1,7 +1,12 @@
-import {foldoutAliasQuestion,foldoutAliasReply} from '../supabase/functions/agent-conversation/catalog-foldout.mjs';
+import {salesWorkflow} from '../supabase/functions/agent-conversation/sales-workflow.mjs';
+import {catalogueSalesReply} from '../supabase/functions/agent-conversation/catalog-list-answer.mjs';
+import {doorWindowCatalogueRequest,doorWindowCatalogueReply} from '../supabase/functions/agent-conversation/door-window-catalogues.mjs';
+import {projectIntent,projectTurn} from '../supabase/functions/agent-conversation/catalog-projects.mjs';
+import {crmStatisticQuestion} from '../supabase/functions/agent-conversation/data-charts.mjs';
+import {foldoutAliasQuestion,foldoutAliasReply,foldoutFeatureCheck,foldoutFeatureCheckReply} from '../supabase/functions/agent-conversation/catalog-foldout.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {staleInquiryDays,staleInquiryRows,staleInquiryReply} from '../supabase/functions/agent-conversation/crm-stale-inquiries.mjs';
+import {staleInquiryDays,staleInquiryRows,staleInquiryReply,inquiryBacklogQuestion,inquiryBacklogReply} from '../supabase/functions/agent-conversation/crm-stale-inquiries.mjs';
 import {standaloneCopy} from '../supabase/functions/agent-conversation/standalone-copy.mjs';
 import {writingContinuation,workScenarioIntent} from '../supabase/functions/agent-conversation/work-scenarios.mjs';
 import {materialDirectoryRequest,materialDirectoryReply} from '../supabase/functions/agent-conversation/material-directory.mjs';
@@ -87,4 +92,108 @@ test('an old and current spelling are tied to the authorized foldout entry',()=>
  assert.equal(foldoutAliasQuestion('S60 Max 和 S80Max-G 是什么关系？'),null);
  assert.match(foldoutAliasReply({exportSuffix:'-G',file:{name:'正式折页.pdf'},products:[{model:'S60Max-G',page:2}]},model),/同一基础型号[\s\S]*正式折页.pdf.*第 2 页/);
  assert.match(foldoutAliasReply(null,model),/暂不能确认/);
+});
+
+test('sales advice stays on the current task and preserves conditions supplied by the user',()=>{
+ const cases=[
+  ['客户说想要一款好门，但没给尺寸，我要先问哪几个问题？',/门洞宽、高、墙厚和开启方向/],
+  ['客户问有没有 CE 认证，我能直接说王力的锁都通过了吗？',/^不能向客户承诺/],
+  ['客户采购防火门，怎么按型号和目标市场核对证书？',/报告或证书的持有人、有效状态.*五金、墙体和安装条件/],
+  ['客户问王力产品可以发到西班牙吗？需要先确认哪些事项？',/邮编.*贸易条款/],
+  ['给我一份新询盘从收到、确认需求到报价的跟进清单。',/缺项一次问清/],
+  ['客户要我现在给交期，但还没确认尺寸和数量，我怎么先回复？',/请先确认门洞尺寸、所需数量/],
+  ['给海外经销商写一条英文初次联系邮件，介绍王力有安全门和智能锁，并询问对方采购方向。',/Which product categories are you currently sourcing/],
+  ['给客户写一条简短英文 WhatsApp，说明样品已经寄出，物流单号用占位符。',/have been shipped.*\[TRACKING NUMBER\]/],
+  ['给首次询价的西班牙经销商写一条英文回复，问清品类、数量和应用场景。',/product categories.*estimated quantity.*used/],
+  ['客户说想把智能锁接入第三方平台，我应该向客户确认什么，哪些不能先承诺？',/固件及网关版本.*账号权限/],
+ ];
+ for(const [q,expected] of cases)assert.match(salesWorkflow(q)?.answer||'',expected,q);
+});
+
+test('the four date and dimension questions follow the same server path with Beijing boundaries',()=>{
+ const questions=[
+  ['近30天询盘数量是多少？','total',null],
+  ['近30天询盘渠道分布，给我总数和各来源。','channels',null],
+  ['这个月新增询盘有多少？按北京时间。','total','2026-11-30T16:00:00.000Z'],
+  ['上个月询盘按国家分布怎样？','countries','2026-10-31T16:00:00.000Z']
+ ];
+ for(const [q,dimension,start] of questions){
+  const route=crmStatisticQuestion(q,now);
+  assert.deepEqual(route?.dimensions,[dimension],q);
+  assert.equal(route.period?.start||null,start,q);
+  assert.equal(crmLiveAnswer(q,{compute:()=>assert.fail('must use shared server scope'),ready:true}),null,q);
+ }
+});
+
+test('stage aging and stale counts exclude unknown stage entry time and future follow-ups',async()=>{
+ const datasets={
+  inquiries:[
+   {id:'a',status:'quoted',created_at:'2026-11-01',next_follow_up_at:'2026-11-20'},
+   {id:'b',status:'quoted',created_at:'2026-11-01',next_follow_up_at:'2026-12-04'},
+   {id:'c',status:'qualified',created_at:'2026-11-01',next_follow_up_at:null}
+  ],
+  inquiry_stage_history:[{inquiry_id:'a',to_status:'quoted',entered_at:new Date(now-20*86400000).toISOString()},{inquiry_id:'c',to_status:'contacted',entered_at:'2026-11-30'}],
+  follow_ups:[{inquiry_id:'a',created_at:'2026-12-04',content:'合成未来样本'},{inquiry_id:'b',created_at:'2026-12-01',content:'已确认尺寸'}]
+ };
+ const client={from(table){
+  const q={select:()=>q,eq:()=>q,is:()=>q,not:()=>q,in:()=>q,order:()=>q,range:async()=>({data:datasets[table]})};
+  return q;
+ }};
+ const question='当前询盘哪些阶段最容易积压？需要先看哪些数据？';
+ assert.equal(inquiryBacklogQuestion(question),true);
+ assert.equal(crmLiveAnswer(question,{compute:()=>assert.fail('must use stage history'),ready:true}),null);
+ const result=await inquiryBacklogReply(client,now);
+ assert.match(result.answer,/已报价 · 2 条 · 停留中位数 20\.0 天（1\/2 条有记录） · 15 天无进度 1 条 · 跟进逾期 1 条/);
+ assert.match(result.answer,/确认需求 · 1 条 · 缺阶段时间/);
+});
+
+test('file language, original asset and project geography are checked before answering',()=>{
+ const english=doorWindowCatalogueRequest('有门窗相关的英文画册吗？');
+ const doc=(name,id,path)=>({...asset(name,id,'文档'),relativePath:path});
+ const res=doorWindowCatalogueReply({status:'available',assets:[
+  doc('门窗零售画册.pdf',1,'门窗画册/门窗零售画册.pdf'),
+  doc('Door and Window Catalogue.pdf',2,'门窗画册/English/Door and Window Catalogue.pdf')
+ ]},english);
+ assert.deepEqual(res.materials.map(m=>m.name),['Door and Window Catalogue.pdf']);
+ const license=materialDirectoryReply([{status:'available',assets:[asset('王力门业营业执照.jpg',3,'图片'),asset('营业执照模板.doc',4,'文档')]}],materialDirectoryRequest('发我王力门业的营业执照。'));
+ assert.deepEqual(license.materials.map(m=>m.name),['王力门业营业执照.jpg']);
+ const q='客户问王力有没有英国项目案例，能给我可引用的出处吗？';
+ assert.equal(projectIntent(projectTurn(q)).geography,'英国');
+});
+
+test('foldout claims require the listed feature and compare only same-edition catalogue fields',()=>{
+ const check=foldoutFeatureCheck('P10 Pro-G 有没有猫眼和逗留抓拍？');
+ const file={name:'正式折页.pdf'};
+ const lock=(model,page,specs)=>({model,page,catalog:'c4',category:'smart_lock',specs});
+ const reply=foldoutFeatureCheckReply(check,[lock('P10 Pro-G',2,{'主要功能':'猫眼 + 不支持逗留抓拍'})],{file});
+ assert.match(reply,/猫眼：正式折页明确列出/);
+ assert.match(reply,/逗留抓拍：正式折页写明不支持或未配备/);
+ assert.match(reply,/第 2 页/);
+ const catalog={products:[lock('S80 Max',3,{'主要功能':'指纹'}),lock('S60 Max',4,{'主要功能':'密码'})],sources:[{id:'c4',edition:'2026-08'}]};
+ assert.match(catalogueSalesReply('compare',['S80 Max','S60 Max'],catalog,null),/主要功能 \| 指纹 \| 密码/);
+ assert.match(catalogueSalesReply('intro',[],catalog,null),/智能锁.*\n出处/);
+});
+
+test('generic coating, component lists and wrong overseas variant cannot stand in for formal evidence',()=>{
+ const row=(name,quote)=>[{status:'available',evidence_gate:{version:1},assets:[{...asset(name,1,'文档'),document:{pages:[{page:2,chunks:[quote]}]}}]}];
+ const cloth=salesProductEvidencePlan('木门怎么清洁和保养？发给客户前我想核对原文。');
+ assert.match(salesProductEvidenceReply(cloth,row('木门保养.pdf','清洁时使用软布擦拭。')).answer,/软布擦拭[\s\S]*第 2 页/);
+ const fit=salesProductEvidencePlan('客户说木门关不严，发给他一段售后排查说明，有出处的内容才写。');
+ assert.equal(salesProductEvidenceReply(fit,row('木门.pdf','木门基本构成：门扇、五金与合页。')).status,'not_found');
+ const coastal=salesProductEvidencePlan('沿海项目想选防盗门，王力有哪些有资料依据的耐腐蚀方案？');
+ assert.equal(salesProductEvidenceReply(coastal,row('防盗门.pdf','产品使用防腐涂层。')).status,'not_found');
+ const power=salesProductEvidencePlan('这款 S60Max-G 没电后，客户怎么确认应急供电方式？');
+ assert.equal(salesProductEvidenceReply(power,row('S60Max.pdf','应急供电使用 Type-C 接口。')).status,'not_found');
+ assert.match(salesProductEvidenceReply(power,row('S60Max-G.pdf','应急供电使用 Type-C 接口。')).answer,/Type-C/);
+ const warranty=salesProductEvidencePlan('S60Max-G 的保修期是多少？按正式资料回答。');
+ assert.equal(salesProductEvidenceReply(warranty,row('S60Max.pdf','保修期两年。')).status,'not_found');
+});
+
+test('Grace conversation renders available file controls even when a timeline entry exists',async()=>{
+ const {readFile}=await import('node:fs/promises');
+ const content=await readFile(new URL('../assets/agent-conversation.mjs',import.meta.url),'utf8');
+ const index=await readFile(new URL('../index.html',import.meta.url),'utf8');
+ assert.match(content,/\(!entry\|\|document\.documentElement\.dataset\.graceApp==='true'\)&&Array\.isArray\(result\.materials\)&&result\.materials\.length\)onMaterials\?\.\(result\.materials\)/);
+ assert.match(index,/onMaterials:assets=>\{[^\n]*agentMaterialRow\(asset\)[^\n]*appendQuestionMaterials/);
+ assert.match(index,/button\.textContent=operation==='preview'\?'打开资料':'下载原文件'/);
 });

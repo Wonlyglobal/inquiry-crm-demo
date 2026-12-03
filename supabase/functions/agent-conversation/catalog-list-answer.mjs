@@ -167,3 +167,43 @@ export function conciseCatalogList(intent,catalog,supplementary){
  const citations=smartLocks&&modelSources.length?[...modelSources,`来源：${status}`]:[`来源：${refs||'已收录版本'}。${status}`];
  return `${intro}\n\n${entries.join('\n\n')}\n\n${citations.join('\n')}`;
 }
+
+export function catalogueSalesQuestion(question){
+ const q=String(question||'').normalize('NFKC');
+ if(/^(?:请问)?(?:王力|WONLY)(?:主要)?(?:卖|生产|提供)(?:什么|哪些产品)[？?，,。\s]+(?:我)?(?:第一次|首次).{0,20}(?:客户|介绍)/i.test(q))return 'intro';
+ if(/画册(?:版本)?|折页/.test(q)&&/区别|对比|差别/.test(q))return 'compare';
+ return '';
+}
+
+export function catalogueSalesReply(kind,models,catalog,foldout){
+ if(kind==='intro'){
+  const categories=[['security_door','防盗门'],['smart_door','智能门'],['wooden_door','木门'],['smart_lock','智能锁'],['hospital_door','医用门'],['school_door','学校门'],['fire_window','防火窗']];
+  const found=categories.flatMap(([id,name])=>{
+   const row=catalog?.products?.find(r=>r.category===id&&TITLES[r.catalog]&&Number.isInteger(r.page));
+   return row?[{name,row}]:[];
+  });
+  if(!found.length)return '暂未读到可引用的画册品类。';
+  return '按已收录画册，王力产品包括'+found.map(x=>x.name).join('、')+'。首次沟通可以先问客户在找哪个品类、安装在哪里，再发对应画册。\n出处：'+cataloguePages(found.map(x=>x.row))+'。';
+ }
+ if(models.length!==2)return null;
+ const key=model=>foldoutModelKey(model).replace(/-G$/,'');
+ const pool=[...(foldout?.products||[]),...(catalog?.products||[])].filter(r=>r.category==='smart_lock'&&TITLES[r.catalog]&&Number.isInteger(r.page)&&r.page>0);
+ const matches=models.map(model=>pool.filter(r=>key(r.model)===key(model)));
+ if(!matches.every(rows=>rows.length))return null;
+ const versions=[...new Set(matches.flat().map(r=>r.catalog))];
+ const lines=['按同一字段对照 '+models.join(' 和 ')+'。','| 画册版本 | 字段 | '+models.join(' | ')+' |','| --- | --- | --- | --- |'];
+ const refs=[];
+ for(const version of versions){
+  const rows=matches.map(list=>list.filter(row=>row.catalog===version));
+  const edition=catalog?.sources?.find(source=>source.id===version)?.edition;
+  const title=TITLES[version]+(edition?'（'+edition+'）':'');
+  const fields=rows.map(list=>list.flatMap(row=>lockFields(row.specs)));
+  for(const label of ['主要功能','特色功能','常用开锁与控制','颜色','适配锁体']){
+   if(!fields.some(list=>list.some(f=>f.label===label)))continue;
+   const cells=fields.map(list=>[...new Set(list.filter(f=>f.label===label).map(f=>f.text.replace(/\|/g,'／')))].join('；')||'本版未列明');
+   lines.push('| '+[title,label,...cells].join(' | ')+' |');
+  }
+  refs.push((version===FOLDOUT_CATALOGUE?foldout.file.name:title)+'第'+[...new Set(rows.flat().map(row=>row.page))].join('、')+'页');
+ }
+ return lines.length>3?lines.join('\n')+'\n\n出处：'+refs.join('、')+'。':null;
+}

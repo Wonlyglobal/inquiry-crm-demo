@@ -14,7 +14,7 @@ export function privateProjectAnswer(rows,question){
  let answer;
  if(!selected.length)answer='这份已同步的官网资料未列出'+(intent.geography||'该地区')+'案例，不代表没有。';
  else if(intent.presentation==='supply')answer='这些项目的具体供货产品、数量和配置尚未核实，不能由项目名称推定。';
- else if(/来源|出处|页码/.test(question.split(' ').at(-1)||''))answer='这些案例来自官网项目页；它们不是画册页码记录。项目供货和履约情况待核实。';
+ else if(/^(?:来源|出处|页码)(?:呢|吗)?[？?。！!]*$/.test(question.split(' ').at(-1)||''))answer='这些案例来自官网项目页；它们不是画册页码记录。项目供货和履约情况待核实。';
  else {
   const names=selected.slice(0,10).map(s=>s.replace(/\s*[—–]\s*.*$/,'').replace(/[。.]$/,''));
   answer=intent.presentation==='table'?'| 项目 |\n| --- |\n'+names.map(s=>`| ${s.replace(/\|/g,'／')} |`).join('\n'):names.map((s,i)=>`${i+1}. ${s}`).join('\n');

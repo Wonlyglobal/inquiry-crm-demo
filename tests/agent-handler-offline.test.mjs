@@ -3,7 +3,7 @@ import test from 'node:test';import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';import {stripTypeScriptTypes} from 'node:module';
 import {voiceProof} from '../supabase/functions/agent-conversation/voiceprint.mjs';
 const OWNER='c43bd3c2-6e3a-4228-99c7-dc95f33643f2',KEY='synthetic-offline-signing-only';
-const catalog={schema:'wonly-catalog-v1',sources:[{id:'c4',edition:'2026-08'}],products:['X60 Pro','X60 Max','S936'].map(model=>({model,catalog:'c4',page:1,category:'smart_lock',specs:{},confidence:'high'}))};
+const catalog={schema:'wonly-catalog-v1',sources:[{id:'c4',edition:'2026-08'},{id:'c2',edition:'2026-08',pages:70}],pages:[{catalog:'c2',page:62,text:'第62页为合成的智能锁选配和门体连接说明。'},{catalog:'c2',page:61,text:'不属于被请求页面的合成内容。'}],products:['X60 Pro','X60 Max','S936'].map(model=>({model,catalog:'c4',page:1,category:'smart_lock',specs:{},confidence:'high'}))};
 test('authenticated handler preserves context, handles every clause and enforces original voice proof',async t=>{
  const saved={fetch:globalThis.fetch,Deno:globalThis.Deno,client:globalThis.__syntheticCrmClient};let handler;let authCalls=0;let modelEnabled=true;const audits=[],rpcCalls=[];
  globalThis.fetch=()=>{throw Error('Unexpected network in offline test')};
@@ -58,6 +58,16 @@ test('authenticated handler preserves context, handles every clause and enforces
    const question='风险呢',privateReportKey='weekly-2026-10-12-2026-10-18';
    const unsignedFollow=await request(question,{voice:true,privateReportKey});assert.equal(unsignedFollow.ignored,'unverified');assert.equal(rpcCalls.length,before);
    const verified=await request(question,{voice:true,privateReportKey,voiceProof:await voiceProof({user:OWNER,speaker:'owner',text:question},sign)});assert.equal(verified.model,'private-intelligence');assert.equal(rpcCalls.at(-1)[1].p_key,privateReportKey);
+  });
+  await t.test('sales answers retain the requested catalogue page and do not inherit a prior draft',async()=>{
+   const r=await request('打开零售画册第62页，告诉我这一页讲什么。');
+   assert.equal(r.http,200);
+   assert.equal(r.actions?.[0]?.page,62);
+   assert.match(r.answer,/智能锁选配和门体连接说明/);
+   assert.doesNotMatch(r.answer,/不属于被请求页面/);
+   const q=await request('客户要我现在给交期，但还没确认尺寸和数量，我怎么先回复？',{materialHistory:['work-writing:v1.synthetic']});
+   assert.equal(q.model,'sales-workflow');
+   assert.match(q.answer,/请先确认门洞尺寸、所需数量/);
   });
   await t.test('unauthenticated and client-supplied dispatch flags are rejected',async()=>{
    assert.equal((await request('介绍CRM，并说明新员工跟进步骤',{},'invalid')).http,401);

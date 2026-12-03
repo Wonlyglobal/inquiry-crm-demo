@@ -16,7 +16,7 @@ export function materialDirectoryRequest(question) {
   }
   const requestFile=/有没有|有无|是否有|原图|原件|下载|发我|发给|给我|找|打开|文件卡片/.test(text);
   if(requestFile&&/智能锁/.test(text)&&/折页/.test(text)&&!/第\s*\d+\s*页|怎么写|有哪些功能/.test(text)){
-    return {kind:'lock_foldout',queries:['智能锁折页','WONLY智能锁折页','lock brochure'],english:/英文|英语|English/i.test(text)};
+    return {kind:'lock_foldout',queries:['智能锁折页','WONLY智能锁折页','lock brochure'],english:/英文|英语|English/i.test(text),latest:/最新|新版/.test(text)};
   }
   if(requestFile&&/Logo|品牌标识/i.test(text)&&!/标准色|色号|留白|规范/.test(text)){
     return {kind:'brand_logo',queries:['WONLY Logo','WONLY','Logo'],gold:/金色|黑金/.test(text)};
@@ -67,10 +67,12 @@ export function materialDirectoryReply(responses, request) {
     for (const asset of source.assets) {
       const name = String(asset.name || '').split('/').at(-1);
       if (asset.isCurrentVersion !== true || !ID_PATTERN.test(asset.id) || !matches(asset,name,request)) continue;
-      files.set(asset.id,{id:asset.id,name,type:asset.type});
+      files.set(asset.id,{id:asset.id,name,type:asset.type,versionAt:Date.parse(asset.updatedAt||asset.createdAt)||0});
     }
   }
-  const materials = [...files.values()].slice(0,6);
+  const ordered=[...files.values()];
+  if(request.latest)ordered.sort((a,b)=>b.versionAt-a.versionAt);
+  const materials=ordered.slice(0,6).map(({id,name,type})=>({id,name,type}));
   if (!materials.length && (incomplete || !available.length)) return null;
   const labels = {catalogue:'画册',license:'营业执照',product_image:'产品图',lock_foldout:request.english?'英文智能锁折页':'智能锁折页',brand_logo:request.gold?'WONLY 金色 Logo':'WONLY Logo',install_video:'安装视频'};
   const label = labels[request.kind];

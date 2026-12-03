@@ -21,7 +21,7 @@ async function allRows(build){
  throw Error('crm_read_limit');
 }
 
-export function staleInquiryRows(inquiries,changes,followups,people,days,now){
+function latestInquiryProgress(inquiries,changes,followups,now){
  const latest=new Map();
  const add=(id,value)=>{
   const stamp=Date.parse(value);
@@ -33,6 +33,11 @@ export function staleInquiryRows(inquiries,changes,followups,people,days,now){
   if(r.completed_at)add(r.inquiry_id,r.completed_at);
   if(String(r.content||'').trim()||String(r.customer_feedback||'').trim())add(r.inquiry_id,r.created_at);
  }
+ return latest;
+}
+
+export function staleInquiryRows(inquiries,changes,followups,people,days,now){
+ const latest=latestInquiryProgress(inquiries,changes,followups,now);
  const names=new Map(people.map(p=>[p.id,p.full_name||p.english_name]));
  return inquiries.flatMap(r=>{
   const updated=latest.get(r.id);
@@ -41,16 +46,57 @@ export function staleInquiryRows(inquiries,changes,followups,people,days,now){
  }).sort((a,b)=>a.updated-b.updated||a.number.localeCompare(b.number));
 }
 
+const followupRows=(client,ids)=>allRows(()=>client.from('follow_ups').select('inquiry_id,created_at,completed_at,content,customer_feedback').in('inquiry_id',ids).order('id'));
+const openInquiries=client=>client.from('inquiries').select('id,inquiry_no,status,owner_id,created_at,next_follow_up_at')
+ .eq('validity','valid').eq('excluded_from_dashboard',false).is('archived_at',null).is('merged_into_id',null)
+ .not('status','in','(won,lost)');
+
+export const inquiryBacklogQuestion=question=>/询盘|商机/.test(question)&&/阶段.{0,8}积压|积压.{0,8}阶段/.test(question);
+
+export async function inquiryBacklogReply(client,now=Date.now()){
+ try{
+  const rows=await allRows(()=>openInquiries(client).order('id'));
+  const latest=new Map(),allChanges=[],allFollowups=[];
+  for(let i=0;i<rows.length;i+=100){
+   const ids=rows.slice(i,i+100).map(r=>r.id);
+   const [changes,followups]=await Promise.all([allRows(()=>client.from('inquiry_stage_history').select('inquiry_id,entered_at,to_status').in('inquiry_id',ids).order('id')),followupRows(client,ids)]);
+   allChanges.push(...changes);allFollowups.push(...followups);
+   for(const r of changes){
+    const stamp=Date.parse(r.entered_at),prior=latest.get(r.inquiry_id);
+    if(Number.isFinite(stamp)&&stamp<=now&&(!prior||stamp>=prior.stamp))latest.set(r.inquiry_id,{stamp,status:r.to_status});
+   }
+  }
+  const progress=latestInquiryProgress(rows,allChanges,allFollowups,now);
+  const stagesByName=new Map();
+  for(const row of rows){
+   const stage=stagesByName.get(row.status)||{status:row.status,count:0,days:[],stale:0,overdue:0};
+   stage.count++;
+   const current=latest.get(row.id);
+   if(current?.status===row.status)stage.days.push((now-current.stamp)/DAY);
+   if(now-(progress.get(row.id)??now)>=15*DAY)stage.stale++;
+   if(Date.parse(row.next_follow_up_at)<now)stage.overdue++;
+   stagesByName.set(row.status,stage);
+  }
+  const groups=[...stagesByName.values()].map(stage=>{
+   const values=stage.days.sort((a,b)=>a-b),mid=Math.floor(values.length/2);
+   const median=values.length?(values.length%2?values[mid]:(values[mid-1]+values[mid])/2):null;
+   return {...stage,median};
+  }).sort((a,b)=>(b.median??-1)-(a.median??-1)||b.overdue-a.overdue||b.count-a.count);
+  const lines=groups.map(g=>`- ${stages[g.status]||g.status} · ${g.count} 条 · ${g.median===null?'缺阶段时间':'停留中位数 '+g.median.toFixed(1)+' 天（'+g.days.length+'/'+g.count+' 条有记录）'} · 15 天无进度 ${g.stale} 条 · 跟进逾期 ${g.overdue} 条`);
+  return {status:'available',answer:(lines.length?'按有记录询盘的阶段停留中位数排序，优先排查停留久且跟进已到期的阶段。\n'+lines.join('\n'):'当前没有可见的有效进行中询盘。')+'\n\n出处：CRM 询盘、阶段历史及跟进。按当前阶段进入时间计算停留，缺失时间不纳入中位数。无进度按最近阶段变更或有效跟进计算，均无记录时从创建时间算。跟进逾期按下次跟进时间计算。'};
+ }catch{return {status:'unavailable',answer:'本次未完整读取当前询盘和阶段历史，暂不能判断积压。'};}
+}
+
 export async function staleInquiryReply(client,days,now=Date.now()){
  try{
   const cutoff=new Date(now-days*DAY).toISOString();
-  const rows=await allRows(()=>client.from('inquiries').select('id,inquiry_no,status,owner_id,created_at').eq('validity','valid').eq('excluded_from_dashboard',false).is('archived_at',null).is('merged_into_id',null).not('status','in','(won,lost)').lte('created_at',cutoff).order('id'));
+  const rows=await allRows(()=>openInquiries(client).lte('created_at',cutoff).order('id'));
   const changes=[],followups=[];
   for(let i=0;i<rows.length;i+=100){
    const ids=rows.slice(i,i+100).map(r=>r.id);
    const [stage,follow]=await Promise.all([
     allRows(()=>client.from('inquiry_stage_history').select('inquiry_id,entered_at').in('inquiry_id',ids).order('id')),
-    allRows(()=>client.from('follow_ups').select('id,inquiry_id,created_at,completed_at,content,customer_feedback').in('inquiry_id',ids).order('id'))
+    followupRows(client,ids)
    ]);
    changes.push(...stage);followups.push(...follow);
   }

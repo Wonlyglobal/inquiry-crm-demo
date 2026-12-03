@@ -11,7 +11,7 @@ const day=s=>String(s||'').slice(0,10);
 const crmDay=s=>Number.isFinite(Date.parse(s))?new Date(Date.parse(s)+8*3_600_000).toISOString().slice(0,10):day(s);
 
 // One request-local aggregate supplies both text and charts. No model history is used.
-export function crmStatisticQuestion(question){
+export function crmStatisticQuestion(question,now=Date.now()){
  const q=String(question||'').normalize('NFKC').toLowerCase();
  if(!/(询盘|线索|crm|商机)/.test(q))return null;
  const dimensions=[];
@@ -21,10 +21,10 @@ export function crmStatisticQuestion(question){
  if(/逾期|跟进/.test(q))dimensions.push('overdue');
  if(!dimensions.length&&/多少|几条|数量|总数|总量/.test(q))dimensions.push('total');
  if(!dimensions.length)return null;
- const residue=q.replace(/做周报时|做月报时|领导要看|根据|请帮我|帮我|查一下|整理|列出|发我|分析|查看|查询|请|给我|我们|crm|近|最近|过去|(?:20[0-9]{2}年)?(?:1[0-2]|0?[1-9])月(?:整月|份)?|本月|上个月|上月|这个月|本周|上周|今天|今日|昨天|昨日|[0-9]+|三十|天|今年|本年|本季度|询盘|线索|商机|的|按|国家|地区|渠道|来源|阶段|漏斗|转化率|成交率|逾期|跟进|分布|统计|新增|总数|总量|几条|有多少|多少|数量|怎样|怎么样|如何|条|说明|解释|展示|口径|和|与|及|缺口|数据|情况|为什么|未知|其他|全部|都是|未识别/g,'').replace(/[\s，。！？、：；,.!?;:]/g,'');
+ const residue=q.replace(/做周报时|做月报时|领导要看|根据|请帮我|帮我|查一下|整理|列出|发我|分析|查看|查询|请|给我|我们|crm|近|最近|过去|(?:20[0-9]{2}年)?(?:1[0-2]|0?[1-9])月(?:整月|份)?|本月|上个月|上月|这个月|本周|上周|今天|今日|昨天|昨日|[0-9]+|三十|天|今年|本年|本季度|询盘|线索|商机|的是|是|的|北京时间|中国时间|按|国家|地区|渠道|来源|阶段|漏斗|转化率|成交率|逾期|跟进|分布|统计|新增|总数|总量|总计|总数和各来源|各|几条|有多少|多少|数量|怎样|怎么样|如何|条|说明|解释|展示|口径|和|与|及|缺口|数据|情况|为什么|未知|其他|全部|都是|未识别/g,'').replace(/[\s，。！？、：；,.!?;:]/g,'');
  if(residue)return null;
  const periods=[...q.matchAll(/(?:近|最近|过去)\s*(\d+)\s*天/g)].map(x=>Number(x[1]));
- const period=crmCalendarPeriod(q);
+ const period=crmCalendarPeriod(q,now);
  return {dimensions,period,unsupportedPeriod:/今年|本年|季度/.test(q)||periods.some(n=>n!==30)||period?.unsupported===true};
 }
 function crmCalendarPeriod(q,now=Date.now()){
@@ -58,10 +58,10 @@ export function crmStatisticReply(question,crm){
  if(crm?.status!=='available'||intent.period&&intent.period.label!==crm.period?.label)return {answer:crm?.status==='insufficient_sample'?'所问期间权限内的样本不足 5 条，未展示统计。这不等于零询盘。':'未完整读取所问期间的 CRM 记录，请稍后重试。',actions:[]};
  const label=crm.period?.label||'近 30 天';
  const actions=intent.dimensions.filter(k=>k!=='overdue').map(k=>crmStatsChart({countries:'询盘国家分布',channels:'询盘渠道分布',stages:'询盘阶段分布'}[k],crm)).filter(Boolean),lines=[`本次权限内${label}新增询盘共 ${crm.lead_count} 条，统计周期 ${crmDay(crm.period?.start)} 至 ${crmDay(crm.period?.end)}。`];
- for(const action of actions){const c=action.chart;lines.push(c.title,c.bars.length?c.bars.map(x=>`${x.label}：${x.value} 条。`).join('\n'):c.empty,c.note)}
+ for(const action of actions){const c=action.chart;lines.push(c.title,c.bars.length?c.bars.map(x=>`${x.label}：${x.value} 条。`).join('\n'):c.empty)}
  if(intent.dimensions.includes('stages'))lines.push(crm.closed_cohort_win_rate===null||crm.closed_cohort_win_rate===undefined?'同批次已关闭成交率：未披露（已关闭样本不足5条），不代表0%。':`同批次已关闭成交率：${(crm.closed_cohort_win_rate*100).toFixed(1)}%。分子为该新增批次当前已成交数，分母为同批次当前已关闭数；不是同期全部成交率。`);
  if(intent.dimensions.includes('overdue')){const value=crm.overdue_count;lines.push(value===null||value===undefined?'同批次有效未关闭询盘的计划跟进逾期数：未披露（不足5条），不代表零。':`同批次有效未关闭询盘的计划跟进逾期数：${value} 条。`);actions.push({type:'data_chart',source:'crm_stats',label:label+'新增批次·计划跟进逾期',chart:{title:label+'新增批次·计划跟进逾期',stat:'只展示达到5条的计数',unit:'条',bars:Number.isFinite(value)?[{label:'计划跟进逾期',value}]:[],empty:'不足5条，不披露；不是零，也不是首次响应超时。',sources:[{label:'CRM 询盘表（原身份权限内）',detail:`${crmDay(crm.period?.start)} 至 ${crmDay(crm.period?.end)} 新增`}],note:'有效且未关闭、计划下次跟进时间已过；不包含已成交或丢单。'}})}
- lines.push('来源：CRM 询盘表（当前账号权限内，至少 5 条的分组才展示）。');
+ lines.push('出处：CRM 询盘表，按北京时间和询盘创建时间统计。只展示至少 5 条的分组，分组不一定覆盖全部询盘。');
  return {answer:lines.filter(Boolean).join('\n\n'),actions};
 }
 export function crmCountryReply(crm){return crm?.status==='available'?crmStatisticReply('询盘国家分布',crm):null}

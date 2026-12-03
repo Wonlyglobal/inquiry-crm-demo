@@ -42,6 +42,31 @@ export function foldoutAliasReply(foldout,oldModel){
  return `旧画册里写作 ${oldModel}，正式海外折页写作 ${formal}。这是同一基础型号的新旧命名。具体配置按各自版本核对。\n出处：《${foldout.file.name}》第 ${pages} 页。`;
 }
 
+export function foldoutFeatureCheck(value){
+ const q=String(value||'').normalize('NFKC').trim();
+ const m=q.match(/^(?:请问\s*)?(.+?)\s*(?:的\s*)?(?:有没有|是否支持|有无)(猫眼|逗留抓拍|徘徊侦测)(?:和|及|、)?(猫眼|逗留抓拍|徘徊侦测)?[？?。]?$/u);
+ const model=m?.[1].trim();
+ return model&&MODEL.test(model)?{model,features:m.slice(2).filter(Boolean)}:null;
+}
+export function foldoutFeatureCheckReply(check,rows,foldout,legacy=[]){
+ const evidence={'猫眼':/猫眼|door\s*viewer|peephole/i,'逗留抓拍':/逗留抓拍|徘徊抓拍|loiter(?:ing)?.{0,35}(?:snapshot|capture)/i,'徘徊侦测':/徘徊(?:侦测|检测)|loiter(?:ing)?.{0,15}detect/i};
+ const negative=/不支持|没有|无此|无猫眼|无逗留|不带|未配|not supported|without|no /i;
+ const featureFields=/特色功能|主要功能|标准功能|^Key features$|^Signature features$|^Standard features$/i;
+ const entries=source=>Object.entries(source.specs||{}).filter(([label])=>featureFields.test(label)).flatMap(([,value])=>String(value).split(/[+·、；;，,]/));
+ const official=rows.flatMap(entries),references=[];
+ const lines=check.features.map(name=>{
+  const matched=official.filter(entry=>evidence[name].test(entry));
+  const yes=matched.some(entry=>!negative.test(entry)),no=matched.some(entry=>negative.test(entry));
+  const result=yes&&no?'折页条目写法不一致，需核对配置。':yes?'正式折页明确列出。':no?'正式折页写明不支持或未配备。':'正式折页未找到明确说明。';
+  const old=legacy.filter(row=>entries(row).some(entry=>evidence[name].test(entry)&&!negative.test(entry)));
+  const oldRefs=[...new Set(old.map(row=>row.title+'第 '+row.page+' 页'))];
+  references.push(...oldRefs);
+  return '- '+name+'：'+result+(oldRefs.length?'旧版 '+oldRefs.join('、')+' 有列出。':'');
+ });
+ const pages=[...new Set(rows.map(row=>row.page))].join('、');
+ return '按正式海外折页核对 '+rows[0].model+'。\n'+lines.join('\n')+'\n出处：《'+foldout.file.name+'》第 '+pages+' 页'+([...new Set(references)].length?'；'+[...new Set(references)].join('、'):'')+'。';
+}
+
 export function foldoutNamingQuestion(value){
  const q=String(value||'').normalize('NFKC');
  return /(?:智能锁|型号|海外版)/u.test(q)&&/(?:型号.*(?:命名|后缀)|(?:命名|后缀).*规则|[-－]G.{0,10}(?:什么意思|是什么意思|表示什么|代表什么)|(?:海外版|海外型号).{0,20}(?:都加|都带|后缀|怎么命名))/iu.test(q);

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {knowledgeQuizRequest,knowledgeQuizReply,knowledgeQuizFollowup,knowledgeQuizAnswer} from '../supabase/functions/agent-conversation/knowledge-quiz.mjs';
+import {knowledgeQuizRequest,knowledgeQuizReply,knowledgeQuizFollowup,knowledgeQuizAnswer,quizNeedsWoodTraining} from '../supabase/functions/agent-conversation/knowledge-quiz.mjs';
 
 import {nextMaterialHistory} from '../assets/agent-question-plan.mjs';
 
@@ -111,4 +111,58 @@ test('reports gaps by group instead of filling them with other categories',()=>{
  assert.equal(result.count,5);
  assert.match(result.answer,/木门要求 2 道，本次可提供 1 道；钢质门要求 2 道，本次可提供 0 道/u);
  assert.match(result.answer,/参考答案[\s\S]*第 5 题 静音木门画册 PDF第39页/u);
+});
+
+const woodTraining={evidence_gate:{version:1},assets:[{
+ name:'合成木门培训.pptx',isCurrentVersion:true,document:{pages:[
+  {page:5,chunks:['木门产品组成1：\n1、门扇\n2、门套(含竖门套板和横门套板)\n3、门套线\n1.0平开木门']},
+  {page:10,chunks:['木门产品组成3：\n1、门扇\n2、门套\n3、副套\n4、门套线\n3.0钢木防变形静音木门']},
+ ]},
+}]};
+
+test('grouped quizzes cover customer scenarios, company verification and comparing steel doors',()=>{
+ const sources={catalog:{...catalog,products:doorProducts},foldout,woodTraining};
+ const request=knowledgeQuizRequest(mixedQuiz);
+ assert.ok(quizNeedsWoodTraining(request,null));
+ const quiz=knowledgeQuizReply(request,sources);
+ assert.equal(quiz.count,8);
+ assert.match(quiz.answer,/1\. 同事把王力创立年份当成了上市年份[\s\S]*2\. 客户看到吉尼斯纪录[\s\S]*5\. 客户拿到平开木门报价[\s\S]*7\..*外观处理[\s\S]*8\..*分别多厚？哪一款更厚？/u);
+ const turn=knowledgeQuizFollowup('第一题答案、第五题答案和第八题答案',[quiz.context]);
+ assert.ok(quizNeedsWoodTraining(null,turn));
+ const answers=knowledgeQuizAnswer(turn,sources);
+ assert.match(answers.answer,/1996[\s\S]*2021年2月24日[\s\S]*上海证券交易所[\s\S]*605268[\s\S]*门扇、门套和门套线[\s\S]*X50 Pro 更厚/u);
+ assert.match(answers.answer,/合成木门培训\.pptx，第 5 页[\s\S]*零售画册 PDF第17页、零售画册 PDF第18页/u);
+ assert.doesNotMatch(answers.answer,/第 10 页/u);
+});
+
+test('explicit subtopics restrict each group and explain any source gap',()=>{
+ const request=knowledgeQuizRequest('给业务员出题：智能锁1道考开锁方式，木门1道考平开门结构，钢质门1道考面板厚度，附答案');
+ assert.deepEqual(request.groups.map(group=>group.focus),['开锁方式','平开门结构','面板厚度']);
+ const sources={catalog:{...catalog,products:doorProducts},foldout,woodTraining};
+ const result=knowledgeQuizReply(request,sources);
+ assert.equal(result.count,3);
+ assert.match(result.answer,/离线开锁方式[\s\S]*平开木门报价[\s\S]*面板分别多厚/u);
+ assert.doesNotMatch(result.answer,/超白玻璃|外观处理/u);
+ const restricted=knowledgeQuizReply(request,{...sources,woodTraining:null});
+ assert.equal(restricted.count,2);
+ assert.match(restricted.answer,/木门（平开门结构）要求 1 道，本次可提供 0 道/u);
+ assert.doesNotMatch(restricted.answer,/超白玻璃/u);
+});
+
+test('older saved question IDs still return their original answers and pages',()=>{
+ const sources={catalog:{...catalog,products:doorProducts},foldout,woodTraining};
+ const old=['knowledge-quiz:v1|0|record,company-date,offline:S936-G,series:S60MAX-G,wc:WL-LHJ001,wg:WL-ZT001,sl:X50MAX,sl:X50PRO'];
+ const turn=knowledgeQuizFollowup('第五题和第八题的答案',old);
+ assert.ok(!quizNeedsWoodTraining(null,turn));
+ const answers=knowledgeQuizAnswer(turn,sources);
+ assert.match(answers.answer,/第 5 题　8 mm[\s\S]*第 8 题　1\.5 mm[\s\S]*静音木门画册 PDF第39页[\s\S]*零售画册 PDF第18页/u);
+});
+
+test('company fallback uses a different sourced topic when listing fields are incomplete',()=>{
+ const factory={topic:'factory',catalog:'c2',page:3,text:'The Yongkang plant was named China’s first “Future Factory” in the industry in 2021 and its first MIIT-certified 5G factory in 2025.'};
+ const sources={catalog:{facts:[factory,catalog.facts[0]]},foldout};
+ const quiz=knowledgeQuizReply(knowledgeQuizRequest('出题：公司2道、智能锁1道'),sources);
+ assert.match(quiz.answer,/1\. .*永康工厂[^\n]+\n2\. .*吉尼斯纪录/u);
+ const answer=knowledgeQuizAnswer(knowledgeQuizFollowup('第一题的答案',[quiz.context]),sources);
+ assert.match(answer.answer,/2021年获评[\s\S]*2025年获工信部[\s\S]*零售画册 PDF第3页/u);
 });

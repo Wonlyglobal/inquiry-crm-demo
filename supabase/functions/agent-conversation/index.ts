@@ -1,4 +1,4 @@
-import {knowledgeQuizRequest,knowledgeQuizReply,knowledgeQuizFollowup,knowledgeQuizAnswer} from './knowledge-quiz.mjs';
+import {knowledgeQuizRequest,knowledgeQuizReply,knowledgeQuizFollowup,knowledgeQuizAnswer,quizNeedsWoodTraining,QUIZ_WOOD_LOOKUP} from './knowledge-quiz.mjs';
 import {questionScope} from './question-scope.mjs';
 import {salesWorkflow} from './sales-workflow.mjs';
 import {salesProductEvidencePlan,salesProductEvidenceReply} from './sales-product-evidence.mjs';
@@ -422,11 +422,13 @@ async function handleAgent(req:Request,nested=false,onDelta?:(text:string)=>void
     return json({answer,provider:'bailian',model,context:{route:'standalone_copy'}});
    }
    if(!guest&&(knowledgeQuiz||quizFollowup)){
-    const [catalog,foldout]=await Promise.all([
+    const [catalog,foldout,woodTraining]=await Promise.all([
      loadCatalog(admin),
      loadCatalogFoldout(admin,exactName=>loadFullMaterials({...materialConfig,question:exactName,exactName,recoverConnection:true})).catch(()=>null),
+     quizNeedsWoodTraining(knowledgeQuiz,quizFollowup)?
+      loadFullMaterials({...materialConfig,question:QUIZ_WOOD_LOOKUP,recoverConnection:true}).then(gateMaterialEvidence).catch(()=>null):null,
     ]);
-    const evidence={catalog,foldout};
+    const evidence={catalog,foldout,woodTraining};
     const reply=quizFollowup?knowledgeQuizAnswer(quizFollowup,evidence):knowledgeQuizReply(knowledgeQuiz!,evidence);
     const {error}=await admin.from('audit_logs').insert({actor_id:user.id,entity_type:'profile',entity_id:user.id,action,
      after_data:{operation:'enterprise_knowledge_quiz',question_count:reply.count,external_model_called:false},reason:'用可核对的公司和产品资料编制培训题'});

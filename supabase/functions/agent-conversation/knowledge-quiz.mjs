@@ -2,6 +2,7 @@ import {companyListingAnswer} from './company-listing-turn.mjs';
 import {foldoutFactReply,foldoutModelKey} from './catalog-foldout.mjs';
 import {trainingAnswer} from './training-answer.mjs';
 import {factChinese} from './catalog-fact-answer.mjs';
+import {quizConcept,steelQuizCandidates,steelQuizFocus} from './steel-quiz.mjs';
 
 const CREATE=/(?:准备|设计|编写|拟|出|给|列).{0,45}(?:问题|考题|练习题|知识题|测验|道[^，。？！]{0,30}题|个题)|出题/u;
 const COMPANY=/公司|企业|王力|WONLY/iu;
@@ -17,6 +18,7 @@ const CHINESE_DIGITS='零一二三四五六七八九';
 const MAX_QUESTIONS=24;
 const MAX_CONTEXT_LENGTH=500;
 const CONTEXT='knowledge-quiz:v1|';
+const STEEL_TOPIC_ID=/^st-(?:grade|core|hinge|pinch|power|release|lock|video):[A-Z0-9-]{2,25}$/u;
 const QUESTION_ID=/^(?:record|company-(?:date|founding|exchange|code|listing-review|factory-review|record-review)|wood-flat-structure|(?:offline|series|wg|wc|sl|sf|sc|sq):[A-Z0-9-]{2,25})$/u;
 export const QUIZ_WOOD_LOOKUP='平开木门的三项主要结构是什么';
 const WOOD_STRUCTURE=/平开(?:木)?门|结构|组成|门套/u;
@@ -35,7 +37,7 @@ function readQuizContext(history){
  const [position,list,extra]=context.slice(CONTEXT.length).split('|');
  const items=list?.split(',')||[];
  const cursor=Number(position);
- if(extra!==undefined||!items.length||items.length>MAX_QUESTIONS||!items.every(id=>QUESTION_ID.test(id))||
+ if(extra!==undefined||!items.length||items.length>MAX_QUESTIONS||!items.every(id=>QUESTION_ID.test(id)||STEEL_TOPIC_ID.test(id))||
    new Set(items).size!==items.length||!Number.isInteger(cursor)||cursor<0||cursor>items.length)return null;
  return {items,cursor};
 }
@@ -105,6 +107,11 @@ export function quizNeedsWoodTraining(request,followup){
  return request?.groups?.some(group=>group.label==='木门'&&(!group.focus||WOOD_STRUCTURE.test(group.focus)))||false;
 }
 
+export function quizNeedsSteelTraining(request,followup){
+ if(followup)return followup.items.some(id=>STEEL_TOPIC_ID.test(id));
+ return request?.groups?.some(group=>group.label==='钢质门')||false;
+}
+
 function businessCompanyQuiz(sources,company){
  const listing=candidate('company-listing-review',
   '同事把王力创立年份当成了上市年份。给客户的公司简介应该怎样更正？请说出创立年份、上市日期、交易所和股票代码。',
@@ -153,8 +160,9 @@ function quizCandidates({catalog,foldout},allModels=false){
  return {company,products};
 }
 
-function doorQuizCandidates({catalog,woodTraining},includeLegacy=false){
+function doorQuizCandidates({catalog,woodTraining,steelTraining},includeLegacy=false){
  const woodCraft=new Map(),woodGlass=new Map(),steel=new Map(),steelFinishes=new Map();
+ const steelRows=[];
  const catalogues={c1:'工程画册',c2:'零售画册',c3:'静音木门画册'};
  function add(pool,prefix,row,question,answer){
   const id=prefix+':'+foldoutModelKey(row.model);
@@ -171,7 +179,8 @@ function doorQuizCandidates({catalog,woodTraining},includeLegacy=false){
    if(glass)add(woodGlass,'wg',row,'遇到客户指定要中空玻璃时，应确认哪组可选玻璃规格？',`可选 ${glass[1]} mm + ${glass[2]}A + ${glass[3]} mm 中空玻璃。`);
    if(craft)add(woodCraft,'wc',row,'在静音木门画册中列出的超白玻璃厚度是多少？',`${craft[1]} mm。`);
   }
-  if(['security_door','smart_door'].includes(row.category)){
+  if(['security_door','smart_door'].includes(row.category)&&row.catalog!=='c3'){
+   steelRows.push(row);
    const panel=String(row.specs?.['Door leaf']||'');
    const thickness=panel.match(/^(\d+(?:\.\d+)?)\s*mm\s+(?:engraved\s+)?steel\s+(?:sheet|panel)\b/i);
    if(thickness)add(steel,'sl',row,'的钢质门扇面板厚度是多少？',`${thickness[1]} mm。`);
@@ -197,7 +206,7 @@ function doorQuizCandidates({catalog,woodTraining},includeLegacy=false){
  };
  return {
   木门:(structure?[structure,firstGlass,firstCraft,...moreCraft,...moreGlass]:[firstCraft,firstGlass,...moreCraft,...moreGlass]).filter(Boolean),
-  钢质门:[...steelFinishes.values(),comparison,...steel.values()].filter(Boolean),
+  钢质门:[...steelFinishes.values(),comparison,...steelQuizCandidates(steelRows,steelTraining).filter(item=>STEEL_TOPIC_ID.test(item.id)),...steel.values()].filter(Boolean),
  };
 }
 
@@ -210,6 +219,7 @@ function focusCandidates(group,items){
   钢质门:[[/厚度|多厚/u,/^(?:sl|sc):/], [/饰面|外观|仿铜/u,/^sq:/]],
  };
  const matched=fields[group.label]?.filter(([term])=>term.test(group.focus))||[];
+ if(group.label==='钢质门'&&!matched.length)return items.filter(item=>steelQuizFocus(group.focus,item));
  return matched.length?items.filter(item=>matched.every(([,id])=>id.test(item.id))):[];
 }
 
@@ -220,6 +230,7 @@ function canAppend(selected,item){
 export function knowledgeQuizReply(request,sources){
  const {company,products}=quizCandidates(sources);
  const selected=[];
+ const concepts=new Set();
  const groups=[],shortages=[];
  if(request.groups){
   const pools={企业:businessCompanyQuiz(sources,company),智能锁:products.map(item=>item.id.startsWith('offline:')?
@@ -227,11 +238,15 @@ export function knowledgeQuizReply(request,sources){
    ...doorQuizCandidates(sources)};
   for(const requested of request.groups){
    const {label,count,focus}=requested;
-   const group=focusCandidates(requested,pools[label]||[]).filter(item=>!selected.some(previous=>previous.id===item.id)).slice(0,count).filter(item=>{
-    if(!canAppend(selected,item))return false;
+   const group=[];
+   for(const item of focusCandidates(requested,pools[label]||[])){
+    if(group.length>=count)break;
+    const concept=quizConcept(item);
+    if(concepts.has(concept)||!canAppend(selected,item))continue;
+    concepts.add(concept);
     selected.push(item);
-    return true;
-   });
+    group.push(item);
+   }
    if(group.length)groups.push({label,items:group});
    if(group.length<count)shortages.push(`${label}${focus?`（${focus}）`:''}要求 ${count} 道，本次可提供 ${group.length} 道`);
   }
@@ -259,7 +274,7 @@ export function knowledgeQuizReply(request,sources){
 
 export function knowledgeQuizAnswer(turn,sources){
  const {company,products}=quizCandidates(sources,true);
- const doors=turn.items.some(id=>/^(?:wg|wc|sl|sf|sc|sq):|^wood-flat-structure$/u.test(id))?Object.values(doorQuizCandidates(sources,true)).flat():[];
+ const doors=turn.items.some(id=>/^(?:wg|wc|sl|sf|sc|sq):|^wood-flat-structure$/u.test(id)||STEEL_TOPIC_ID.test(id))?Object.values(doorQuizCandidates(sources,true)).flat():[];
  const candidates=new Map([...company,...businessCompanyQuiz(sources,company),...products,...doors].map(item=>[item.id,item]));
  const references=[];
  let cursor=turn.cursor;

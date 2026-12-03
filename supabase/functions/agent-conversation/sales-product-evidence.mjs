@@ -1,4 +1,4 @@
-import {materialModelCodes} from './product-input.mjs';
+import {exportModelCodes, materialModelCodes} from './product-input.mjs';
 
 const modelKey=value=>String(value||'').normalize('NFKC').toUpperCase().replace(/[\s_]/g,'').replace(/-G(?=\b)/g,'');
 const openField=/开孔(?:尺寸|图|位置|要求)?|门板打孔|钻孔(?:尺寸|图|位置|模板)/u;
@@ -30,7 +30,7 @@ export function salesProductEvidencePlan(question){
  const q=String(question||'');
  const models=materialModelCodes(q);
  if(models.length>1||/^[\s]*(?:物料|画册检索)[：:]|《[^》]+》|\bv\d+\b|\d{4}年(?:\d{1,2}月)?版/i.test(q))return null;
- const strictModel=q.match(/\b[A-Z]{1,4}\d{1,4}(?:\s?(?:Pro|Max|Lite|Plus))?-G\b/i)?.[0]||models[0]||'';
+ const strictModel=exportModelCodes(q)[0]||models[0]||'';
  const modelSearch=term=>[strictModel+' '+term,term];
  if(models.length===1&&/保修期|保修期限|质保期|保修多久/.test(q))return {kind:'warranty',model:strictModel,searches:modelSearch('保修期')};
  if(models.length===1&&/应急供电|紧急供电|应急电源|临时供电/.test(q))return {kind:'power',model:strictModel,searches:modelSearch('应急供电')};
@@ -38,7 +38,7 @@ export function salesProductEvidencePlan(question){
  if(!models.length&&/木门/.test(q)&&/清洁|擦拭/.test(q)&&/清洁|擦拭|保养/.test(q)&&/怎么|如何|核对原文|说明|操作/.test(q))return {kind:'care',searches:['木门 清洁','木门 保养','木门 维护说明']};
  if(!models.length&&/门/.test(q)&&/沿海|海边|靠海/.test(q)&&/腐蚀|盐雾|防腐/.test(q))return {kind:'coastal',searches:['防盗门 盐雾','防盗门 防腐','防盗门 沿海']};
  if(openField.test(q)&&/锁|开孔|打孔|钻孔/.test(q)){
-  return {kind:'opening',model:models[0]||'',searches:[...(models.length?[`${models[0]} 安装模板`]:[]),'开孔尺寸','钻孔模板']};
+  return {kind:'opening',model:strictModel,searches:[...(strictModel?[`${strictModel} 安装模板`]:[]),'开孔尺寸','钻孔模板']};
  }
  if(!models.length&&loiterField.test(q)&&/猫眼|检测|侦测/.test(q)&&!/^(?:物料\s*[:：])/.test(q)){
   return {kind:'loiter',model:models[0]||'',searches:['徘徊侦测','检测人体徘徊逗留']};
@@ -53,9 +53,9 @@ export function salesProductEvidenceReply(plan,responses){
  const matches=[];
  const field=evidenceFields[plan.kind]||(plan.kind==='opening'?openField:loiterField);
  const strictModel=['warranty','power'].includes(plan.kind);
- const requestedExport=strictModel&&/-G$/i.test(plan.model);
+ const requestedExport=(strictModel||plan.kind==='opening')&&/-G$/i.test(plan.model);
  const parseModels=value=>materialModelCodes(value).map(modelKey);
- const matchingExport=value=>!requestedExport||[...String(value).matchAll(/\b[A-Z]{1,4}\d{1,4}(?:\s?(?:Pro|Max|Lite|Plus))?-G\b/gi)].some(m=>modelKey(m[0])===wanted);
+ const matchingExport=value=>!requestedExport||exportModelCodes(value).some(model=>modelKey(model)===wanted);
  const wanted=modelKey(plan.model);
  for(const response of responses){
   if(response.status!=='available'||response.evidence_gate?.version!==1)continue;

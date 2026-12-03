@@ -1,3 +1,5 @@
+import {englishMaterial} from './material-directory.mjs';
+
 const FOLDER = '门窗画册';
 const CONTEXT = '物料：门窗画册';
 const SUBJECT = String.raw`(?:王力)?(?:智能)?门窗(?:的)?(?:相关(?:的)?)?`;
@@ -32,11 +34,14 @@ export function doorWindowCatalogueReply(data, {edition,english=false}) {
   for (const asset of data.assets) {
     const path = String(asset.relativePath || '').split('/');
     const name = String(asset.name || '').split('/').at(-1);
-    const language=String(asset.language||'');
-    const englishPath=/(?:英文|英语|English|(?:^|[ /_.-])en(?:[ /_.-]|$))/i.test(path.join('/')+' '+language);
-    if (english&&!englishPath) continue;
     const inFolder=path.slice(0,-1).some(folder=>folder===FOLDER || english&&/门窗.*(?:画册|catalog)/i.test(folder));
-    const namedEnglish=english&&/door[s ]*.{0,16}window|window[s ]*.{0,16}door/i.test(name)&&/catalog(?:ue)?|brochure/i.test(name);
+    const catalogueName=/(?:catalog(?:ue)?|brochure|画册|图册|样册)/i.test(name);
+    const doorWindowName=/门窗|door[s ]*.{0,16}window|window[s ]*.{0,16}door/i.test(name);
+    const exportProject=english&&/WONLY Project Solutions/i.test(name)&&/海外工程画册/.test(name);
+    const namedCatalogue=english&&catalogueName&&doorWindowName&&!/VI手册|门店SI|设计需求/.test(name);
+    const namedEnglish=english&&(namedCatalogue||exportProject);
+    const languageEvidence=exportProject ? {...asset,language:asset.language||'English'} : asset;
+    if (english&&(!englishMaterial(languageEvidence,name,path.join('/'))||/预览|草稿|preview|draft/i.test(name))) continue;
     if (asset.isCurrentVersion !== true || asset.type !== '文档' || !ASSET_ID.test(asset.id) ||
         (!inFolder&&!namedEnglish) || path.at(-1) !== name || !/\.pdf$/i.test(name) ||
         (edition && !name.includes(edition))) continue;
@@ -44,7 +49,9 @@ export function doorWindowCatalogueReply(data, {edition,english=false}) {
   }
   const materials = [...files.values()].sort((a,b)=>a.name.localeCompare(b.name,'zh-CN'));
   const answer = materials.length
-    ? `有，物料库「${FOLDER}」文件夹里找到了${materials.length}份${english?'英文':''}${edition || ''}画册，可打开下方文件卡片查看或下载。`
-    : `在你有权访问的「${FOLDER}」文件夹里，暂未找到${english?'英文':''}${edition || ''}画册。`;
+    ? english ? `找到${materials.length}份相关的英文${edition || ''}画册，可打开文件卡片查看或下载。`
+      : `有，物料库「${FOLDER}」文件夹里找到了${materials.length}份${edition || ''}画册，可打开下方文件卡片查看或下载。`
+    : english ? `这次在你有权访问的物料库中暂未找到匹配的英文${edition || ''}门窗画册。`
+      : `在你有权访问的「${FOLDER}」文件夹里，暂未找到${edition || ''}画册。`;
   return {answer,materials,context:{route:'materials',material_question:CONTEXT}};
 }

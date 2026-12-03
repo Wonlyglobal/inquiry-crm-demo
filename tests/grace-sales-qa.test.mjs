@@ -66,16 +66,18 @@ test('sales file requests are restricted to the requested formats and metadata',
  const logo=materialDirectoryRequest('王力的 WONLY 金色 Logo 有原图吗？');
  const fold=materialDirectoryRequest('发我最新版的英文智能锁折页。');
  const image=materialDirectoryRequest('有 S60Max-G 的产品图，可以下载吗？');
- const d={status:'available',assets:[asset('王力学校门画册.pdf',1,'文档'),asset('智能锁安装.mp4',2,'视频'),asset('WONLY金色Logo.svg',3,'图片'),asset('WONLY智能锁折页.pdf',4,'文档','最新画册-英文'),asset('S60Max产品图.jpg',5,'图片'),asset('S60产品图.jpg',6,'图片')]};
- assert.deepEqual([video,logo,fold,image].map(req=>materialDirectoryReply([d],req).materials.map(a=>a.name)),[['智能锁安装.mp4'],['WONLY金色Logo.svg'],['WONLY智能锁折页.pdf'],['S60Max产品图.jpg']]);
+ const d={status:'available',assets:[asset('王力学校门画册.pdf',1,'文档'),asset('智能锁安装.mp4',2,'视频'),asset('WONLY金色Logo.svg',3,'图片'),asset('WONLY智能锁折页_Print.pdf',4,'文档','最新画册-英文'),asset('S60Max产品图.jpg',5,'图片'),asset('S60产品图.jpg',6,'图片')]};
+ assert.deepEqual([video,logo,fold,image].map(req=>materialDirectoryReply([d],req).materials.map(a=>a.name)),[['智能锁安装.mp4'],['WONLY金色Logo.svg'],['WONLY智能锁折页_Print.pdf'],['S60Max产品图.jpg']]);
 });
 test('cut-out queries exclude front-panel dimensions and loitering claims require an excerpt',()=>{
- const work=asset('S60Max安装.pdf',1,'文档');
+ const work=asset('S60Max-G安装.pdf',1,'文档');
  const wrap=text=>[{status:'available',evidence_gate:{version:1},assets:[{...work,document:{pages:[{page:2,chunks:[text]}]}}]}];
  const plan=salesProductEvidencePlan('S60Max-G 的安装开孔尺寸是多少？');
  const miss=salesProductEvidenceReply(plan,wrap('前面板尺寸 425.2 × 84.7 × 54mm'));
  assert.equal(miss.status,'not_found');
  assert.doesNotMatch(miss.answer,/425\.2/);
+ assert.match(miss.answer,/S60Max-G/);
+ assert.equal(salesProductEvidenceReply(plan,wrap('开孔尺寸 25 mm。').map(r=>({...r,assets:r.assets.map(a=>({...a,name:'S60Max安装.pdf'}))}))).status,'not_found');
  assert.match(salesProductEvidenceReply(plan,wrap('开孔尺寸 25 mm。')).answer,/25 mm[\s\S]*第 2 页/);
  const loiter=salesProductEvidencePlan('检测到有人在门口徘徊时，猫眼会怎么做？');
  assert.doesNotMatch(salesProductEvidenceReply(loiter,wrap('无相关参数')).answer,/录像.*10|推送.*15/);
@@ -157,6 +159,12 @@ test('file language, original asset and project geography are checked before ans
   doc('Door and Window Catalogue.pdf',2,'门窗画册/English/Door and Window Catalogue.pdf')
  ]},english);
  assert.deepEqual(res.materials.map(m=>m.name),['Door and Window Catalogue.pdf']);
+ const offFolder=doorWindowCatalogueReply({status:'available',assets:[
+  {...doc('门窗英文画册.pdf',5,'海外/门窗英文画册.pdf'),language:'English'},
+  {...doc('门窗英文画册_预览.pdf',6,'海外/门窗英文画册_预览.pdf'),language:'English'},
+  {...doc('门窗画册_孟加拉语.pdf',7,'海外/英语/门窗画册_孟加拉语.pdf'),language:'English'}
+ ]},english);
+ assert.deepEqual(offFolder.materials.map(m=>m.id),['00000000-0000-4000-8000-000000000005']);
  const license=materialDirectoryReply([{status:'available',assets:[asset('王力门业营业执照.jpg',3,'图片'),asset('营业执照模板.doc',4,'文档')]}],materialDirectoryRequest('发我王力门业的营业执照。'));
  assert.deepEqual(license.materials.map(m=>m.name),['王力门业营业执照.jpg']);
  const q='客户问王力有没有英国项目案例，能给我可引用的出处吗？';

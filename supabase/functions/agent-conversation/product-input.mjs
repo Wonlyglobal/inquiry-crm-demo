@@ -25,6 +25,13 @@ export function modelCodes(value){
   if(!out.includes(code))out.push(code);
  }return out.slice(0,4);
 }
+// Keep the official export suffix for display and strict edition checks.
+export function exportModelCodes(value) {
+ const q=normalizeProductInput(value);
+ return [...new Set(Array.from(q.matchAll(/\b([A-Z]{1,4}\d{1,4}[A-Z]?(?:\s+(?:Pro|Max|Plus|Ultra|Lite|Basic|Standard))?)[\s_]*[-–—]G(?![A-Z0-9])/gi), match=>
+  match[1].replace(/\s+(\w+)/,(_,tier)=>tier[0].toUpperCase()+tier.slice(1).toLowerCase())+'-G'
+ ).map(code=>code.replace(/^[a-z]+/i,prefix=>prefix.toUpperCase())))];
+}
 export const bareModel=value=>/^\s*[A-Za-z]{1,3}\d{2,4}[A-Za-z]?(?:[ \t_-]*(?:pro|max|plus|ultra|lite|basic|standard))?\s*[。？！!?]*$/i.test(normalizeProductInput(value));
 
 // Requested dimensions only; these labels never infer product facts or model aliases.

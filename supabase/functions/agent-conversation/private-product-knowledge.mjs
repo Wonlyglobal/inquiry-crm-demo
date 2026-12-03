@@ -1,7 +1,7 @@
 import {woodTrainingQuestion} from './document-topic.mjs';
 import {correctedProductQuestion} from './product-model-clarification.mjs';
 // Original-owner RPC only. Native private excerpts never enter a provider or speech prompt.
-import {materialModelCodes,materialVersion,normalizeProductInput,materialFields} from './product-input.mjs';
+import {exportModelCodes,materialModelCodes,materialVersion,normalizeProductInput,materialFields} from './product-input.mjs';
 import {nativeProductEvidence} from './product-native-evidence.mjs';
 
 const canonical=s=>String(s||'').normalize('NFKC').toUpperCase().replace(/[\s_/.-]+/g,'');
@@ -26,13 +26,15 @@ export function nativeProductTurn(question,history=[]){
  const prior=latest.startsWith(prefix)?latest:null;
  if(models.length===1&&((parameter.test(q)||fieldQuestion)||prior&&q.length<=100&&/^(?:换成|改为|再看|那)/.test(q))){
   const edition=materialVersion(q)||(prior&&/^(?:换成|改为|再看|那)/.test(q)?materialVersion(prior):'')||'';
-  return {model:models[0],edition,question:models[0]+(edition?' '+edition:'')+'；'+q};
+  const model=exportModelCodes(q)[0]||models[0];
+  return {model,edition,question:model+(edition?' '+edition:'')+'；'+q};
  }
  if(!prior||models.length||q.length>100||!(parameter.test(q)||fieldQuestion)||! /^(?:请问|请|那么|那|它|这款|这个|还有|再|来源|出处|原文|证据|缺口|前面板|后面板|front panel|rear panel|back panel|门厚|厚度|多厚|安装|供电|电池|尺寸|材质|功能|配置|参数|质保|保修|认证|颜色|隔音|隔声|适用|用什么|什么材料|怎么|哪些|what|and|how|battery|power|material|warranty|size|dimensions?|source|reference)/i.test(q))return null;
  const priorQ=prior.slice(prefix.length),previous=materialModelCodes(priorQ);
  if(previous.length!==1)return null;
  const edition=materialVersion(q)||materialVersion(priorQ)||'';
- return {model:previous[0],edition,question:(previous[0]+(edition?' '+edition:'')+'；'+q).slice(0,475)};
+ const model=exportModelCodes(priorQ)[0]||previous[0];
+ return {model,edition,question:(model+(edition?' '+edition:'')+'；'+q).slice(0,475)};
 }
 
 export function nativeSources(materials){

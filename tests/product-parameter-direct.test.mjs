@@ -12,3 +12,11 @@ test('bounded unread candidates are distinguished from connection failure in con
  const r=nativeProductAnswer({facts:[],receipts:[],retrieval_incomplete:true,gaps:['private_product_source_limit']},{model:'TEST80 PRO',question:'供电'});
  assert.match(r.answer,/超过5个/);assert.doesNotMatch(r.answer,/连接失败|本次资料读取未完成/);assert.ok(r.answer.length<250);
 });
+
+test('explicit export model stays in native parameter lookups, gaps, and follow-ups',()=>{
+ const initial=nativeProductTurn('TEST80Max-G 的液压泵参数是什么？');
+ assert.equal(initial.model,'TEST80Max-G');
+ assert.match(nativeProductAnswer({facts:[],gaps:[]},initial).answer,/^TEST80Max-G/);
+ assert.equal(nativeProductTurn('那供电呢',['私有产品：'+initial.question]).model,'TEST80Max-G');
+ assert.equal(nativeProductTurn('TEST80 Max 的参数是什么？').model,'TEST80 MAX');
+});

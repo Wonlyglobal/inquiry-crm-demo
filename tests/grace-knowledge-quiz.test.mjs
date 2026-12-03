@@ -80,3 +80,35 @@ test('unavailable sources, out-of-range numbers and a new topic never substitute
  assert.equal(knowledgeQuizFollowup('第一题答案是什么？',['knowledge-quiz:v1|0|forged']),null);
  assert.equal(knowledgeQuizFollowup('第一题答案是什么？',['knowledge-quiz:v1|0|series:S60MAX-G,series:S60MAX-G']),null);
 });
+
+const mixedQuiz='准备2个关于企业的问题，2个智能锁，2个木门和2个钢质门的产品知识问题';
+const doorProducts=[
+ {model:'WL-LHJ001',category:'wooden_door',catalog:'c3',page:39,specs:{Craft:'8mm Ultra-Clear Double-Sided Sandblast'}},
+ {model:'WL-ZT001',category:'wooden_door',catalog:'c3',page:40,specs:{'Glass option':'5mm+15A+5mm hollow glass available'}},
+ {model:'X50 Max',category:'smart_door',catalog:'c2',page:17,specs:{'Door leaf':'1.0mm Steel Sheet with Copper-Look Finish'}},
+ {model:'X50 Pro',category:'smart_door',catalog:'c2',page:18,specs:{'Door leaf':'1.5 mm engraved steel panel'}},
+ {model:'L5601',category:'security_door',catalog:'c2',page:25,specs:{'Door leaf':'4.0 mm aluminium panel','Lock body':'stainless steel'}},
+];
+
+test('honors four requested counts and preserves the eight positions for follow-ups',()=>{
+ const sources={catalog:{...catalog,products:doorProducts},foldout};
+ for(const prompt of [mixedQuiz,'准备企业、智能锁、木门和钢制门各两道知识题',
+  '出题：企业2道、智能锁2道、木门2道、钢质门2道']){
+  const request=knowledgeQuizRequest(prompt);
+  assert.deepEqual(request,{count:8,answers:false,groups:['企业','智能锁','木门','钢质门'].map(label=>({label,count:2}))});
+  const quiz=knowledgeQuizReply(request,sources);
+  assert.equal(quiz.count,8);
+  assert.match(quiz.answer,/企业\n1\.[^\n]+\n2\.[^\n]+\n\n智能锁\n3\.[^\n]+\n4\.[^\n]+\n\n木门\n5\.[^\n]+\n6\.[^\n]+\n\n钢质门\n7\.[^\n]+\n8\.[^\n]+/u);
+  assert.doesNotMatch(quiz.answer,/L5601|参考答案/u);
+  const answers=knowledgeQuizAnswer(knowledgeQuizFollowup('第五题答案、第八题答案',[quiz.context]),sources);
+  assert.match(answers.answer,/第 5 题.*8 mm[\s\S]*第 8 题.*1\.5 mm[\s\S]*静音木门画册 PDF第39页[\s\S]*零售画册 PDF第18页/);
+ }
+});
+
+test('reports gaps by group instead of filling them with other categories',()=>{
+ const request=knowledgeQuizRequest(mixedQuiz+'，附答案');
+ const result=knowledgeQuizReply(request,{catalog:{...catalog,products:doorProducts.slice(0,1)},foldout});
+ assert.equal(result.count,5);
+ assert.match(result.answer,/木门要求 2 道，本次可提供 1 道；钢质门要求 2 道，本次可提供 0 道/u);
+ assert.match(result.answer,/参考答案[\s\S]*第 5 题 静音木门画册 PDF第39页/u);
+});

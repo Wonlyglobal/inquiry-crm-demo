@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {knowledgeQuizRequest,knowledgeQuizReply} from '../supabase/functions/agent-conversation/knowledge-quiz.mjs';
+import {knowledgeQuizRequest,knowledgeQuizReply,knowledgeQuizFollowup,knowledgeQuizAnswer} from '../supabase/functions/agent-conversation/knowledge-quiz.mjs';
+
+import {nextMaterialHistory} from '../assets/agent-question-plan.mjs';
 
 const catalog={facts:[
  {topic:'founding',catalog:'c2',page:3,zh:'成立于1996年。'},
@@ -46,4 +48,35 @@ test('answering an existing question, named documents and competitor requests st
   '根据《公司和产品知识.pdf》出五道题','给我列五道关于竞品公司和产品的问题']){
   assert.equal(knowledgeQuizRequest(q),null,q);
  }
+});
+
+test('numbered follow-ups retain the same quiz across the actual client history contract',()=>{
+ const sources={catalog,foldout};
+ const quiz=knowledgeQuizReply({count:5,answers:false},sources);
+ const contextFor=reply=>nextMaterialHistory({provider:'internal',context:{route:'conversation',material_question:reply.context}});
+ const first=knowledgeQuizAnswer(knowledgeQuizFollowup('第一题答案是什么？',contextFor(quiz)),sources);
+ assert.match(first.answer,/第 1 题.*最长时间技术性开锁[\s\S]*第 1 页/);
+ assert.doesNotMatch(first.answer,/微信小程序离线码/);
+ const second=knowledgeQuizAnswer(knowledgeQuizFollowup('第二题呢？',contextFor(first)),sources);
+ assert.match(second.answer,/第 2 题.*微信小程序离线码[\s\S]*第 2 页/);
+ const third=knowledgeQuizAnswer(knowledgeQuizFollowup('接着答下一题',contextFor(second)),sources);
+ assert.match(third.answer,/第 3 题.*2021年2月24日[\s\S]*零售画册 PDF第3页/);
+ const multiple=knowledgeQuizAnswer(knowledgeQuizFollowup('第一题答案是什么，第二题答案是什么，以此回复',contextFor(quiz)),sources);
+ assert.match(multiple.answer,/第 1 题.*最长时间技术性开锁[\s\S]*第 2 题.*微信小程序离线码/);
+});
+
+test('unavailable sources, out-of-range numbers and a new topic never substitute a different answer',()=>{
+ const quiz=knowledgeQuizReply({count:5,answers:false},{catalog,foldout});
+ const history=[quiz.context];
+ const changed={...foldout,products:[{...foldout.products[0],model:'S70Max-G'},...foldout.products]};
+ const fourth=knowledgeQuizAnswer(knowledgeQuizFollowup('第4题的答案',history),{catalog,foldout:changed});
+ assert.match(fourth.answer,/第 4 题.*S60Max-G 属于 4\.0/);
+ assert.doesNotMatch(fourth.answer,/S70Max-G/);
+ const absent=knowledgeQuizAnswer(knowledgeQuizFollowup('第二题答案',history),{catalog,foldout:null});
+ assert.match(absent.answer,/第 2 题的资料暂时无法核对/);
+ assert.match(knowledgeQuizAnswer(knowledgeQuizFollowup('第六题答案',history),{catalog,foldout}).answer,/共 5 道/);
+ assert.equal(knowledgeQuizFollowup('第一题答案是什么？',[]),null);
+ assert.equal(knowledgeQuizFollowup('第一题答案是什么？',[quiz.context,'新话题']),null);
+ assert.equal(knowledgeQuizFollowup('第一题答案是什么？',['knowledge-quiz:v1|0|forged']),null);
+ assert.equal(knowledgeQuizFollowup('第一题答案是什么？',['knowledge-quiz:v1|0|series:S60MAX-G,series:S60MAX-G']),null);
 });

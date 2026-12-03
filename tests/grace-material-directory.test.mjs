@@ -79,7 +79,8 @@ test('installation question excludes settings and product images preserve export
  const housing=asset('T123_面板安装_EN.mp4',1,'视频',{relativePath:'智能锁安装/T123_面板安装_EN.mp4'});
  const setup=asset('T123_系统设置.mp4',2,'视频',{relativePath:'智能锁安装/T123_系统设置.mp4'});
  const app=asset('T123_应用安装和配网.mp4',3,'视频',{relativePath:'智能锁安装/T123_应用安装和配网.mp4'});
- assert.deepEqual(reply([available([housing,setup,app])],install).materials.map(file=>file.id),[housing.id]);
+ const prep=asset('T123_安装前准备工作_EN.mp4',8,'视频',{relativePath:'智能锁安装/T123_安装前准备工作_EN.mp4'});
+ assert.deepEqual(reply([available([housing,setup,app,prep])],install).materials.map(file=>file.id),[housing.id]);
  const product=plan('有 T123Max-G 的产品图，可以下载吗？');
  assert.ok(product.queries.includes('T123Max-G'));
  assert.ok(product.queries.includes('T123Max'));

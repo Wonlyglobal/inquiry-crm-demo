@@ -4,6 +4,7 @@ const ID_PATTERN = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const CATALOGUE_NAME = /画册|图册|样册|catalog(?:ue)?|brochure/i;
 const PRODUCT_IMAGE_NAME = /产品(?:图|照片|图片)|产品外观|外观图|产品实拍/;
 const HARDWARE_INSTALLATION = /安装|装配|installation|installing|mounting/i;
+const INSTALLATION_PREP = /安装前.{0,6}(?:准备|检查|确认)|(?:pre[ -]?installation|before installation).{0,12}(?:prepar|check)|pre[ -]?installation/i;
 const OPERATION_TUTORIAL = /菜单|设置|配网|绑定|调试|改密|录入|操作演示|\b(?:settings?|setup|menu|pairing|configuration)\b/i;
 const PHYSICAL_STEP = /(?:面板|锁体|锁芯|锁舌|导向片|螺丝|门板|开孔).{0,8}(?:安装|装配)|(?:安装|装配).{0,8}(?:面板|锁体|锁芯|锁舌|导向片|螺丝|门板)|(?:panel|lock body|cylinder|latch).{0,12}(?:installation|mounting)/i;
 const ENGLISH = /英文|英语|english|(?:^|[ /_.-])en(?:[ /_.-]|$)/i;
@@ -80,7 +81,8 @@ function matches(asset, name, request) {
     &&/logo|标识|标志/i.test(name)&&/wonly|王力/i.test(identity)&&(!request.gold||/金|gold/i.test(identity));
   if(request.kind==='install_video'){
     return (asset.type==='视频'||/\.(?:mp4|mov|m4v|webm)$/i.test(name))
-      &&HARDWARE_INSTALLATION.test(name)&&(!OPERATION_TUTORIAL.test(name)||PHYSICAL_STEP.test(name))
+      &&HARDWARE_INSTALLATION.test(name)&&!INSTALLATION_PREP.test(name)
+      &&(!OPERATION_TUTORIAL.test(name)||PHYSICAL_STEP.test(name))
       &&(!request.lock||/智能锁|门锁|smart.?lock/i.test(identity)||PHYSICAL_STEP.test(name)&&modelCodes(name).length>0);
   }
   const stem = name.replace(IMAGE_EXTENSION,'');

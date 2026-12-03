@@ -11,13 +11,20 @@ export function companyListingTurn(question,history=[]){
   if(!/^(?:那|它|这家公司|股票代码|证券代码|上市时间|上市年份|交易所|后面帮我查一下它的)/u.test(q)||!OWN.test(previous)||FOREIGN.test(previous)||
    !/上市|股票代码|(?:什么时候|何时|哪年|哪一年)成立|成立(?:时间|日期|年份)/u.test(previous))return null;
  }
- const field=/代码|编号/u.test(q)?'code':WHEN.test(q)?'date':/交易所|上市在哪/u.test(q)?'exchange':'date';
+ const field=/代码|编号/u.test(q)?WHEN.test(q)?'date_and_code':'code':WHEN.test(q)?'date':/交易所|上市在哪/u.test(q)?'exchange':'date';
  return {field,context:`公司资料：王力${field==='code'?'股票代码':field==='exchange'?'上市交易所':'上市时间'}`};
 }
 
 export function companyListingAnswer(turn,catalog){
  const row=(catalog?.facts||[]).find(r=>r.topic==='listing'&&r.catalog==='c2'&&Number.isInteger(r.page)&&r.page>0);
  const text=String(row?.zh||'');
+ if(turn.field==='date_and_code'){
+  const date=text.match(/(\d{4}年\d{1,2}月\d{1,2}日|\d{4}年)(?=[^。]{0,45}上市)/u)?.[1];
+  const code=text.match(/股票代码\s*[：:]?\s*(\d{6})/u)?.[1];
+  if(!date&&!code)return '本次暂未取得可引用的王力上市资料。';
+  const answer=[date?`王力安防于 ${date} 上市。`:'这次没查到可核对的上市日期。',code?`股票代码为 ${code}。`:'这次没查到可核对的股票代码。'].join('');
+  return `${answer}\n出处：零售画册 PDF第${row.page}页。`;
+ }
  const value=turn.field==='code'?text.match(/股票代码\s*[：:]?\s*(\d{6})/u)?.[1]
   :turn.field==='exchange'?text.match(/(?:在|于)([^，。；]{2,30}交易所[^，。；]{0,12}?)上市/u)?.[1]
   :text.match(/(\d{4}年\d{1,2}月\d{1,2}日)/u)?.[1];

@@ -88,6 +88,8 @@ test('brand directory answers list brand and localized indexed markets',()=>{
  assert.equal(intent.directory,true);
  const answer=competitorAnswer(intent);
  assert.match(answer,/ASSA ABLOY｜阿拉伯联合酋长国/);
- assert.doesNotMatch(answer,/https:|原文：|耐火等级|访问/);
+ assert.doesNotMatch(answer.split('出处：')[0],/https:|原文：|耐火等级|访问/);
+ assert.match(answer,/出处：https:\/\//);
+ assert.equal(competitorIntent('给我列王力的海外竞品，只要品牌和所对应的市场国家。').directory,true);
  assert.equal(competitorIntent('沙特防火门竞品有哪些耐火等级').directory,undefined);
 });

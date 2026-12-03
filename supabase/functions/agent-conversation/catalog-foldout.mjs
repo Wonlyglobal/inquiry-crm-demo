@@ -24,6 +24,24 @@ export function matchFoldoutFeatures(foldout,model){
  return selected?foldout.products.filter(row=>typeof row?.model==='string'&&foldoutModelKey(row.model)===foldoutModelKey(selected.model)):null;
 }
 
+export function foldoutAliasQuestion(value){
+ const q=String(value||'').normalize('NFKC');
+ if(!/什么关系|同一个型号|同一款|同款|是否一样/u.test(q))return null;
+ const pairs=[...q.matchAll(/\b([A-Z]{1,4}\d{1,4}(?:\s?(?:Pro|Max|Lite|Plus))?)(-G)?\b/gi)];
+ if(pairs.length!==2)return null;
+ const [a,b]=pairs;
+ if(Boolean(a[2])===Boolean(b[2])||foldoutModelKey(a[1])!==foldoutModelKey(b[1]))return null;
+ return a[2]?b[1]:a[1];
+}
+
+export function foldoutAliasReply(foldout,oldModel){
+ const matches=matchFoldoutFeatures(foldout,oldModel);
+ if(!matches)return '当前没有可核对的正式折页条目，暂不能确认这两个名称的对应关系。';
+ const formal=matches[0].model;
+ const pages=[...new Set(matches.map(row=>row.page))].join('、');
+ return `旧画册里写作 ${oldModel}，正式海外折页写作 ${formal}。这是同一基础型号的新旧命名。具体配置按各自版本核对。\n出处：《${foldout.file.name}》第 ${pages} 页。`;
+}
+
 export function foldoutNamingQuestion(value){
  const q=String(value||'').normalize('NFKC');
  return /(?:智能锁|型号|海外版)/u.test(q)&&/(?:型号.*(?:命名|后缀)|(?:命名|后缀).*规则|[-－]G.{0,10}(?:什么意思|是什么意思|表示什么|代表什么)|(?:海外版|海外型号).{0,20}(?:都加|都带|后缀|怎么命名))/iu.test(q);

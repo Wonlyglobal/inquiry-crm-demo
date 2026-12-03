@@ -202,6 +202,11 @@ test('Grace conversation renders available file controls even when a timeline en
 
 test('conversational framing keeps the business subject, explicit source text and new-topic boundary',()=>{
  assert.deepEqual(questionScope('请问，发我王力门业的营业执照，请直接给简洁结果？'),{question:'发我王力门业的营业执照',newTopic:false});
+ for(const punctuation of ['？','?','！','!']){
+  const dateQuestion=questionScope('向领导汇报前，上个月询盘按国家分布怎样'+punctuation+'请直接给简洁结果。').question;
+  assert.equal(dateQuestion,'上个月询盘按国家分布怎样');
+  assert.equal(crmStatisticQuestion(dateQuestion,now).period.start,'2026-10-31T16:00:00.000Z');
+ }
  const checkout='有没有门窗英文画册？';
  for(const intro of ['麻烦确认一下，','给销售同事做交接，需要确认：','要给业务同事准备资料，']){
   assert.equal(questionScope(intro+checkout).question,checkout);

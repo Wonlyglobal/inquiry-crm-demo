@@ -32,3 +32,10 @@ test('comparison does not masquerade as model identity',()=>{for(const q of ['A1
 test('selecting a model after factual clarification retains only requested fields',()=>{assert.equal(correctedProductQuestion('A123 Pro',['事实核对：A123Z就是A123 Pro吗；那认证呢']),'A123 PRO；认证');assert.equal(correctedProductQuestion('B456',['事实核对：A123Z就是A123 Pro吗；那认证呢']),'B456；认证');assert.equal(correctedProductQuestion('A123 Pro',['无关话题']),null);});
 
 test('short English followups retain the latest product scope',()=>{for(const q of ['certification','what about certification','and warranty']){const scope=factualScope(q,['事实核对：A123Z same as A123 Pro']);assert.equal(scope.clarifyModel,true);assert.ok(scope.fields.length);}});
+
+test('missing evidence retains the explicitly requested export model',()=>{
+ const scope=factualScope('某款 T123Max-G 的产品资料是什么？');
+ assert.deepEqual(scope.models,['T123Max-G']);
+ assert.match(factualGap(scope).answer,/^T123Max-G/);
+ assert.match(factualGap(factualScope('T123-G 的尺寸')).answer,/^T123-G/);
+});

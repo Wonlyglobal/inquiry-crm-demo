@@ -1,4 +1,4 @@
-import {materialModelCodes,materialFields} from './product-input.mjs';
+import {exportModelCodes,materialModelCodes,materialFields} from './product-input.mjs';
 // This is a deny-fallback boundary, not a source of facts or a fuzzy model resolver.
 // Only query selectors are retained; internal answers never enter model history.
 const OWN=/王力|wonly|wangli|我司|我们公司|本公司/i;
@@ -9,7 +9,9 @@ const productCodes=q=>materialModelCodes(q).filter(s=>/^[A-Z]{1,3}\d{2,4}[A-Z]?(
 export function factualScope(question,history=[]){
  const q=String(question||'').normalize('NFKC').trim();
  const prior=String(history.at(-1)||'').replace(/^事实核对：/,'');
- const codes=productCodes(q);
+ const exports=exportModelCodes(q);
+ const exportBases=new Set(exports.map(code=>code.slice(0,-2).toUpperCase().replace(/\s/g,'')));
+ const codes=[...productCodes(q).filter(code=>!exportBases.has(code.replace(/[ _-]/g,''))),...exports];
  if(codes.length)return {topic:'product',question:q,models:codes,fields:materialFields(q),relation:codes.length>1&&RELATION.test(q)};
  if(OWN.test(q)&&FACT.test(q))return {topic:'company',question:q,models:[],fields:materialFields(q)};
  // Never recover an old subject across an intervening unrelated turn.

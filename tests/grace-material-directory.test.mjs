@@ -85,7 +85,7 @@ test('installation question excludes settings and product images preserve export
  assert.ok(product.queries.includes('T123Max'));
  const legacy=asset('T123MAX.png',4,'图片',{relativePath:'产品图（较新）/T123max/T123MAX.png'});
  const prize=asset('T123MAX-产品设计奖项.jpg',5,'图片',{relativePath:'产品图/T123MAX-产品设计奖项.jpg'});
- const official=asset('T123Max-G-正面.jpg',6,'图片',{relativePath:'产品图/T123Max-G-正面.jpg'});
+ const official=asset('T123Max-G_Studio_HD_3600x4800.png',6,'图片',{relativePath:'待整理/T123Max-G_Studio_HD_3600x4800.png'});
  const first=reply([available([legacy,prize])],product);
  assert.deepEqual(first.materials.map(file=>file.id),[legacy.id]);
  assert.match(first.answer,/T123Max-G 的海外版外观仍需核对/);

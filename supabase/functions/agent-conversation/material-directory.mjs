@@ -15,7 +15,7 @@ const REQUESTED_VIEW = [
   ['正面',/正面|\bfront\b/i], ['背面',/背面|\b(?:back|rear)\b/i],
   ['侧面',/侧面|\bside\b/i], ['白底',/白底|纯白背景|white.background/i],
 ];
-const IMAGE_VIEW = /(?:正面|背面|侧面|白底|俯视|实拍|外观)(?:图|照)?|(?:^|[ _.-])(?:front|rear|side|render|packshot)(?:[ _.-]|$)/i;
+const IMAGE_VIEW = /(?:正面|背面|侧面|白底|俯视|实拍|外观)(?:图|照)?|(?:^|[ _.-])(?:front|rear|side|render|packshot|studio)(?:[ _.-]|$)/i;
 
 export function englishMaterial(asset, name, path) {
   if (OTHER_LANGUAGE.test(name) || OTHER_LANGUAGE.test(asset.language)) return false;

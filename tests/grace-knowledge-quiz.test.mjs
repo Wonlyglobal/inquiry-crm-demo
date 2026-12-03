@@ -202,3 +202,42 @@ test('twelve steel door questions use each concept once across models and source
  assert.match(all.answer,/钢质门培训\.pptx》第 5 页、零售画册 PDF第17页/u);
  assert.equal(knowledgeQuizReply(request,{...sources,steelTraining:[{...training,evidence_gate:null}]}).count,6);
 });
+
+
+test('mixed ten-question quizzes retain the two English scenarios and resolve all ten answers individually',()=>{
+ const sources={catalog:{...catalog,products:doorProducts},foldout,woodTraining};
+ const prompts=[
+  '请给业务员出一套10道测验题：企业2道、智能锁2道、木门2道、钢质门2道。第9、10题考门锁专业英文词义，第9题用 60 mm backset 的情境，问从哪里量到哪里；第10题用 Make sure the deadbolt fully extends into the strike plate. 问其中两个术语的意思。只给题目。',
+  '出题：企业2道、智能锁2道、木门2道、钢质门2道，再加两道门锁相关英文题。只给题目。',
+  mixedQuiz+'，门锁英文术语2道，只给题目。',
+  '出题：企业2道、智能锁2道、木门2道、钢质门2道、2道智能锁英文术语。只给题目。',
+ ];
+ for(const prompt of prompts){
+  const request=knowledgeQuizRequest(prompt);
+  assert.equal(request?.count,10,prompt);
+  assert.deepEqual(request.groups.at(-1),{label:'门锁英文',count:2});
+  assert.equal(request.answers,false);
+  const quiz=knowledgeQuizReply(request,sources);
+  assert.equal(quiz.count,10);
+  assert.match(quiz.answer,/门锁英文\n9\. 客户说.*60 mm backset[\s\S]*\n10\. 安装说明.*deadbolt fully extends into the strike plate/u);
+  assert.doesNotMatch(quiz.answer,/参考答案|出处：/u);
+  let reply=quiz;
+  for(const [index,number] of [...'一二三四五六七八九十'].entries()){
+   const history=nextMaterialHistory({provider:'internal',context:{route:'conversation',material_question:reply.context}});
+   reply=knowledgeQuizAnswer(knowledgeQuizFollowup(`第${number}题答案是什么`,history),sources);
+   assert.equal(reply.count,1);
+   assert.ok(reply.answer.startsWith(`第 ${index+1} 题`));
+   assert.match(reply.answer,/出处：/u);
+   if(index===8)assert.match(reply.answer,/锁距.*门扇的锁边水平量到把手方轴的中心线.*锁芯中心线.*型号的安装图[\s\S]*Windsor.*第 1 页/u);
+   if(index===9)assert.match(reply.answer,/方舌.*门框上的锁扣板.*完全伸入锁扣板的孔内[\s\S]*Schlage Touch BE375.*第 3 页/u);
+  }
+ }
+ assert.equal(knowledgeQuizRequest('给我出两道英文词汇题'),null);
+});
+
+test('a stated total cannot silently disappear when fewer categories were allocated',()=>{
+ const request=knowledgeQuizRequest('请给业务员出一套10道测验题：企业2道、智能锁2道、木门2道、钢质门2道。');
+ const quiz=knowledgeQuizReply(request,{catalog:{...catalog,products:doorProducts},foldout});
+ assert.equal(quiz.count,8);
+ assert.match(quiz.answer,/还差 2 道题未指定类别/u);
+});

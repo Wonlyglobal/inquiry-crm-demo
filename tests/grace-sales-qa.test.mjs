@@ -235,3 +235,23 @@ test('expanded CRM variations preserve the selected time and explicit dimension'
  assert.equal(crmStatisticQuestion('近60天询盘数量？',now).unsupportedPeriod,true);
  assert.equal(enterpriseDocumentTurn('合同归档内部怎么登记？').field,'合同归档指引');
 });
+
+test('door quote checks distinguish evidence scope from finding or downloading a product document',()=>{
+ for(const q of [
+  '防火门的门框和五金换了，报价还用原检测报告吗？',
+  '两份防火门资料都写60分钟，能直接认定符合客户项目要求吗？',
+  '客户要求防火门耐火60分钟，业务员报价前要核对什么资料？',
+  '客户只说耐火一小时，报防火门前还要核对什么文件？',
+  '防火门项目不同市场的耐火等级能不能直接换算？报价怎么核实？',
+  '怎么检查防火门认证文件？',
+ ]){
+  const workflow=salesWorkflow(q);
+  assert.equal(workflow?.kind,'fire_checks',q);
+  assert.match(workflow.answer,/覆盖的门型、尺寸、门框、五金、墙体和安装条件/,q);
+ }
+ const intake=salesWorkflow('客户只说要防盗门，报价前先问哪几个问题？');
+ assert.equal(intake?.kind,'door_intake');
+ assert.match(intake.answer,/室内还是室外/);
+ assert.equal(salesWorkflow('防火门耐火多久？'),null);
+ assert.equal(salesWorkflow('给项目下载防火门的检测报告'),null);
+});

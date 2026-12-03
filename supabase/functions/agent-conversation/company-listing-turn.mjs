@@ -1,9 +1,9 @@
 const OWN=/王力|WONLY|WANGLI|我司|本公司|我们公司/iu;
 const FOREIGN=/竞品|客户的(?:公司|股票)|对手|别的公司|其他公司|另一家|比较|对比/iu;
-const WHEN=/(?:什么时候|何时|哪年|哪一年|哪日|何年|哪天)(?:在[^？?，。]{1,18})?上市|上市(?:的)?(?:时间|日期|年份|是哪一年|是哪年|是哪天)|几几年上市/u;
+const WHEN=/(?:什么时候|何时|哪年|哪一年|哪日|何年|哪天)(?:在[^？?，。]{1,18})?上市|上市(?:的)?(?:时间|日期|年份|是哪一年|是哪年|是哪天)|几几年上市|哪(?:一)?年.{0,8}成为上市公司/u;
 const CODE=/股票代码|证券代码|上市代码|股票编号|股票.{0,5}(?:代码|编号)/u;
-const EXCHANGE=/上市在哪|哪(?:家|个)交易所|哪个市场上市|交易所|上市地点|上市板块/u;
-const FOUNDING=/成立(?:的)?(?:时间|日期|年份)|创立(?:的)?(?:时间|日期|年份)|(?:哪年|哪一年|何时|什么时候)(?:成立|创立)|成立于哪(?:一年|年)/u;
+const EXCHANGE=/上市在哪|哪(?:家|个)交易所|什么交易所|哪个市场上市|交易所|上市地点|上市板块/u;
+const FOUNDING=/成立(?:的)?(?:时间|日期|年份)|创立(?:的)?(?:时间|日期|年份)|(?:哪年|哪一年|何时|什么时候)(?:成立|创立)|成立于哪(?:一年|年)|(?:成立|创立)于\s*\d{4}\s*年.{0,12}(?:依据|出处|来源)/u;
 const GENERIC_LISTING=/何时上市|何年上市|上市信息|上市情况|上市资料/u;
 const FOLLOWUP=/^(?:那|它|这家公司|再告诉我|再查一下|再查|还有|股票代码|证券代码|上市时间|上市年份|交易所|后面帮我查一下它的)/u;
 
@@ -16,7 +16,7 @@ export function companyListingTurn(question,history=[]){
  const fields=[];
  if(FOUNDING.test(q))fields.push('founding');
  if(asksListing&&WHEN.test(q))fields.push('date');
- if(asksListing&&EXCHANGE.test(q)&&(!WHEN.test(q)||/哪(?:家|个)交易所|哪个市场|上市在哪|上市地点|上市板块|[、和及与，,]交易所/.test(q)))fields.push('exchange');
+ if(asksListing&&EXCHANGE.test(q)&&(!WHEN.test(q)||/哪(?:家|个)交易所|什么交易所|哪个市场|上市在哪|上市地点|上市板块|[、和及与，,]交易所/.test(q)))fields.push('exchange');
  if(CODE.test(q)||asksListing&&/(?:代码|编号)(?:是|也|呢|分别|和)/.test(q))fields.push('code');
  if(asksListing&&!fields.some(f=>f!=='founding')&&GENERIC_LISTING.test(q))fields.push('date','exchange','code');
  if(!fields.length)return null;

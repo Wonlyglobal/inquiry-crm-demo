@@ -10,13 +10,14 @@ const REQUEST = new RegExp(
   String.raw`(?:有没有|有哪些|在哪里|发给我|有吗|吗|么|呢)?|` + SUBJECT +
   String.raw`(?:有(?:哪些|什么)|有没有)` + CATALOGUE + String.raw`(?:吗|呢)?)$`, 'i'
 );
+const FILE_SUFFIX = /[,，](?:有(?:可|能)?下载的(?:就)?(?:给我|发给我)|(?:请|并)?(?:发我|给我|发给我|给我下载链接|给我文件卡片))$/u;
 const FOLLOW_UP = /^(?:那|就)?(?:给我|发我|打开|看)?(工程|零售)(?:那本|这本|版)?(?:吗|呢|吧)?$/;
 const ASSET_ID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 export function doorWindowCatalogueRequest(question, previousQuestion) {
   const text = String(question || '').normalize('NFKC').replace(/\s+/g, '').replace(/[。！？!?，,]+$/g, '');
   const english=/英文|英语|English/i.test(text);
-  const catalogueText=text.replace(/(?:英文|英语|English)(?:版|的)?/gi,'');
+  const catalogueText=text.replace(/(?:英文|英语|English)版?的?/gi,'').replace(FILE_SUFFIX,'').replace(/^有(?=(?:王力)?(?:智能)?门窗)/,'有没有');
   const trailingRequest=catalogueText.replace(/^(?:王力)?(?:智能)?门窗有没有(?=(?:产品)?(?:画册|图册|样册))/, '有没有门窗');
   if (REQUEST.test(catalogueText)||REQUEST.test(trailingRequest)) {
     return {edition:text.match(/工程|零售/)?.[0] || '',...(english?{english:true}:{})};

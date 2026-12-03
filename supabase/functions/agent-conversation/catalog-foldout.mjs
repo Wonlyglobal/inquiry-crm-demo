@@ -51,9 +51,9 @@ export function foldoutFeatureCheck(value){
  return model&&MODEL.test(model)?{model,features:m.slice(2).filter(Boolean)}:null;
 }
 export function foldoutFeatureCheckReply(check,rows,foldout,legacy=[]){
- const evidence={'猫眼':/猫眼|door\s*viewer|peephole/i,'逗留抓拍':/逗留抓拍|徘徊抓拍|loiter(?:ing)?.{0,35}(?:snapshot|capture)/i,'徘徊侦测':/徘徊(?:侦测|检测)|loiter(?:ing)?.{0,15}detect/i};
- const negative=/不支持|没有|无此|无猫眼|无逗留|不带|未配|not supported|without|no /i;
- const featureFields=/特色功能|主要功能|标准功能|^Key features$|^Signature features$|^Standard features$/i;
+ const evidence={'微信小程序离线码':/微信小程序.{0,6}离线(?:密码|码)|WeChat.{0,24}offline (?:passcode|code)/i,'猫眼':/猫眼|door\s*viewer|peephole/i,'逗留抓拍':/逗留抓拍|徘徊抓拍|loiter(?:ing)?.{0,35}(?:snapshot|capture)/i,'徘徊侦测':/徘徊(?:侦测|检测)|loiter(?:ing)?.{0,15}detect/i};
+ const negative=/不支持|没有|无此|无猫眼|无逗留|不带|未配|无法|不提供|not supported|without|no /i;
+ const featureFields=/特色功能|主要功能|标准功能|^Key features$|^Unlocking$|^Signature features$|^Standard features$/i;
  const entries=source=>Object.entries(source.specs||{}).filter(([label])=>featureFields.test(label)).flatMap(([,value])=>String(value).split(/[+·、；;，,]/));
  const official=rows.flatMap(entries),references=[];
  const lines=check.features.map(name=>{

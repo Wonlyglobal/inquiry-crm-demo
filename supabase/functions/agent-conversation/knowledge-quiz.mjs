@@ -15,12 +15,30 @@ const GROUP_COUNT=new RegExp(`(${NUMBER})\\s*(?:道|个|题)\\s*(?:关于|有关
 const GROUP_TRAILING_COUNT=new RegExp(`(${GROUP_LABEL})(?:知识)?\\s*(${NUMBER})\\s*(?:道|个|题)`,'gu');
 const EACH_COUNT=new RegExp(`(?:每类|各|分别)\\s*(?:出|准备|给)?\\s*(${NUMBER})\\s*(?:道|个|题)`,'u');
 const GROUPS={企业:'企业',公司:'企业',智能锁:'智能锁',静音木门:'木门',木门:'木门',钢质门:'钢质门',钢制门:'钢质门',钢门:'钢质门'};
+const LOCK_ENGLISH='门锁英文';
+const ENGLISH_LABEL='(?:门锁|智能锁|五金)?(?:相关)?(?:专业)?(?:英文|英语)(?:专业)?(?:术语|词汇|词义)?';
+const ENGLISH_COUNT=new RegExp(`(?:${ENGLISH_LABEL}\\s*(${NUMBER})\\s*(?:道|个|题)|(${NUMBER})\\s*(?:道|个|题)\\s*${ENGLISH_LABEL})`,'u');
+const ENGLISH_ORDINALS=/第\s*(?:9|九)\s*(?:题\s*)?[、和及与，,]\s*(?:第\s*)?(?:10|十)\s*题/u;
+const LOCK_TERMS=[
+ {
+  id:'en-backset',
+  question:'客户说 “I need a lock with a 60 mm backset.” 这里的 backset 是什么意思？60 mm 从哪里量到哪里？',
+  answer:'backset 是锁距。60 mm 指从门扇的锁边水平量到把手方轴的中心线。部分锁具以锁芯中心线为基准，实际开孔以该型号的安装图为准。',
+  source:'《Windsor 1143/1403 锁体安装说明》第 1 页（步骤 5–6）；《Schlage Touch BE375 安装说明》第 1 页（门扇开孔图）。',
+ },
+ {
+  id:'en-bolt-strike',
+  question:'安装说明里写着 “Make sure the deadbolt fully extends into the strike plate.” deadbolt 和 strike plate 分别是什么意思？',
+  answer:'deadbolt 是锁闭时伸出的方舌，strike plate 是门框上的锁扣板。整句话是说，要确认方舌能完全伸入锁扣板的孔内。',
+  source:'《Schlage Touch BE375 安装说明》第 3 页（安装锁扣板及测试方舌）；Schlage 安装指南“Testing the lock”第 3 步。',
+ },
+];
 const CHINESE_DIGITS='零一二三四五六七八九';
 const MAX_QUESTIONS=24;
 const MAX_CONTEXT_LENGTH=500;
 const CONTEXT='knowledge-quiz:v1|';
 const STEEL_TOPIC_ID=/^st-(?:grade|core|hinge|pinch|power|release|lock|video):[A-Z0-9-]{2,25}$/u;
-const QUESTION_ID=/^(?:record|company-(?:date|founding|exchange|code|listing-review|factory-review|record-review)|wood-flat-structure|(?:offline|series|wg|wc|sl|sf|sc|sq):[A-Z0-9-]{2,25})$/u;
+const QUESTION_ID=/^(?:en-backset|en-bolt-strike|record|company-(?:date|founding|exchange|code|listing-review|factory-review|record-review)|wood-flat-structure|(?:offline|series|wg|wc|sl|sf|sc|sq):[A-Z0-9-]{2,25})$/u;
 export const QUIZ_WOOD_LOOKUP='平开木门的三项主要结构是什么';
 const WOOD_STRUCTURE=/平开(?:木)?门|结构|组成|门套/u;
 function questionNumber(word){
@@ -61,34 +79,46 @@ export function knowledgeQuizFollowup(value,history){
 export function knowledgeQuizRequest(value){
  const q=String(value||'').normalize('NFKC').trim();
  if(/别出题|不要出题|根据我(?:上传|发)|《[^》]+》|题库第|客户问了|我要回复|竞品|其他公司/u.test(q))return null;
+ const english=q.match(ENGLISH_COUNT);
+ const categories=english?q.replace(english[0],' '):q;
  const grouped=new Map();
  const addGroup=(name,countWord,focus='')=>{
   const label=GROUPS[name],count=questionNumber(countWord),key=label+'|'+focus;
   if(count>0)grouped.set(key,{label,count:(grouped.get(key)?.count||0)+count,...(focus?{focus}:{})});
  };
  const addMatches=(pattern,trailing=false)=>{
-  for(const match of q.matchAll(pattern)){
+  for(const match of categories.matchAll(pattern)){
    const [count,name]=trailing?[match[2],match[1]]:match.slice(1);
-   const suffix=q.slice(match.index+match[0].length);
+   const suffix=categories.slice(match.index+match[0].length);
    const focus=suffix.match(/^\s*(?:考察|考查|考|侧重|聚焦)\s*([^，,、。；;！？!?]{1,24})/u)?.[1]||'';
    addGroup(name,count,focus);
   }
  };
- const each=q.match(EACH_COUNT);
+ const each=categories.match(EACH_COUNT);
  if(each){
-  const labels=[...q.matchAll(new RegExp(GROUP_LABEL,'gu'))].map(match=>GROUPS[match[0]]);
+  const labels=[...categories.matchAll(new RegExp(GROUP_LABEL,'gu'))].map(match=>GROUPS[match[0]]);
   if(new Set(labels).size>1)for(const label of new Set(labels))addGroup(label,each[1]);
  }else{
   addMatches(GROUP_COUNT);
   if(!grouped.size)addMatches(GROUP_TRAILING_COUNT,true);
  }
  const groups=[...grouped.values()];
+ const writtenTotal=q.match(new RegExp(`(?:一套|总共|一共|共计|共)\\s*(${NUMBER})\\s*(?:道|个|题)`,'u'))?.[1];
+ const groupTotal=groups.reduce((sum,group)=>sum+group.count,0);
+ const hasTerms=/英文|英语|术语|词汇|backset|deadbolt|strike\s+plate/iu.test(q);
+ const specifiesLastTwo=ENGLISH_ORDINALS.test(q)||/第\s*(?:9|九)\s*题/u.test(q)&&/第\s*(?:10|十)\s*题/u.test(q);
+ const englishCount=english&&(groupTotal>0||/门锁|智能锁|五金|backset|deadbolt|strike\s+plate/iu.test(q))?
+  questionNumber(english[1]||english[2]):0;
+ const numberedEnglish=groupTotal===8&&hasTerms&&specifiesLastTwo;
+ if(englishCount>0||numberedEnglish)groups.push({label:LOCK_ENGLISH,count:numberedEnglish?2:englishCount});
  const explicitlyGrouped=groups.length>1||groups.some(group=>group.label!=='企业'||group.focus);
  const wantsQuestions=CREATE.test(q)||explicitlyGrouped&&/^(?:请|帮我|麻烦)?(?:准备|设计|编写|拟|出|给|列)/u.test(q)&&/问题|考题|练习题|知识题|测验/u.test(q);
  if(!wantsQuestions)return null;
  const answers=!/不要(?:附|给|写)?答案|不(?:给|带|附)答案|只(?:给|列|要)(?:题目|问题)/u.test(q)&&/答案|问答/u.test(q);
  if(explicitlyGrouped){
-  return {count:groups.reduce((sum,group)=>sum+group.count,0),answers,groups};
+  const allocated=groups.reduce((sum,group)=>sum+group.count,0);
+  const count=writtenTotal?questionNumber(writtenTotal):allocated;
+  return {count:Math.max(count,allocated),answers,groups};
  }
  if(!COMPANY.test(q)||!PRODUCT.test(q))return null;
  const countWord=q.match(COUNT)?.[1];
@@ -233,7 +263,7 @@ export function knowledgeQuizReply(request,sources){
  const concepts=new Set();
  const groups=[],shortages=[];
  if(request.groups){
-  const pools={企业:businessCompanyQuiz(sources,company),智能锁:products.map(item=>item.id.startsWith('offline:')?
+  const pools={[LOCK_ENGLISH]:LOCK_TERMS,企业:businessCompanyQuiz(sources,company),智能锁:products.map(item=>item.id.startsWith('offline:')?
    {...item,question:item.question.replace(/^(.+?) 在正式折页上列出了哪种离线开锁方式？$/u,'客户问不联网时怎样开门。正式折页给 $1 列出了哪种离线开锁方式？')}:item),
    ...doorQuizCandidates(sources)};
   for(const requested of request.groups){
@@ -264,6 +294,8 @@ export function knowledgeQuizReply(request,sources){
   if(label)lines.push('',label);
   for(const item of items)lines.push(`${++position}. ${item.question}`);
  }
+ const unallocated=request.groups?request.count-request.groups.reduce((sum,group)=>sum+group.count,0):0;
+ if(unallocated>0)shortages.push(`还差 ${unallocated} 道题未指定类别`);
  if(shortages.length)lines.push('',shortages.join('；')+'。');
  if(request.answers){
   lines.push('', '参考答案',...selected.map((item,i)=>`${i+1}. ${item.answer}`),
@@ -275,7 +307,7 @@ export function knowledgeQuizReply(request,sources){
 export function knowledgeQuizAnswer(turn,sources){
  const {company,products}=quizCandidates(sources,true);
  const doors=turn.items.some(id=>/^(?:wg|wc|sl|sf|sc|sq):|^wood-flat-structure$/u.test(id)||STEEL_TOPIC_ID.test(id))?Object.values(doorQuizCandidates(sources,true)).flat():[];
- const candidates=new Map([...company,...businessCompanyQuiz(sources,company),...products,...doors].map(item=>[item.id,item]));
+ const candidates=new Map([...company,...businessCompanyQuiz(sources,company),...products,...doors,...LOCK_TERMS].map(item=>[item.id,item]));
  const references=[];
  let cursor=turn.cursor;
  const lines=turn.numbers.map(number=>{

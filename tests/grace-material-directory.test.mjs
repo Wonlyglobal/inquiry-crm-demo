@@ -58,3 +58,42 @@ test('outages are distinguishable from an empty search; partial results remain u
  assert.match(source,/const directoryIntent=input\.action==='chat'&&input\.persona==='Grace'&&!input\.privateReportKey\?materialDirectoryRequest/);
  assert.match(source,/const materialDirectory=guest\?null:directoryIntent/);
 });
+
+test('latest English foldout requires a formal edition and rejects newer foreign or preview copies',()=>{
+ const p=plan('发我最新版的英文智能锁折页。');
+ const base='市场/最新画册-英文/';
+ const assets=[
+  asset('示例智能锁折页_定稿.pdf',1,'文档',{relativePath:base+'示例智能锁折页_定稿.pdf',updatedAt:'2026-05-01'}),
+  asset('示例最新智能锁折页_Print.pdf',2,'文档',{relativePath:base+'示例最新智能锁折页_Print.pdf',updatedAt:'2026-06-01'}),
+  asset('示例智能锁折页-孟加拉语_Print.pdf',3,'文档',{relativePath:base+'示例智能锁折页-孟加拉语_Print.pdf',updatedAt:'2026-08-01'}),
+  asset('示例智能锁折页preview.pdf',4,'文档',{relativePath:base+'示例智能锁折页preview.pdf',versionLabel:'印刷版',updatedAt:'2026-09-01'}),
+  asset('示例智能锁折页_Print_副本.pdf',5,'文档',{relativePath:base+'示例智能锁折页_Print_副本.pdf',language:'法语',updatedAt:'2026-10-01'}),
+  asset('示例智能锁折页.pdf',6,'文档',{relativePath:base+'示例智能锁折页.pdf',updatedAt:'2026-11-01'}),
+ ];
+ assert.deepEqual(reply([available(assets)],p).materials.map(file=>file.id),[assets[1].id]);
+ assert.equal(reply([available(assets.slice(2))],p).materials.length,0);
+});
+
+test('installation question excludes settings and product images preserve export edition and old-name provenance',()=>{
+ const install=plan('有没有智能锁安装视频？我想发给安装商。');
+ const housing=asset('T123_面板安装_EN.mp4',1,'视频',{relativePath:'智能锁安装/T123_面板安装_EN.mp4'});
+ const setup=asset('T123_系统设置.mp4',2,'视频',{relativePath:'智能锁安装/T123_系统设置.mp4'});
+ const app=asset('T123_应用安装和配网.mp4',3,'视频',{relativePath:'智能锁安装/T123_应用安装和配网.mp4'});
+ assert.deepEqual(reply([available([housing,setup,app])],install).materials.map(file=>file.id),[housing.id]);
+ const product=plan('有 T123Max-G 的产品图，可以下载吗？');
+ assert.ok(product.queries.includes('T123Max-G'));
+ assert.ok(product.queries.includes('T123Max'));
+ const legacy=asset('T123MAX.png',4,'图片',{relativePath:'产品图（较新）/T123max/T123MAX.png'});
+ const prize=asset('T123MAX-产品设计奖项.jpg',5,'图片',{relativePath:'产品图/T123MAX-产品设计奖项.jpg'});
+ const official=asset('T123Max-G_Studio_HD_3600x4800.png',6,'图片',{relativePath:'待整理/T123Max-G_Studio_HD_3600x4800.png'});
+ const first=reply([available([legacy,prize])],product);
+ assert.deepEqual(first.materials.map(file=>file.id),[legacy.id]);
+ assert.match(first.answer,/T123Max-G 的海外版外观仍需核对/);
+ const second=reply([available([legacy,prize,official])],product);
+ assert.deepEqual(second.materials.map(file=>file.id),[official.id]);
+ assert.doesNotMatch(second.answer,/仍需核对/);
+ const side=plan('发我 T123Max-G 的侧面图');
+ assert.equal(reply([available([legacy,official])],side).materials.length,0);
+ const sideImage=asset('T123Max-G-侧面.jpg',7,'图片');
+ assert.deepEqual(reply([available([legacy,official,sideImage])],side).materials.map(file=>file.id),[sideImage.id]);
+});

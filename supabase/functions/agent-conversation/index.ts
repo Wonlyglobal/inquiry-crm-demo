@@ -511,7 +511,7 @@ async function handleAgent(req:Request,nested=false,onDelta?:(text:string)=>void
    }
    const directoryRequest=guest||input.persona!=='Grace'?null:doorWindowCatalogueRequest(input.question,input.materialHistory?.at(-1));
    if(directoryRequest){
-    const queries=directoryRequest.english?['门窗画册','英文门窗画册','door window catalogue']:['门窗画册'];
+    const queries=directoryRequest.english?['门窗画册','英文门窗画册','door window catalogue','WONLY Project Solutions','王力海外工程画册']:['门窗画册'];
     const results=await Promise.all(queries.map(query=>loadFullMaterials({...materialConfig,question:query,retrieval:{query,terms:[],page:1,constraints:{}},recoverConnection:true})));
     const available=results.filter(result=>result.status==='available');
     const data={status:available.length?'available':'unavailable',assets:available.flatMap(result=>result.assets)};

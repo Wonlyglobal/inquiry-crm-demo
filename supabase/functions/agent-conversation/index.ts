@@ -4,7 +4,7 @@ import {salesProductEvidencePlan,salesProductEvidenceReply} from './sales-produc
 import {inquiryBacklogQuestion,inquiryBacklogReply,staleInquiryDays,staleInquiryReply} from './crm-stale-inquiries.mjs';
 import {standaloneCopy} from './standalone-copy.mjs';
 import {enterpriseDocumentTurn,enterpriseDocumentReply,enterpriseDataTurn,enterpriseDataContext} from './enterprise-document.mjs';
-import {loadCatalogFoldout,foldoutFeatureModel,foldoutFeatureCheck,foldoutFeatureCheckReply,matchFoldoutFeatures,foldoutAliasQuestion,foldoutAliasReply,foldoutModelKey,foldoutNamingQuestion,foldoutNamingReply,foldoutPageReply} from './catalog-foldout.mjs';
+import {loadCatalogFoldout,foldoutFeatureModel,foldoutFeatureCheck,foldoutFeatureCheckReply,matchFoldoutFeatures,foldoutAliasQuestion,foldoutAliasReply,foldoutModelKey,foldoutNamingQuestion,foldoutNamingReply,foldoutPageReply,foldoutFactQuestion,foldoutFactReply} from './catalog-foldout.mjs';
 import {namedMaterialRequest,namedMaterialReply} from './named-material.mjs';
 import {learningQuestion,learningReply} from './learning-questions.mjs';
 import {companyListingTurn,companyListingAnswer} from './company-listing-turn.mjs';
@@ -446,6 +446,15 @@ async function handleAgent(req:Request,nested=false,onDelta?:(text:string)=>void
      if(error)return json({error:'调用审计失败'},503);
      return json({answer,provider:'internal',model:'wonly-catalog',context:{route:'catalog',material_question:input.question.slice(0,500)}});
     }
+   }
+   const foldoutFact=!guest&&input.persona==='Grace'&&!input.privateReportKey?foldoutFactQuestion(input.question):null;
+   if(foldoutFact){
+    const foldout=await loadCatalogFoldout(admin,exactName=>loadFullMaterials({...materialConfig,question:input.question,exactName,recoverConnection:true})).catch(()=>null);
+    const answer=foldoutFactReply(foldout,foldoutFact);
+    const {error}=await admin.from('audit_logs').insert({actor_id:user.id,entity_type:'profile',entity_id:user.id,action,
+     after_data:{operation:'smart_lock_foldout_fact',kind:foldoutFact.kind,source_count:foldout?1:0,external_model_called:false},reason:'按当前资料权限核对正式折页中的纪录名称或产品系列'});
+    if(error)return json({error:'调用审计失败'},503);
+    return json({answer,materials:foldout?[foldout.file]:[],provider:'internal',model:'smart-lock-foldout',context:{route:'catalog',material_question:input.question.slice(0,500)}});
    }
    const featureCheck=!guest&&input.persona==='Grace'&&!input.privateReportKey?foldoutFeatureCheck(input.question):null;
    const foldoutModel=!guest&&input.persona==='Grace'&&!input.privateReportKey?(featureCheck?.model||foldoutFeatureModel(input.question)):null;

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {loadCatalogFoldout,foldoutFeatureModel,matchFoldoutFeatures,foldoutNamingQuestion,foldoutNamingReply,foldoutPageReply} from '../supabase/functions/agent-conversation/catalog-foldout.mjs';
+import {loadCatalogFoldout,foldoutFactQuestion,foldoutFactReply,foldoutFeatureModel,matchFoldoutFeatures,foldoutNamingQuestion,foldoutNamingReply,foldoutPageReply} from '../supabase/functions/agent-conversation/catalog-foldout.mjs';
 import {compareFoldoutFeatures,conciseCatalogList} from '../supabase/functions/agent-conversation/catalog-list-answer.mjs';
 import {namedMaterialRequest} from '../supabase/functions/agent-conversation/named-material.mjs';
 
@@ -70,4 +70,26 @@ test('old and full export model feature questions use the same authorized foldou
  assert.equal(foldoutFeatureModel('Q60 Max 第九版有哪些功能'),null);
  assert.equal(foldoutFeatureModel('Q60Max-G 门厚是多少'),null);
  assert.equal(await loadCatalogFoldout(admin,()=>assert.fail('an unmatched variant must not read materials'),{featureModel:'Q60Max-L'}),null);
+});
+
+test('formal series lookup answers both directions and keeps the file page',()=>{
+ const foldout={exportSuffix:'-G',file:{name},products:[
+  {model:'Q60Max-G',page:2,specs:{Type:'4.0 远感识别系列'}},
+  {model:'Q10Pro-G',page:2,specs:{Type:'3.0 人脸识别系列'}},
+ ]};
+ for(const q of ['Q60Max-G 属于王力智能锁的几点零系列？','Q60 Max 是几点零？']){
+  assert.match(foldoutFactReply(foldout,foldoutFactQuestion(q)),/Q60Max-G 属于 4\.0 远感识别系列[\s\S]*第 2 页/);
+ }
+ assert.match(foldoutFactReply(foldout,foldoutFactQuestion('什么锁属于四点零系列？')),/Q60Max-G/);
+ assert.equal(foldoutFactQuestion('Q60Max-G 有哪些功能？'),null);
+ assert.match(foldoutFactReply(foldout,foldoutFactQuestion('Q62Max-G 属于哪个系列？')),/暂未找到 Q62Max-G/);
+});
+
+test('record reply cites only the verified page of the authorized edition',()=>{
+ const q=foldoutFactQuestion('王力安防获得的是哪项吉尼斯世界纪录？');
+ assert.equal(q.kind,'record');
+ assert.match(foldoutFactReply(null,q),/暂未取得/);
+ assert.match(foldoutFactReply({file:{name}},q),/尚未核对/);
+ assert.match(foldoutFactReply({file:{name},recordPage:1},q),/最长时间技术性开锁[\s\S]*第 1 页/);
+ assert.equal(foldoutFactQuestion('王力吉尼斯世界纪录挑战进行了多久？'),null);
 });

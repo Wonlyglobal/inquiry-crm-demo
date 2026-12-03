@@ -1,4 +1,5 @@
 import {matchingNamedMaterials} from './named-material.mjs';
+import {exportModelCodes,materialModelCodes} from './product-input.mjs';
 
 const INDEX={bucket:'agent-private-knowledge',path:'smart-lock-foldout-current-v1.json'};
 const MODEL=/^[A-Z]{1,4}\s?\d{1,4}(?:\s?(?:Pro|Max|Lite|Plus))?(?:-[A-Z0-9]{1,6})?$/i;
@@ -80,6 +81,46 @@ export function foldoutNamingReply(foldout){
  return `按最新命名规则，王力海外版智能锁型号统一以 ${foldout.exportSuffix} 结尾。${names?`本次正式折页列出的海外版型号有 ${names}。`:''}回答会为旧画册的海外版型号补上后缀，出处保留原名。具体配置按完整型号核对。`+(models.length?`\n来源：《${foldout.file.name}》第 ${[...new Set(models.map(row=>row.page))].join('、')} 页。`:'');
 }
 
+// This page heading was checked against the formal PDF. Require the same authorized bytes.
+const RECORD_PAGE_BY_HASH={
+ '0a255a5f3d22a018e48b5bca2615482c65e90c46f3ab15d821a3ac4d2c1cb0c1':1,
+};
+export function foldoutFactQuestion(value){
+ const q=String(value||'').normalize('NFKC').trim();
+ if(/吉尼斯|guinness/i.test(q)&&/王力|WONLY|我司|我们公司/i.test(q)&&
+    /哪(?:一)?(?:项|个)|什么|获得|创下|保持|英文|中文/.test(q)&&
+    !/多少(?:小时|分钟)|多久|哪一年|什么时候|哪天/.test(q))return {kind:'record'};
+ const generation=q.match(/([1-9一二三四五六七八九])\s*[.点]\s*(?:0|零)/u)?.[1];
+ const models=materialModelCodes(q);
+ if(models.length===1&&/(?:属于|归到|是哪|是几|第几|算哪|是啥).{0,15}(?:系列|几点零|几代|哪代)|几点零|(?:哪个|哪一|什么)系列/.test(q)){
+  return {kind:'series',model:exportModelCodes(q)[0]||models[0]};
+ }
+ if(generation&&!models.length&&/什么锁|哪些(?:锁|智能锁|型号)|哪(?:个|款|些款)|有哪些/.test(q)&&/锁|系列|型号/.test(q))return {kind:'series_models',generation:(Number(generation)||'一二三四五六七八九'.indexOf(generation)+1)+'.0'};
+ return null;
+}
+
+export function foldoutFactReply(foldout,request){
+ if(!foldout)return '暂未取得可核对的正式海外折页，请稍后重试。';
+ const cite=pages=>'\n出处：《'+foldout.file.name+'》第 '+[...new Set(pages)].join('、')+' 页。';
+ if(request.kind==='record'){
+  const page=foldout.recordPage;
+  return page?'王力安防获得的是「最长时间技术性开锁」吉尼斯世界纪录。正式英文折页写作 Longest lockpicking live stream (video)。'+cite([page])
+   :'本次尚未核对到正式折页中可引用的吉尼斯纪录名称。';
+ }
+ const type=row=>String(row.specs?.Type||'').trim();
+ if(request.kind==='series_models'){
+  const matches=foldout.products.filter(row=>type(row).startsWith(request.generation+' '));
+  return matches.length?'正式折页的 '+type(matches[0])+'列出 '+[...new Set(matches.map(row=>row.model))].join('、')+'。'+cite(matches.map(row=>row.page))
+   :'正式折页中暂未找到 '+request.generation+' 系列的可核对型号。';
+ }
+ const exact=foldout.products.filter(row=>foldoutModelKey(row.model)===foldoutModelKey(request.model));
+ const matches=(exact.length?exact:matchFoldoutFeatures(foldout,request.model)||[]).filter(row=>/^\d+\.0\s+\S+系列$/.test(type(row)));
+ const series=[...new Set(matches.map(type))];
+ if(series.length===1)return matches[0].model+' 属于 '+series[0]+'。'+cite(matches.map(row=>row.page));
+ if(series.length>1)return matches[0].model+' 在正式折页中的系列标注不一致，需核对对应条目。'+cite(matches.map(row=>row.page));
+ return '正式折页中暂未找到 '+request.model+' 的可核对系列标注。';
+}
+
 export async function loadCatalogFoldout(admin,loadAuthorized,{exactName,featureModel}={}){
  const {data,error}=await admin.storage.from(INDEX.bucket).download(INDEX.path);
  if(error||!data||data.size>24000)return null;
@@ -99,7 +140,8 @@ export async function loadCatalogFoldout(admin,loadAuthorized,{exactName,feature
  });
  if(products.length!==record.products.length||!products.length)return null;
  const exportSuffix=record.exportSuffix==='-G'?record.exportSuffix:'';
- return {products,exportSuffix,pageCount:asset.document.pages_total,source:{id:FOLDOUT_CATALOGUE,edition:typeof asset.versionLabel==='string'?asset.versionLabel:''},file:{id:asset.id,name:asset.name,type:asset.type}};
+ const recordPage=RECORD_PAGE_BY_HASH[record.sha256];
+ return {products,exportSuffix,recordPage:recordPage<=asset.document.pages_total?recordPage:undefined,pageCount:asset.document.pages_total,source:{id:FOLDOUT_CATALOGUE,edition:typeof asset.versionLabel==='string'?asset.versionLabel:''},file:{id:asset.id,name:asset.name,type:asset.type}};
 }
 
 export function foldoutPageReply(foldout,page){

@@ -28,6 +28,7 @@ export function trainingPassages(chunks,question){
 function structureAnswer(chunks,field){
  // A slide may split one Chinese term across several text runs or indexed chunks.
  const text=chunks.join('\n').normalize('NFKC').replace(/\s+/gu,'');
+ if(/(?:2\.0双台阶|3\.0钢木防变形)/u.test(text)&&!/1\.0平开木门/u.test(text))return '';
  if(field==='frame'){
   const frame=/门套(?!线)(?:\((?:包含|包括|含)|[:：](?:包含|包括|含)?|(?:包含|包括|含|由))(?:竖门套板[、及和与/，,]横门套板|横门套板[、及和与/，,]竖门套板)/u;
   return frame.test(text)?'门套包括竖门套板和横门套板。':'';
@@ -35,8 +36,7 @@ function structureAnswer(chunks,field){
  // Only select the numbered primary components of a flat wooden door.
  // A different generation may add 副套 before 门套线.
  const list=/(?:木门产品组成|木门基本构成|木门的组成)[\s\S]{0,45}?1[.、]门扇2[.、]门套(?!线)[^。；;]{0,65}?3[.、]门套线/u;
- const knownDifferentProduct=/(?:2\.0双台阶|3\.0钢木防变形)/u.test(text)&&!/1\.0平开木门/u.test(text);
- return !knownDifferentProduct&&list.test(text)?'平开木门的三项主要结构是门扇、门套和门套线。':'';
+ return list.test(text)?'平开木门的三项主要结构是门扇、门套和门套线。':'';
 }
 export function trainingAnswer(data,question){
  if(data.evidence_gate?.version!==1||materialModelCodes(question).length||!/木门/.test(question))return null;

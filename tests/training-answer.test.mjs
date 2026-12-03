@@ -81,5 +81,7 @@ test('split slide runs retain the flat door components without including another
  const data={evidence_gate:{version:1},assets:[asset]};
  assert.match(trainingAnswer(data,'平开木门的三项主要结构是什么？'),/门扇、门套和门套线[\s\S]*第 5 页/);
  assert.doesNotMatch(trainingAnswer(data,'平开木门的三项主要结构是什么？'),/第 10 页/);
- assert.match(trainingAnswer(data,'平开木门的门套包括哪两部分？'),/竖门套板和横门套板/);
+ const frame=trainingAnswer(data,'平开木门的门套包括哪两部分？');
+ assert.match(frame,/竖门套板和横门套板[\s\S]*第 5 页/);
+ assert.doesNotMatch(frame,/第 10 页/);
 });

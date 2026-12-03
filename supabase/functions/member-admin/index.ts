@@ -128,6 +128,10 @@ Deno.serve(async (req) => {
       return new Response(JSON.stringify({ error: "请完整填写成员信息" }), { status: 400, headers: cors });
     }
 
+    if((capabilities.data?.members||[]).some((member: {email?:string})=>String(member.email||"").trim().toLowerCase()===email)){
+      return new Response(JSON.stringify({error:"该邮箱账号已存在，请在成员列表中查看，无需重复创建"}),{status:409,headers:cors});
+    }
+
     const requested=await admin.from("audit_logs").insert({actor_id:user.id,entity_type:"profile",entity_id:user.id,action:"member_creation_requested",after_data:{email,full_name:fullName,team,job_title:jobTitle,role,delegated:!access.owner},reason:"已授权成员创建请求；不记录密码"});
     if(requested.error)throw new Error("创建请求审计未保存，未创建账号");
     const temporaryPassword = createTemporaryPassword();

@@ -1,4 +1,5 @@
 import {foldoutModelKey} from './catalog-foldout.mjs';
+import {doorPanelFields} from './product-field-answers.mjs';
 
 const TOPICS=[
  {key:'grade',focus:/防盗|等级/u,field:'Burglary resistance',label:'防盗等级',value:/^(?:Grade\s*([1-4])|([1-4])\s*级)$/iu,
@@ -55,7 +56,7 @@ function trainingRows(results,knownModels){
 export function steelQuizCandidates(catalogRows,steelTraining){
  const knownModels=new Map();
  for(const row of catalogRows){
-  if(/^\d+(?:\.\d+)?\s*mm\s+(?:engraved\s+)?steel\s+(?:sheet|panel)\b/i.test(row.specs?.['Door leaf']||'')){
+  if(doorPanelFields(row)){
    knownModels.set(foldoutModelKey(row.model),row.model);
   }
  }

@@ -1,6 +1,7 @@
 import {companyListingAnswer} from './company-listing-turn.mjs';
 import {foldoutFactReply,foldoutModelKey} from './catalog-foldout.mjs';
 import {trainingAnswer} from './training-answer.mjs';
+import {doorPanelFields,hollowGlassOption} from './product-field-answers.mjs';
 import {factChinese} from './catalog-fact-answer.mjs';
 import {quizConcept,steelQuizCandidates,steelQuizFocus} from './steel-quiz.mjs';
 
@@ -174,17 +175,16 @@ function doorQuizCandidates({catalog,woodTraining,steelTraining},includeLegacy=f
  for(const row of catalog?.products||[]){
   if(typeof row.model!=='string'||!catalogues[row.catalog]||!Number.isInteger(row.page)||row.page<1)continue;
   if(row.category==='wooden_door'&&row.catalog==='c3'){
-   const glass=String(row.specs?.['Glass option']||'').match(/^(\d+)\s*mm\s*\+\s*(\d+)A\s*\+\s*(\d+)\s*mm\s+hollow glass available$/i);
+   const glass=hollowGlassOption(row);
    const craft=String(row.specs?.Craft||'').match(/^(\d+)\s*mm\s+Ultra-Clear (?:Double-Sided Sandblast|Fluted Single-Sided Sandblast)$/i);
-   if(glass)add(woodGlass,'wg',row,'遇到客户指定要中空玻璃时，应确认哪组可选玻璃规格？',`可选 ${glass[1]} mm + ${glass[2]}A + ${glass[3]} mm 中空玻璃。`);
+   if(glass)add(woodGlass,'wg',row,'遇到客户指定要中空玻璃时，应确认哪组可选玻璃规格？',`可选 ${glass} 中空玻璃。`);
    if(craft)add(woodCraft,'wc',row,'在静音木门画册中列出的超白玻璃厚度是多少？',`${craft[1]} mm。`);
   }
   if(['security_door','smart_door'].includes(row.category)&&row.catalog!=='c3'){
    steelRows.push(row);
-   const panel=String(row.specs?.['Door leaf']||'');
-   const thickness=panel.match(/^(\d+(?:\.\d+)?)\s*mm\s+(?:engraved\s+)?steel\s+(?:sheet|panel)\b/i);
-   if(thickness)add(steel,'sl',row,'的钢质门扇面板厚度是多少？',`${thickness[1]} mm。`);
-   if(thickness&&/\bwith copper-look finish$/i.test(panel)){
+   const panel=doorPanelFields(row);
+   if(panel)add(steel,'sl',row,'的钢质门扇面板厚度是多少？',`${panel.thickness} mm。`);
+   if(panel?.copperFinish){
     add(steelFinishes,'sq',row,'的客户看了样门，要求报价写成铜板。画册列的基材和外观处理分别是什么？',
      '画册列的是钢板和仿铜饰面。报价应写钢板仿铜饰面。');
     if(includeLegacy)add(steelFinishes,'sf',row,'的钢质门扇面板采用什么外观处理？','仿铜饰面。');

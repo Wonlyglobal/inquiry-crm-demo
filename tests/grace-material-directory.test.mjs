@@ -55,5 +55,6 @@ test('outages are distinguishable from an empty search; partial results remain u
  assert.match(reply([error,available([asset('门窗画册.pdf',1)])],p).answer,/部分检索暂未完成/);
  const source=readFileSync(new URL('../supabase/functions/agent-conversation/index.ts',import.meta.url),'utf8');
  assert.ok(source.indexOf('const materialDirectory=')<source.indexOf('const sourceTask='));
- assert.match(source,/const materialDirectory=guest\|\|input\.persona!==.*null:materialDirectoryRequest/);
+ assert.match(source,/const directoryIntent=input\.action==='chat'&&input\.persona==='Grace'&&!input\.privateReportKey\?materialDirectoryRequest/);
+ assert.match(source,/const materialDirectory=guest\?null:directoryIntent/);
 });

@@ -1,3 +1,4 @@
+import {standaloneCopy} from './standalone-copy.mjs';
 import {enterpriseDataQuestion,enterpriseDocumentTurn} from './enterprise-document.mjs';
 import {customerCompanyAnswer,customerPurpose} from './customer-writing.mjs';
 import {withoutPresentationTail,writingRequestText,writingSourceName} from './writing-request.mjs';
@@ -28,14 +29,14 @@ const fact=(c,t)=>(c?.facts||[]).find(x=>x.topic===t&&x.catalog==='c2')||(c?.fac
 const safeNum=s=>String(s||'').match(/\d+(?:\.\d+)?/g)||[];
 export const newWritingDraft=q=>/(?:帮我写|给客户讲王力公司介绍|(?:^|[\n，。；])(?:先|请)?写)/.test(q);
 const independentWritingRequest=q=>/我会提供|需要提供什么|先告诉我|先说明判断|怎么避免|如何避免|(?:设计|列出|整理).{0,14}(?:清单|框架|流程)|(?:仅|只)内部/.test(q);
-const independentClientTask=q=>!/这版|这段|这稿|刚才|上一版/.test(q)&&/WhatsApp|首次联系邮件|样品.{0,8}通知|新品预告|没回复.{0,20}(?:跟进|短信)|未回复.{0,20}(?:跟进|短信)/i.test(q);
+const independentClientTask=q=>!/这版|这段|这稿|刚才|上一版/.test(q)&&/WhatsApp|首次联系(?:邮件|客户)|初次联系|客户要我.{0,20}交期|样品.{0,8}通知|新品预告|没回复.{0,20}(?:跟进|短信)|未回复.{0,20}(?:跟进|短信)/i.test(q);
 const modelFactRequest=q=>materialModelCodes(q).length>0&&materialFields(q).some(f=>!['来源','页码','版本'].includes(f));
-export const writingContinuation=input=>input?.action==='chat'&&!input.voice&&!input.privateReportKey&&typeof input.question==='string'&&!writingSourceName(input.question)&&!explicitMaterialDocument(input.question)&&!modelFactRequest(input.question)&&!enterpriseDataQuestion(input.question)&&!enterpriseDocumentTurn(input.question,input.materialHistory)&&draftFollow(input.question)&&!newWritingDraft(input.question)&&!independentWritingRequest(input.question)&&!independentClientTask(input.question);
+export const writingContinuation=input=>input?.action==='chat'&&!input.voice&&!input.privateReportKey&&typeof input.question==='string'&&!standaloneCopy(input.question)&&!writingSourceName(input.question)&&!explicitMaterialDocument(input.question)&&!modelFactRequest(input.question)&&!enterpriseDataQuestion(input.question)&&!enterpriseDocumentTurn(input.question,input.materialHistory)&&draftFollow(input.question)&&!newWritingDraft(input.question)&&!independentWritingRequest(input.question)&&!independentClientTask(input.question);
 export function companyDraftResult(result){try{return JSON.parse(decode(result.context.material_question.slice(PREFIX.length).split('.')[0])).k==='company'&&JSON.parse(decode(result.context.material_question.slice(PREFIX.length).split('.')[0])).w!==0&&['en','es'].includes(result.context.language||JSON.parse(decode(result.context.material_question.slice(PREFIX.length).split('.')[0])).l)}catch{return false}}
 export function workScenarioIntent(input){
  if(input?.action!=='chat'||input.voice||input.privateReportKey||typeof input.question!=='string')return false;
  const q=withoutPresentationTail(input.question);
- if(modelFactRequest(q)||explicitMaterialDocument(q)||writingSourceName(q)||enterpriseDataQuestion(q)||enterpriseDocumentTurn(q,input.materialHistory))return false;
+ if(standaloneCopy(q)||modelFactRequest(q)||explicitMaterialDocument(q)||writingSourceName(q)||enterpriseDataQuestion(q)||enterpriseDocumentTurn(q,input.materialHistory))return false;
  if((input.materialHistory||[]).some(x=>String(x).startsWith(PREFIX))&&draftFollow(q))return true;
  return task.test(writingRequestText(q))&&domain.test(q)&&!!kindOf(q)&&!/^打开|^下载|^同步|^删除|^记住/.test(q);
 }
@@ -73,7 +74,7 @@ function kindOf(q){
  if(/洞口大概|现场确认清单/.test(q))return 'measure';
  if(/代理还是|探索式对话/.test(q))return 'channel';
  if(/推荐一款好门|(?:门|锁|选型|产品|洞口).{0,24}(?:澄清问题|先问什么|怎么问|怎么选)|(?:澄清问题|先问什么|怎么问).{0,24}(?:门|锁|选型|产品|洞口)/.test(q))return 'discovery';
- if(/首次联系邮件/.test(q))return 'email';
+ if(/(?:首次|初次|第一封).{0,10}(?:联系|开发).{0,8}(?:邮件|信)|(?:首次|初次)联系邮件/.test(q))return 'email';
  if(/展会.*对话|英文邀请/.test(q))return 'invitation';
  if(/社媒内容创意/.test(q))return 'social';
  if(/培训问答/.test(q))return 'training';

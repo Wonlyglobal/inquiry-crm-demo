@@ -42,7 +42,7 @@ test('The learning route does not hijack downloads, open topic questions, or unr
  assert.equal(learningQuestion('安全门画册填空题第1题'),null);
  assert.equal(learningQuestion(`《${name}》填空题第1题和填空题第2题`).clarify,true);
  const entry=readFileSync(new URL('../supabase/functions/agent-conversation/index.ts',import.meta.url),'utf8');
- assert.ok(entry.includes('if(!namedFile&&!catalogueReference&&!exercise&&'));
+ assert.ok(/if\(!namedFile&&!catalogueReference[^\n]+!exercise&&/.test(entry));
  assert.ok(entry.indexOf('if(!guest&&exercise)')<entry.indexOf('if(!guest&&namedFile)'));
 });
 

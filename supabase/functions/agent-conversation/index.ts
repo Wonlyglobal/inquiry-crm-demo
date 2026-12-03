@@ -1,3 +1,5 @@
+import {productFieldQuestion,productCatalogueFieldAnswer} from './product-field-answers.mjs';
+import {trainingAnswer} from './training-answer.mjs';
 import {STEEL_TRAINING_QUERIES} from './steel-quiz.mjs';
 import {knowledgeQuizRequest,knowledgeQuizReply,knowledgeQuizFollowup,knowledgeQuizAnswer,quizNeedsWoodTraining,quizNeedsSteelTraining,QUIZ_WOOD_LOOKUP} from './knowledge-quiz.mjs';
 import {questionScope} from './question-scope.mjs';
@@ -351,6 +353,7 @@ async function handleAgent(req:Request,nested=false,onDelta?:(text:string)=>void
   const privateReply=async()=>{const result=await readPrivateIntelligence(client,privateReportQuestion(input.question,input.privateReportKey),Date.now(),{authorization,materialConfig});return json({answer:result.answer,provider:'internal',model:'private-intelligence',context:{route:'private_intelligence',receipts:result.receipts,video_index:result.video_index,...(result.answer_kind==='company_fact'?{answer_kind:'company_fact',material_question:('企业事实：'+input.question).slice(0,500)}:{})},...(key?{ticket:await ticket({user:user.id,persona:input.persona,text:result.receipts.length?'我查到了公司私有知识库中的报告和证据，带编号的详细内容在窗口里。':'本次没有找到对应的私有报告，请核对日期或先同步。',expires:Date.now()+300000},key)}:{})})};
   const dataQuestion=input.action==='chat'&&input.persona==='Grace'&&!input.privateReportKey?enterpriseDataTurn(input.question,input.materialHistory):input.question;
   const namedFile=input.action==='chat'&&input.persona==='Grace'&&!input.privateReportKey?namedMaterialRequest(input.question):null;
+  const directProductField=input.action==='chat'&&input.persona==='Grace'&&!input.privateReportKey?productFieldQuestion(input.question):'';
   const enterpriseFacts=input.action==='chat'&&input.persona==='Grace'&&!input.privateReportKey?enterpriseFactPlan(input.question,input.materialHistory):null;
   const preciseProductIntent=input.action==='chat'&&input.persona==='Grace'&&!input.privateReportKey?salesProductEvidencePlan(input.question):null;
   const directoryIntent=input.action==='chat'&&input.persona==='Grace'&&!input.privateReportKey?materialDirectoryRequest(input.question):null;
@@ -360,7 +363,7 @@ async function handleAgent(req:Request,nested=false,onDelta?:(text:string)=>void
   const knowledgeQuiz=input.action==='chat'&&input.persona==='Grace'&&!input.privateReportKey?knowledgeQuizRequest(input.question):null;
   const quizFollowup=input.action==='chat'&&input.persona==='Grace'&&!input.privateReportKey?knowledgeQuizFollowup(input.question,input.materialHistory):null;
   const exercise=input.action==='chat'&&input.persona==='Grace'?learningQuestion(input.question):null;
-  if(!namedFile&&!catalogueReference&&!salesWork&&!enterpriseFacts&&!preciseProductIntent&&!directoryIntent&&!doorWindowDirectory&&!knowledgeQuiz&&!quizFollowup&&!exercise&&!standaloneCopy(input.question)&&!staleInquiryDays(input.question)&&!inquiryBacklogQuestion(input.question)&&input.action==='chat'&&input.voice!==true&&!socialWeekPeriod(dataQuestion)&&!crmStatisticQuestion(dataQuestion)&&!workScenarioIntent({...input,question:dataQuestion})&&privateIntelligenceIntent(privateReportQuestion(input.question,input.privateReportKey))&&(!questionPlan(input.question).parts.length||socialAnalysisCoversParts(input.question,questionPlan(input.question).parts))){
+  if(!namedFile&&!catalogueReference&&!salesWork&&!enterpriseFacts&&!directProductField&&!preciseProductIntent&&!directoryIntent&&!doorWindowDirectory&&!knowledgeQuiz&&!quizFollowup&&!exercise&&!standaloneCopy(input.question)&&!staleInquiryDays(input.question)&&!inquiryBacklogQuestion(input.question)&&input.action==='chat'&&input.voice!==true&&!socialWeekPeriod(dataQuestion)&&!crmStatisticQuestion(dataQuestion)&&!workScenarioIntent({...input,question:dataQuestion})&&privateIntelligenceIntent(privateReportQuestion(input.question,input.privateReportKey))&&(!questionPlan(input.question).parts.length||socialAnalysisCoversParts(input.question,questionPlan(input.question).parts))){
    validateDialogue(input);return await privateReply();
   }
   if(input.action==='status')return json({configured:!!key,enabled,policy:POLICY,model:Deno.env.get('BAILIAN_AGENT_MODEL')||'qwen-plus'});
@@ -457,6 +460,21 @@ async function handleAgent(req:Request,nested=false,onDelta?:(text:string)=>void
     if(error)return json({error:'调用审计失败'},503);
     if(!result)return json({error:'物料库暂时未能读取，请稍后重试。',code:'material_connection_unavailable'},503);
     return json({...result,provider:'internal',model:'named-material',context:{route:'materials',material_question:input.question.slice(0,500)},ticket:await ticket({user:user.id,persona:input.persona,text:'资料查找结果已显示。',expires:Date.now()+300000},key)});
+   }
+   if(!guest&&directProductField&&!enterpriseFacts){
+    const training=directProductField==='wood-structure';
+    const data=training?gateMaterialEvidence(await loadFullMaterials({...materialConfig,question:input.question,recoverConnection:true})):null;
+    const answer=training?trainingAnswer(data,input.question):productCatalogueFieldAnswer(directProductField,input.question,await loadCatalog(admin));
+    // Keep the existing exact-model document lookup available when an index has no value.
+    if(answer||training){
+     const status=answer?'cited':data?.status==='available'?'not_found':'unavailable';
+     const {error}=await admin.from('audit_logs').insert({actor_id:user.id,entity_type:'profile',entity_id:user.id,action,
+      after_data:{operation:'direct_product_field',field:directProductField,status,external_model_called:false},
+      reason:'按产品字段直接核对画册或授权培训资料'});
+     if(error)return json({error:'调用审计失败'},503);
+     return json({answer:answer||(status==='unavailable'?'暂时未能读取木门培训资料，请稍后重试。':'当前可读取的培训资料未找到可核对的平开木门组成。'),
+      provider:'internal',model:'direct-product-field',context:{route:training?'materials':'catalog',material_question:input.question.slice(0,500)}});
+    }
    }
    if(!guest&&enterpriseFacts){
     const readCatalogue=!!enterpriseFacts.listing||enterpriseFacts.requests.some(request=>request.kind==='feature_check');

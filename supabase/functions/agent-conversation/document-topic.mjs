@@ -2,7 +2,7 @@
 export function woodStructureField(question){
  if(!/木门/.test(question))return '';
  if(/门套(?!线)(?:(?!门套线)[^、，。？?]){0,16}(?:组成|构成|包括|包含|板件|部分|竖板|横板)|竖门套板|横门套板/.test(question))return 'frame';
- if(/主要结构|产品组成|基本构成|组成部分|木门.{0,9}(?:由什么|由哪些|有什么组成)|门扇.{0,14}门套|门套线.{0,12}(?:单独|组成)/.test(question))return 'door';
+ if(/主要结构|产品组成|基本构成|组成部分|平开木门.{0,25}除了门扇.{0,18}(?:部分|结构|组成)|木门.{0,9}(?:由什么|由哪些|有什么组成)|门扇.{0,14}门套|门套线.{0,12}(?:单独|组成)/.test(question))return 'door';
  return '';
 }
 

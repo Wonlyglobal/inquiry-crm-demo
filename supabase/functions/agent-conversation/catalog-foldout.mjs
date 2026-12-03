@@ -6,7 +6,7 @@ export const FOLDOUT_CATALOGUE='smart-lock-foldout';
 
 // Only a single explicitly named model and a general feature request use the foldout route.
 export function foldoutFeatureModel(value){
- const question=String(value||'').normalize('NFKC').trim();
+ const question=String(value||'').normalize('NFKC').trim().replace(/^(?:换成|那就|那)\s*/,'');
  const match=question.match(/^(?:请问\s*)?(.+?)\s*(?:的\s*)?(?:有哪些功能|有什么功能|主要功能是什么|有哪些主要功能|主要功能|功能介绍)[。？！?!]?$/u);
  const model=match?.[1].trim();
  return model&&MODEL.test(model)?model:null;
@@ -26,7 +26,7 @@ export function matchFoldoutFeatures(foldout,model){
 
 export function foldoutAliasQuestion(value){
  const q=String(value||'').normalize('NFKC');
- if(!/什么关系|同一个型号|同一款|同款|是否一样/u.test(q))return null;
+ if(!/什么关系|关系是什么|同一个型号|同一款|同款|是否一样/u.test(q))return null;
  const pairs=[...q.matchAll(/\b([A-Z]{1,4}\d{1,4}(?:\s?(?:Pro|Max|Lite|Plus))?)(-G)?\b/gi)];
  if(pairs.length!==2)return null;
  const [a,b]=pairs;
@@ -44,7 +44,8 @@ export function foldoutAliasReply(foldout,oldModel){
 
 export function foldoutFeatureCheck(value){
  const q=String(value||'').normalize('NFKC').trim();
- const m=q.match(/^(?:请问\s*)?(.+?)\s*(?:的\s*)?(?:有没有|是否支持|有无)(猫眼|逗留抓拍|徘徊侦测)(?:和|及|、)?(猫眼|逗留抓拍|徘徊侦测)?[？?。]?$/u);
+ const m=q.match(/^(?:请问\s*)?(.+?)\s*(?:的\s*)?(?:有没有|是否支持|有无|支持)(?:\s*)(猫眼|逗留抓拍|徘徊侦测)(?:和|及|、)?(猫眼|逗留抓拍|徘徊侦测)?(?:吗)?[？?。]?$/u)
+  ||q.match(/^(.+?)\s*的\s*(猫眼|逗留抓拍|徘徊侦测)(?:和|及|、)?(猫眼|逗留抓拍|徘徊侦测)?(?:有吗|支持吗)[？?。]?$/u);
  const model=m?.[1].trim();
  return model&&MODEL.test(model)?{model,features:m.slice(2).filter(Boolean)}:null;
 }

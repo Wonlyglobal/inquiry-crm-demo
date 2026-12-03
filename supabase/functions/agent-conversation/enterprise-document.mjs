@@ -14,10 +14,10 @@ const DOCUMENT_TOPICS=[
 const GENERIC_DOCUMENT={id:'generic',file:/./,terms:[]};
 const enterpriseField=/^(.{1,27}?)(?:是(?:什么|多少|哪(?:个|些))|有哪些|有几(?:条|项)|怎么规定|如何规定|怎么写(?:的)?|分别是什么)$/;
 const internalScope=/我司|我们公司|内部|企业|公司|王力|WONLY/i;
-const internalLookup=/查(?:一下|询)|核对|找(?:一下)?|有没有|调(?:出|取)|发我|给我|下载|整理|列出|查看/;
+const internalLookup=/查(?:一下|询)|核对|要求|怎么|如何|找(?:一下)?|有没有|调(?:出|取)|发我|给我|下载|整理|列出|查看/;
 const nonDocument=/竞品|市场机会|建议|推荐|评价|对比|计划|点子|选型|营销|报价|合作|客户|哪款|型号|智能锁|防火门|木门|安防门|产品参数|证书|报告|视频/;
 const DOCUMENT_CONTEXT='企业资料：';
-const scopedFollow=/^(?:那|还有|它|这个|这份|同一份|上面|接着|继续|再|只看|只列|用同|请补|具体|是否|有没)/;
+const scopedFollow=/^(?:那|还有|它|这个|这份|同一份|上面|接着|继续|再|只看|只列|用同|请补|具体|是否|有没|改为|改看|换成)/;
 const explicitLogoFile=/^(?:(?:请|帮我)\s*)*(?:发我|给我|下载|找(?:一下)?|调出|打开|查看|有没有)\s*(?:王力|WONLY)?\s*(?:Logo|品牌标识)(?:\s*(?:文件|原件))?[？?。!！\s]*$/i;
 const documentRequest=/^(?:请\s*)?(?:帮我\s*)?(?:打开|发我|给我|下载|找(?:一下)?|调出|调取|查看|有没有).{0,45}(?:营业执照|原文件|原件|文件|资料|手册|规范|折页|画册|证书|报告|视频|图片)[？?。!！\s]*$/i;
 const creation=/生成|编写|撰写|起草|拟一|写一|写个|新建|设计一|制作一|做一(?:张|套|份)|模拟|假设|头脑风暴/;
@@ -35,7 +35,7 @@ export function enterpriseDataTurn(question,history=[]){
  const previous=String(history.at(-1)||'');
  if(!previous.startsWith(DATA_CONTEXT)||!scopedFollow.test(q)||q.length>60)return q;
  const prior=previous.slice(DATA_CONTEXT.length);
- const follow=q.replace(/^(?:那么|那|再|继续|还有|只看|请补)[，,\s]*/, '').replace(/^看(?=本周|上周|本月|上月|国家|渠道|阶段|数量|TikTok|Instagram|YouTube|Facebook|LinkedIn)/i,'');
+ const follow=q.replace(/^(?:那么|那|再|继续|还有|只看|只列|请补|改为|改看|换成)[，,\s]*/, '').replace(/^看(?=本周|上周|本月|上月|这个月|上个月|国家|地区|渠道|阶段|数量|TikTok|Instagram|YouTube|Facebook|LinkedIn)/i,'');
  if(!/^(?:(?:本周|上周|本月|上月|这个月|上个月|近\s*30\s*天)|(?:(?:按)?(?:国家|渠道|来源|阶段|地区|数量|总数|TikTok|Instagram|YouTube|Facebook|LinkedIn)))[^，。；;]{0,20}$/i.test(follow))return q;
  const period=follow.match(/本周|上周|本月|上月|这个月|上个月|近\s*30\s*天/)?.[0]||prior.match(/本周|上周|本月|上月|这个月|上个月|近\s*30\s*天/)?.[0]||'';
  if(/CRM|询盘|线索|商机/i.test(prior)){
@@ -55,8 +55,9 @@ function requestedField(question){
 }
 
 export function enterpriseDocumentTurn(question, history=[]){
- const q=String(question||'').normalize('NFKC').trim();
- if(!q||enterpriseDataQuestion(q)||creation.test(q)&&!sourceCue.test(q))return null;
+ const original=String(question||'').normalize('NFKC').trim();
+ if(!original||enterpriseDataQuestion(original)||creation.test(original)&&!sourceCue.test(original))return null;
+ const q=original.replace(/内部采购(?:怎么|如何)走流程/g,'内部采购流程').replace(/公司出差(?:申请|报备)/g,'公司差旅');
  const previous=String(history.at(-1)||'');
  const prior=previous.startsWith(DOCUMENT_CONTEXT)?previous.slice(DOCUMENT_CONTEXT.length):'';
  const isFollow=!!prior&&scopedFollow.test(q)&&q.length<90;
@@ -78,8 +79,18 @@ export function enterpriseDocumentTurn(question, history=[]){
   retrievals:searches.map(term=>({query:[match.id==='role'?subject:'',term].filter(Boolean).join(' '),terms:[...match.id==='role'&&subject?[subject]:[],term],page:1,constraints}))};
 }
 
+const documentFields=[
+ ['合同归档指引',/合同归档(?:指引|要求|规则|(?:内部)?怎么登记|如何登记)/u],
+ ['归档规则',/归档(?:规则|要求|规定)(?:是什么|怎么规定)?/u],
+ ['样品登记规定',/样品(?:登记|签收).{0,9}(?:登记|规定|台账)|样品出入台账/u],
+ ['来访登记流程',/(?:来访|访客)(?:登记|接待|怎么登记).{0,6}(?:流程|规定|登记)?|接待来访怎么登记/u],
+ ['包装标识规范',/包装(?:标识|标志)(?:规范|要求|规则)|货运包装.{0,6}(?:标|注明)/u],
+];
 function genericField(question){
- if(!internalScope.test(question)||nonDocument.test(question))return '';
+ if(nonDocument.test(question))return '';
+ const documentField=documentFields.find(([,pattern])=>pattern.test(question));
+ if(documentField&&(internalScope.test(question)||internalLookup.test(question)||/^(?:合同归档|样品登记|包装标识)/.test(question)))return documentField[0];
+ if(!internalScope.test(question))return '';
  const clauses=question.replace(/[（(]请?(?:核对|查阅|查看)原文[）)]/g,'').split(/[，,。；;]/u).filter(Boolean).reverse();
  for(const clause of clauses){
   const scope=[...clause.matchAll(/WONLY|王力|我司|我们公司|内部|企业|公司/gi)].at(-1);
@@ -87,7 +98,7 @@ function genericField(question){
   const term=clause.slice(scope.index+scope[0].length).replace(/^[的\s]*/,'').replace(/[？?。!！\s]+$/u,'').replace(/请发我$/,'');
   const literal=term.match(enterpriseField)?.[1];
   if(literal&&literal.length>=3)return literal;
-  if((internalLookup.test(question)||/^内部\s/.test(question))&&/制度|流程|手册|规定|规则|规范|指引|通知|政策|协议|资料|文件|记录|名录/.test(term)&&term.length>=3&&term.length<=24)return term;
+  if((internalLookup.test(question)||/^内部\s/.test(question))&&/制度|流程|手册|规定|规则|规范|指引|通知|政策|协议|资料|文件|记录|名录|归档要求|登记|标识要求|标志要求/.test(term)&&term.length>=3&&term.length<=24)return term;
  }
  return '';
 }

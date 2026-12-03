@@ -13,15 +13,15 @@ const crmDay=s=>Number.isFinite(Date.parse(s))?new Date(Date.parse(s)+8*3_600_00
 // One request-local aggregate supplies both text and charts. No model history is used.
 export function crmStatisticQuestion(question,now=Date.now()){
  const q=String(question||'').normalize('NFKC').toLowerCase();
- if(!/(询盘|线索|crm|商机)/.test(q))return null;
+ if(!/(询盘|线索|crm|商机)/.test(q)||/销售额|成交额|roi|工作流|清单|怎么跟进/i.test(q))return null;
  const dimensions=[];
  if(/国家|地区/.test(q))dimensions.push('countries');
  if(/渠道|来源/.test(q))dimensions.push('channels');
  if(/阶段|漏斗|转化率|成交率/.test(q))dimensions.push('stages');
  if(/逾期|跟进/.test(q))dimensions.push('overdue');
- if(!dimensions.length&&/多少|几条|数量|总数|总量/.test(q))dimensions.push('total');
+ if(!dimensions.length&&/多少|几条|数量|总数|总量|询盘数|商机数/.test(q))dimensions.push('total');
  if(!dimensions.length)return null;
- const residue=q.replace(/做周报时|做月报时|领导要看|根据|请帮我|帮我|查一下|整理|列出|发我|分析|查看|查询|请|给我|我们|crm|近|最近|过去|(?:20[0-9]{2}年)?(?:1[0-2]|0?[1-9])月(?:整月|份)?|本月|上个月|上月|这个月|本周|上周|今天|今日|昨天|昨日|[0-9]+|三十|天|今年|本年|本季度|询盘|线索|商机|的是|是|的|北京时间|中国时间|按|国家|地区|渠道|来源|阶段|漏斗|转化率|成交率|逾期|跟进|分布|统计|新增|总数|总量|总计|总数和各来源|各|几条|有多少|多少|数量|怎样|怎么样|如何|条|说明|解释|展示|口径|和|与|及|缺口|数据|情况|为什么|未知|其他|全部|都是|未识别/g,'').replace(/[\s，。！？、：；,.!?;:]/g,'');
+ const residue=q.replace(/做周报时|做月报时|领导要看|只看|只查|继续看|再看|根据|请问|请帮我|帮我|查一下|整理|列出|发我|分析|查看|查询|请|给我|我们|crm|近|最近|过去|(?:20[0-9]{2}年)?(?:1[0-2]|0?[1-9])月(?:整月|份)?|本月|上个月|上月|这个月|本周|上周|今天|今日|昨天|昨日|[0-9]+|三十|天|今年|本年|本季度|询盘数(?!量)|商机数(?!量)|询盘|线索|商机|的是|是|的|北京时间|中国时间|按|国家|地区|渠道|来源|阶段|漏斗|转化率|成交率|逾期|跟进|分布|统计|新增|总数|总量|总计|总数和各来源|各|几条|有多少|多少|数量|怎样|怎么样|如何|条|说明|解释|展示|口径|和|与|及|共有|各个|各|哪些|有|按平台|缺口|数据|情况|为什么|未知|其他|全部|都是|未识别/g,'').replace(/[\s，。！？、：；,.!?;:]/g,'');
  if(residue)return null;
  const periods=[...q.matchAll(/(?:近|最近|过去)\s*(\d+)\s*天/g)].map(x=>Number(x[1]));
  const period=crmCalendarPeriod(q,now);

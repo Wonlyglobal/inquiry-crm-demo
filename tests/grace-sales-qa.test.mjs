@@ -1,3 +1,5 @@
+import {questionScope} from '../supabase/functions/agent-conversation/question-scope.mjs';
+import {enterpriseDataTurn,enterpriseDocumentTurn} from '../supabase/functions/agent-conversation/enterprise-document.mjs';
 import {salesWorkflow} from '../supabase/functions/agent-conversation/sales-workflow.mjs';
 import {catalogueSalesReply} from '../supabase/functions/agent-conversation/catalog-list-answer.mjs';
 import {doorWindowCatalogueRequest,doorWindowCatalogueReply} from '../supabase/functions/agent-conversation/door-window-catalogues.mjs';
@@ -196,4 +198,21 @@ test('Grace conversation renders available file controls even when a timeline en
  assert.match(content,/\(!entry\|\|document\.documentElement\.dataset\.graceApp==='true'\)&&Array\.isArray\(result\.materials\)&&result\.materials\.length\)onMaterials\?\.\(result\.materials\)/);
  assert.match(index,/onMaterials:assets=>\{[^\n]*agentMaterialRow\(asset\)[^\n]*appendQuestionMaterials/);
  assert.match(index,/button\.textContent=operation==='preview'\?'打开资料':'下载原文件'/);
+});
+
+test('conversational framing keeps the business subject, explicit source text and new-topic boundary',()=>{
+ assert.deepEqual(questionScope('请问，发我王力门业的营业执照，请直接给简洁结果？'),{question:'发我王力门业的营业执照',newTopic:false});
+ const copy='把这句翻成西班牙语：客户说，请直接给简洁结果？！';
+ assert.equal(questionScope('请问，'+copy).question,copy);
+ assert.deepEqual(questionScope('请问，这次换一个问题，不用沿用之前的回答。发我画册'),{question:'发我画册',newTopic:true});
+ assert.equal(questionScope('请只引用第 3 页的原文。').question,'请只引用第 3 页的原文。');
+ assert.equal(questionScope('请问，'+ '原'.repeat(3000)).question.length,3003);
+});
+test('expanded CRM variations preserve the selected time and explicit dimension',()=>{
+ const seed='企业数据：上个月询盘按国家分布';
+ assert.equal(enterpriseDataTurn(questionScope('接着刚才的问题，再看地区分布？').question,[seed]),'上个月询盘地区统计');
+ assert.equal(enterpriseDataTurn('继续看上个月渠道？',['企业数据：近30天询盘国家分布']),'上个月询盘渠道统计');
+ assert.deepEqual(crmStatisticQuestion('本月询盘数量？',now).dimensions,['total']);
+ assert.equal(crmStatisticQuestion('近60天询盘数量？',now).unsupportedPeriod,true);
+ assert.equal(enterpriseDocumentTurn('合同归档内部怎么登记？').field,'合同归档指引');
 });

@@ -1,8 +1,8 @@
 import {materialModelCodes} from './product-input.mjs';
 
 const modelKey=value=>String(value||'').normalize('NFKC').toUpperCase().replace(/[\s_]/g,'').replace(/-G(?=\b)/g,'');
-const openField=/开孔(?:尺寸|图|位置|要求)?|门板打孔|钻孔(?:尺寸|图|位置)|钻孔模板/u;
-const loiterField=/徘徊(?:侦测|检测|逗留)?|逗留(?:检测|抓拍|时长)/u;
+const openField=/开孔(?:尺寸|图|位置|要求)?|门板打孔|钻孔(?:尺寸|图|位置|模板)/u;
+const loiterField=/徘徊(?:侦测|检测|逗留)?|检测.{0,4}逗留|逗留(?:检测|抓拍|时长)/u;
 const evidenceFields={
  care:/清洁|擦拭|清洗|防潮|洁净|保养/u,
  fit:/关不严|关不上|门扇下垂|门扇变形/u,
@@ -33,11 +33,11 @@ export function salesProductEvidencePlan(question){
  const strictModel=q.match(/\b[A-Z]{1,4}\d{1,4}(?:\s?(?:Pro|Max|Lite|Plus))?-G\b/i)?.[0]||models[0]||'';
  const modelSearch=term=>[strictModel+' '+term,term];
  if(models.length===1&&/保修期|保修期限|质保期|保修多久/.test(q))return {kind:'warranty',model:strictModel,searches:modelSearch('保修期')};
- if(models.length===1&&/应急供电|紧急供电/.test(q))return {kind:'power',model:strictModel,searches:modelSearch('应急供电')};
+ if(models.length===1&&/应急供电|紧急供电|应急电源|临时供电/.test(q))return {kind:'power',model:strictModel,searches:modelSearch('应急供电')};
  if(!models.length&&/木门/.test(q)&&/关不严|关不上|门扇下垂/.test(q))return {kind:'fit',searches:['木门 关不严','木门 门扇下垂']};
- if(!models.length&&/木门/.test(q)&&/清洁|擦拭/.test(q)&&/清洁|保养/.test(q)&&/怎么|如何|核对原文/.test(q))return {kind:'care',searches:['木门 清洁','木门 保养','木门 维护说明']};
- if(!models.length&&/门/.test(q)&&/沿海|海边/.test(q)&&/腐蚀|盐雾|防腐/.test(q))return {kind:'coastal',searches:['防盗门 盐雾','防盗门 防腐','防盗门 沿海']};
- if(openField.test(q)&&/锁|开孔|打孔/.test(q)){
+ if(!models.length&&/木门/.test(q)&&/清洁|擦拭/.test(q)&&/清洁|擦拭|保养/.test(q)&&/怎么|如何|核对原文|说明|操作/.test(q))return {kind:'care',searches:['木门 清洁','木门 保养','木门 维护说明']};
+ if(!models.length&&/门/.test(q)&&/沿海|海边|靠海/.test(q)&&/腐蚀|盐雾|防腐/.test(q))return {kind:'coastal',searches:['防盗门 盐雾','防盗门 防腐','防盗门 沿海']};
+ if(openField.test(q)&&/锁|开孔|打孔|钻孔/.test(q)){
   return {kind:'opening',model:models[0]||'',searches:[...(models.length?[`${models[0]} 安装模板`]:[]),'开孔尺寸','钻孔模板']};
  }
  if(!models.length&&loiterField.test(q)&&/猫眼|检测|侦测/.test(q)&&!/^(?:物料\s*[:：])/.test(q)){

@@ -3,7 +3,7 @@ const CONTEXT = '物料：门窗画册';
 const SUBJECT = String.raw`(?:王力)?(?:智能)?门窗(?:的)?(?:相关(?:的)?)?`;
 const CATALOGUE = String.raw`(?:工程|零售)?(?:产品)?(?:画册|图册|样册)(?:pdf)?`;
 const REQUEST = new RegExp(
-  String.raw`^(?:(?:(?:你好|请问|麻烦|请|帮忙|帮我|我们|公司|物料库里|想|我想))*(?:还?有(?:没有)?|有没有|是否有|能否提供|能发(?:给我)?|找(?:一下)?|查(?:一下)?|给我(?:看看|找)?|发(?:给)?我|打开|看(?:看|一下)?|下载)?` +
+  String.raw`^(?:(?:(?:你好|请问|麻烦|请|帮忙|帮我|我们|公司|物料库里|想|我想))*(?:还?有(?:没有)?|有没有|是否有|能否提供|能发(?:给我)?|可以给我(?:看看)?|找(?:一下)?|查(?:一下)?|给我(?:看看|找)?|发(?:给)?我|打开|看(?:看|一下)?|下载)?` +
   SUBJECT + CATALOGUE +
   String.raw`(?:有没有|有哪些|在哪里|发给我|有吗|吗|么|呢)?|` + SUBJECT +
   String.raw`(?:有(?:哪些|什么)|有没有)` + CATALOGUE + String.raw`(?:吗|呢)?)$`, 'i'
@@ -14,7 +14,9 @@ const ASSET_ID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 export function doorWindowCatalogueRequest(question, previousQuestion) {
   const text = String(question || '').normalize('NFKC').replace(/\s+/g, '').replace(/[。！？!?，,]+$/g, '');
   const english=/英文|英语|English/i.test(text);
-  if (REQUEST.test(text.replace(/(?:英文|英语|English)(?:版|的)?/gi,''))) {
+  const catalogueText=text.replace(/(?:英文|英语|English)(?:版|的)?/gi,'');
+  const trailingRequest=catalogueText.replace(/^(?:王力)?(?:智能)?门窗有没有(?=(?:产品)?(?:画册|图册|样册))/, '有没有门窗');
+  if (REQUEST.test(catalogueText)||REQUEST.test(trailingRequest)) {
     return {edition:text.match(/工程|零售/)?.[0] || '',...(english?{english:true}:{})};
   }
   if (previousQuestion === CONTEXT) {

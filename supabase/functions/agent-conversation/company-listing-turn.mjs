@@ -8,7 +8,7 @@ export function companyListingTurn(question,history=[]){
  if(q.length>120||(!FIELD.test(q)&&!WHEN.test(q))||FOREIGN.test(q)||/翻译|写|介绍|和.*分别|公司.*(?:成立|愿景|使命).*(?:股票|上市)|(?:股票|上市).*?(?:成立|愿景|使命)/u.test(q))return null;
  const previous=String(history.at(-1)||'').replace(/^(?:画册检索|事实核对|公司资料)：/u,'');
  if(!OWN.test(q)){
-  if(!/^(?:那|它|这家公司|股票代码|证券代码|上市时间|上市年份|交易所|后面帮我查一下它的)/u.test(q)||!OWN.test(previous)||FOREIGN.test(previous)||
+  if(!/^(?:那|它|这家公司|再告诉我|再查一下|再查|股票代码|证券代码|上市时间|上市年份|交易所|后面帮我查一下它的)/u.test(q)||!OWN.test(previous)||FOREIGN.test(previous)||
    !/上市|股票代码|(?:什么时候|何时|哪年|哪一年)成立|成立(?:时间|日期|年份)/u.test(previous))return null;
  }
  const field=/代码|编号/u.test(q)?WHEN.test(q)?'date_and_code':'code':WHEN.test(q)?'date':/交易所|上市在哪/u.test(q)?'exchange':'date';

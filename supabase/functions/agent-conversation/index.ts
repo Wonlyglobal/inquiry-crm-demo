@@ -1,3 +1,4 @@
+import {questionScope} from './question-scope.mjs';
 import {salesWorkflow} from './sales-workflow.mjs';
 import {salesProductEvidencePlan,salesProductEvidenceReply} from './sales-product-evidence.mjs';
 import {inquiryBacklogQuestion,inquiryBacklogReply,staleInquiryDays,staleInquiryReply} from './crm-stale-inquiries.mjs';
@@ -145,6 +146,13 @@ async function handleAgent(req:Request,nested=false,onDelta?:(text:string)=>void
   let input:any,form:FormData|null=null;
   if(type.startsWith('multipart/form-data')){form=await new Response(bytes,{headers:{'Content-Type':type}}).formData();input={action:form.get('action')==='voiceprint'?'voiceprint':'transcribe',persona:form.get('persona'),op:form.get('op')}}
   else input=JSON.parse(new TextDecoder().decode(bytes));
+  if(input?.action==='chat'&&input.voice!==true&&!input.privateReportKey&&typeof input.question==='string'){
+   const scope=questionScope(input.question);
+   if(scope.question!==input.question){
+    validateDialogue(input);
+    input={...input,question:scope.question,...(scope.newTopic?{materialHistory:[],history:[]}:{})};
+   }
+  }
   if(input.action==='enterprise-session'){
    const membership=enterpriseSession(user,profile);
    return membership?json({data:membership}):json({error:'当前 CRM 账号未启用或没有企业成员权限'},403);
@@ -517,7 +525,7 @@ async function handleAgent(req:Request,nested=false,onDelta?:(text:string)=>void
     return json({...reply,provider:'internal',model:'material-catalogue',
      ticket:await ticket({user:user.id,persona:input.persona,text:reply.answer,expires:Date.now()+300000},key)});
    }
-   const enterpriseDocument=!guest&&input.persona==='Grace'&&!input.privateReportKey?enterpriseDocumentTurn(input.question,input.materialHistory):null;
+   const enterpriseDocument=!guest&&input.persona==='Grace'&&!input.privateReportKey&&!projectQuery?enterpriseDocumentTurn(input.question,input.materialHistory):null;
    if(enterpriseDocument){
     const responses=await Promise.all(enterpriseDocument.retrievals.map((retrieval:any)=>loadFullMaterials({...materialConfig,
      question:retrieval.query,retrieval,recoverConnection:true}).then(gateMaterialEvidence)));

@@ -37,7 +37,8 @@ export function crmLiveAnswer(question,{compute,ready,chart=null,metric=null,sna
  if(/询盘|商机/.test(question)&&/(?:\d{1,3}\s*天|十五天)/.test(question)&&/没有进度|没进度|未更新|无更新|没有.{0,6}更新|没.{0,6}更新|未有进展|没有进展|无进展|未跟进/.test(question))return null;
  // These requests use the same period and disclosure rules on web and mobile.
  const q=String(question||'').normalize('NFKC');
- if(/询盘|商机/.test(q)&&/(?:近|最近|过去)\s*30\s*天|本月|这个月|上月|上个月|阶段.{0,8}积压/.test(q)&&/数量|多少|总数|分布|阶段.{0,8}积压/.test(q)&&!/成交额|销售额|ROI|转化率|为什么/.test(q))return null;
+ if(/询盘|商机|线索/.test(q)&&/(?:近|最近|过去)\s*\d+\s*天|本月|这个月|上月|上个月|本周|上周|本季度|今年|今天|昨天|阶段.{0,8}积压|积压.{0,8}阶段/.test(q)
+  &&/数量|多少|几条|总数|分布|来源|渠道|国家|地区|询盘数|积压/.test(q)&&!/成交额|销售额|ROI|转化率|为什么|环比|同比/i.test(q))return null;
  const intent=crmDataIntent(question);if(!intent)return null;
  if(stale)return {answer:'CRM 本次刷新失败，不能把上次成功快照当作当前统计。本次不返回数字或图表，请刷新成功后重试。',windows:[],labels:['CRM 数据待更新']};
  if(!ready)return {answer:'CRM 实时数据还在加载，稍等几秒再问我一次。',windows:[],labels:['CRM 实时数据']};

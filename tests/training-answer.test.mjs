@@ -51,3 +51,25 @@ test('wood training switches away from a prior lock and keeps the new scope on f
  assert.equal(resolveMaterialTurn('那厚度呢',[lock,wood]).question,'物料：木门 厚度呢');
  assert.equal(nativeProductTurn('那后面板尺寸呢',[lock])?.model,'TEST80 PRO');
 });
+
+test('wood structure questions retrieve the authorized training section and distinguish the frame from the whole door',()=>{
+ const asset={name:'木门培训.pdf',isCurrentVersion:true,document:{pages:[{
+  page:7,chunks:['木门产品组成：\n1. 门扇\n2. 门套（含竖门套板、横门套板）\n3. 门套线'],
+ }]}};
+ const data={evidence_gate:{version:1},assets:[asset]};
+ for(const [q,term,expected] of [
+  ['王力平开木门的门套由哪两种板件组成？','门套板',/门套包括竖门套板和横门套板/],
+  ['木门门套由什么组成？','门套板',/门套包括竖门套板和横门套板/],
+  ['平开木门的三项主要结构分别是什么？','木门产品组成',/门扇、门套和门套线/],
+  ['给同事介绍，平开木门的门扇、门套和门套线各属于哪一部分？','木门产品组成',/门扇、门套和门套线/],
+ ]){
+  assert.equal(knowledgeRoute(q).materials,true,q);
+  assert.deepEqual(materialQuery(q).terms,[term],q);
+  const answer=trainingAnswer(data,q);
+  assert.match(answer,expected,q);
+  assert.match(answer,/木门培训.pdf，第 7 页/,q);
+  assert.equal(trainingAnswer({assets:[asset]},q),null);
+ }
+ asset.document.pages[0].chunks=['其他材料包含竖门套板、横门套板。'];
+ assert.equal(trainingAnswer(data,'木门门套由什么组成？'),null);
+});

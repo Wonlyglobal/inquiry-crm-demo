@@ -37,7 +37,7 @@ export function materialDirectoryRequest(question) {
   if (/^(?:王力)?(?:有(?:没有)?|是否有)?(?:产品)?(?:画册|图册|样册)(?:pdf)?(?:能?给我|可以给我)?$/i.test(subject)) {
     return {kind:'catalogue', queries:['画册','图册','样册','catalog']};
   }
-  const requestFile=/有没有|有无|是否有|视频有吗|原图|原件|下载|发我|发给|给我|能发|找|打开|文件卡片/.test(text);
+  const requestFile=/有没有|有无|是否有|视频有吗|库里有吗|原图|原件|下载|发我|发给|给我|给客户发|能发|找|打开|文件卡片/.test(text);
   if(requestFile&&/智能锁/.test(text)&&/折页/.test(text)&&!/第\s*\d+\s*页|怎么写|有哪些功能/.test(text)){
     return {kind:'lock_foldout',queries:['智能锁折页','WONLY智能锁折页','lock brochure'],english:/英文|英语|English/i.test(text),latest:/最新|新版/.test(text)};
   }

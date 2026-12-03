@@ -6,11 +6,12 @@ create function auth.uid() returns uuid language sql stable as $$select nullif(c
 create function auth.jwt() returns jsonb language sql stable as $$select coalesce(nullif(current_setting('test.jwt',true),''),'{}')::jsonb$$;
 grant usage on schema auth,public to authenticated,crm_marketing_readonly,anon,service_role;
 create table auth.users(id uuid primary key,email text,role text default 'authenticated',created_at timestamptz default now(),email_confirmed_at timestamptz default now(),banned_until timestamptz);
-create table public.profiles(id uuid primary key references auth.users(id),email text,full_name text,team text,job_title text,role text,active boolean default true,must_change_password boolean default false,is_test_data boolean default false,data_environment text default 'production');
+create type public.crm_role as enum ('owner','sales_manager','marketing','sales');
+create table public.profiles(id uuid primary key references auth.users(id),email text,full_name text,team text,job_title text,role public.crm_role,active boolean default true,must_change_password boolean default false,is_test_data boolean default false,data_environment text default 'production');
 create table public.audit_logs(id bigserial primary key,actor_id uuid,entity_type text,entity_id uuid,action text,after_data jsonb,reason text);
 alter table public.profiles enable row level security;grant select on public.profiles to authenticated,crm_marketing_readonly;create policy own_profile on public.profiles for select using(id=auth.uid());
 insert into auth.users(id,email) values('11111111-1111-4111-8111-111111111111','owner@wonlyglobal.com'),('22222222-2222-4222-8222-222222222222','delegate@wonlyglobal.com'),('33333333-3333-4333-8333-333333333333','readonly@wonlyglobal.com');
-insert into profiles(id,email,full_name,role) select id,email,case when email like 'owner%' then 'Owner' else 'Member' end,case when email like 'owner%' then 'owner' else 'marketing' end from auth.users;
+insert into profiles(id,email,full_name,role) select id,email,case when email like 'owner%' then 'Owner' else 'Member' end,(case when email like 'owner%' then 'owner' else 'marketing' end)::public.crm_role from auth.users;
 insert into auth.users(id,email) values('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','new@wonlyglobal.com'),('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','new2@wonlyglobal.com');`);
 await db.exec(await readFile(new URL('../supabase/migrations/20261203090000_member_account_creation_delegation.sql',import.meta.url),'utf8'));
 await db.exec(`insert into private.member_account_creators(profile_id,allowed_roles,authorization_ref) values('22222222-2222-4222-8222-222222222222',array['sales'],'synthetic authorization');`);

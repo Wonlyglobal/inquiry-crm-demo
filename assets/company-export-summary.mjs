@@ -1,6 +1,10 @@
 // Reference: user-supplied 国际工程管控表20261104155008.xls. No fuzzy company joins.
 export const templateHeaders=['ID','国家','合作方','合作方所在省份','合作方所在城市','客户类型','项目名称','产品类型','类型','预计金额','币种','出厂价金额','合同号','合同数量','合同总金额（人民币/万元）','网站名称','项目状态','预计下一节点时间','工程总数量','工程信息来源','项目跟进情况','项目联系人姓名','联系方式','联系人职务','未中标原因','原因描述','项目负责人','创建人','创建时间','修改人','修改时间','部门'];
 const unique=values=>[...new Set(values.filter(x=>x!==null&&x!==undefined&&String(x)!=='').map(String))].join('\n');
+export function splitExportRow(row){
+ const parts=row.map(value=>{const out=[];let text=String(value??'');do{let end=Math.min(32767,text.length);if(end<text.length&&/[\uD800-\uDBFF]/.test(text[end-1]))end--;out.push(text.slice(0,end));text=text.slice(end)}while(text.length);return out});
+ return Array.from({length:Math.max(...parts.map(p=>p.length))},(_,i)=>row.map((value,c)=>parts[c][i]??(i&&[0,1,2,6,26].includes(c)?String(value??'')+(c===6?'（内容续行 '+(i+1)+'）':''):'')));
+}
 const present=x=>x!==undefined&&x!==null&&x!=='';
 export function companySummaryTable(records,trace,display){
  const companies=new Map(records.customers.map(x=>[x.id,x])), contacts=new Map(records.contacts.map(x=>[x.id,x])), projects=new Map();
@@ -26,5 +30,5 @@ export function companySummaryTable(records,trace,display){
   return {key,row};
  });
  entries.sort((a,b)=>Number(!a.row[26])-Number(!b.row[26])||String(a.row[26]).localeCompare(String(b.row[26]),'zh-CN')||String(a.row[2]).localeCompare(String(b.row[2]),'zh-CN')||a.key.localeCompare(b.key));
- return {kind:'template',name:'国际工程管控表',keys:templateHeaders,headers:templateHeaders,hiddenFrom:templateHeaders.length,rows:entries.map(x=>x.row),metadata,trace};
+ return {kind:'template',name:'国际工程管控表',keys:templateHeaders,headers:templateHeaders,hiddenFrom:templateHeaders.length,rows:entries.flatMap(x=>splitExportRow(x.row)),metadata,trace};
 }

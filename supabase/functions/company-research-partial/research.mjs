@@ -50,6 +50,7 @@ export function preferredCandidate(company,pages=[],candidates=[]){
   const evidence=pageEvidence(page,''),body=evidence.title+' '+evidence.description+' '+plain(page.html,30000);
   if(!matchesCompany(company.name,body)&&!relatedCompany(company.name,body))continue;
   const nameMatch=matchesCompany(company.name,evidence.title+' '+evidence.description),country=tokens(company.country),countryMatch=country.length>0&&country.every(token=>tokens(body).includes(token));
+  if(/^[A-Z0-9]{2,4}$/.test(company.name)&&country.length&&!country.some(token=>tokens(body).includes(token)))continue;
   const source=candidates.find(c=>{try{return new URL(c.url).hostname===url.hostname}catch{return false}});
   ranked.push({url:url.href,title:evidence.title||source?.title||company.name,verification:'search_lead_unverified',selected:true,selection_basis:[nameMatch?'公司名称与页面标题/介绍相符':'公司名称与页面内容相符',countryMatch?'页面提及登记国家':'地区关联未独立核验'],score:(nameMatch?4:2)+(countryMatch?2:0),source:source?.source||'retrieved_public_page'});
  }
@@ -110,7 +111,7 @@ export async function collectResearch(company,{fetcher=fetch,resolve,now=new Dat
   try{const r=await fetcher('https://www.bing.com/search?format=rss&q='+encodeURIComponent(query),{redirect:'error',signal:AbortSignal.timeout(7000)});if(!r.ok)throw Error();const xml=(await r.text()).slice(0,300000);if(!/<rss\b/i.test(xml))throw Error();candidates.push(...searchResults(xml,company.name));checks.push({url:'https://www.bing.com/search',query,status:candidates.length?'checked_found':'checked_not_found'});
    for(const c of candidates.slice(0,2))try{const p=await fetchHtml(c.url,{fetcher,resolve});pages.push(p);checks.push({url:p.url,status:'checked_found',relation:'candidate'})}catch{checks.push({url:c.url,status:'access_failed'})}
   }catch{checks.push({url:'https://www.bing.com/search',query,status:'access_failed'})}
-  if(!candidates.length&&discover)try{
+  if(!preferredCandidate(company,pages,candidates)&&discover)try{
    const found=await discover(company);candidates.push(...found);checks.push({url:'https://dashscope.aliyuncs.com/',status:found.length?'checked_found':'checked_not_found',provider:'bailian_beijing_public_search'});
    const fetched=await Promise.all(found.slice(0,3).map(async c=>{try{const p=await fetchHtml(c.url,{fetcher,resolve});checks.push({url:p.url,status:'checked_found',relation:'candidate'});return p}catch(e){checks.push({url:c.url,status:'access_failed',reason:String(e.message||'page_unavailable').slice(0,100)});return null}}));pages.push(...fetched.filter(Boolean));
   }catch(e){checks.push({url:'https://dashscope.aliyuncs.com/',status:'access_failed',reason:String(e.message||'search_unavailable').slice(0,100)})}

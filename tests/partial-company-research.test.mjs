@@ -70,3 +70,8 @@ test('Spanish construction evidence fills a Chinese candidate business type with
 });
 
 test('business paragraph is extracted even when generic description and headings precede it',()=>{const r=reportFromPages({company:{name:'CISA',country:'Lima, Perú'},pages:[{url:'https://cisa.example/',html:'<title>CISA Ingeniería</title><meta name="description" content="Trayectoria y valores de la empresa CISA de Lima."><p>Más de veinte años desarrollando proyectos integrales.</p><h2>Especialistas en proyectos integrales</h2><p>CISA es una empresa especializada como contratista general en Lima, Perú.</p>'}]});assert.ok(r.facts.some(f=>f.field==='company_type'&&f.value.includes('承包商')));});
+
+ test('ambiguous acronym ignores unrelated countries instead of filling an agency',()=>{
+ const report=reportFromPages({company:{name:'CISA',country:'Lima, Perú'},pages:[{url:'https://cisa.gov/',html:'<title>CISA</title><p>Cybersecurity and Infrastructure Security Agency United States government.</p>'}]});
+ assert.equal(report.facts.length,0);
+ });

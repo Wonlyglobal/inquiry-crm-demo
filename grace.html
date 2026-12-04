@@ -2394,10 +2394,8 @@
           </div>
           <div id="detail-research-evidence" class="hint hidden"></div>
           <div id="research-quality-panel" class="quality-panel">
-            <div class="quality-panel-head"><b>背调质量与证据覆盖</b><div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><span id="research-quality-badge" class="tag">待检查</span><button id="generate-detail-research" class="primary" type="button">生成背调</button><button id="complete-detail-research" class="ghost" type="button">核验完成并保存</button></div></div>
-            <p class="hint">“生成背调”检索当前官网并整理公开来源；“核验完成并保存”用于人工确认已有资料，不会替代检索。</p>
-            <div class="quality-grid"><div class="quality-metric"><span>身份匹配</span><b id="research-quality-identity">—</b></div><div class="quality-metric"><span>可追溯证据</span><b id="research-quality-evidence-count">0</b></div><div class="quality-metric"><span>近期需求信号</span><b id="research-quality-signal-count">0</b></div></div>
-            <div id="research-quality-checks" class="quality-checks"></div>
+            <div class="quality-panel-head"><b>背调资料</b><div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><span id="research-quality-badge" class="tag">待检查</span><button id="generate-detail-research" class="primary" type="button">生成背调</button><button id="complete-detail-research" class="ghost" type="button">保存背调</button></div></div>
+
           </div>
           <section id="research-decision-brief" class="research-brief">
             <div class="research-brief-head"><div><h4>中文销售决策摘要</h4><p>事实、需求信号和风险分开展示；每条证据保留来源、日期与可信度。</p></div><span id="research-decision-verdict" class="research-verdict review">待核验</span></div>
@@ -3274,7 +3272,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         $("#app").classList.remove("hidden");
         $("#ai-assistant-open").classList.remove("hidden");
         $("#user-name").textContent = profile.full_name;
-        void import('./assets/company-export-ui.mjs?v=20261201-ui1').then(({mountCompanyExportButton})=>mountCompanyExportButton({client:supabase,anchor:$('#customer-import'),openModal:openDashboardModal,escapeHtml:esc,saveFile:(filename,text)=>{const url=URL.createObjectURL(new Blob([text],{type:filename.endsWith('.xlsx')?'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet':'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}})).catch(()=>{});
+        void import('./assets/company-export-ui.mjs?v=20261204-save1').then(({mountCompanyExportButton})=>mountCompanyExportButton({client:supabase,anchor:$('#customer-import'),openModal:openDashboardModal,escapeHtml:esc,saveFile:(filename,text)=>{const url=URL.createObjectURL(new Blob([text],{type:filename.endsWith('.xlsx')?'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet':'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}})).catch(()=>{});
         $("#user-role").textContent = (profile.job_title || roleNames[profile.role] || profile.role) + (crmReadOnly ? " · 市场部只读" : "");
         applyReadOnlyControls();
         setMemberAvatar($("#avatar"), profile, "王");
@@ -5332,7 +5330,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         const onRowClick = view === "sales-today" ? (row)=>openSalesTask(row.salesTask) : view === "knowledge" ? (row)=>row.materialAsset?openMaterialAsset(row.materialAsset):row.knowledgeArticle&&openKnowledgeArticle(row.knowledgeArticle) : view === "fulfillment" ? (row)=>row.fulfillmentInquiry&&openFulfillmentManager(row.fulfillmentInquiry) : view === "customers" ? (row)=>row.customerCompanyId&&openCustomerRecord(row.customerCompanyId) : view === "research" ? (row) => row.id && openCompanyResearch(row.id) : view === "email" ? (row) => row.emailIntakeId && openEmailIntakeDetail(row.emailIntakeId) : view === "communications" ? (row)=>row.message&&openCommunicationRecord(row.message) : view === "mailbox" ? (row)=>row.message&&openMailboxMessage(row.message) : clickable ? (row) => row.id && openInquiryDetail(row.id) : null;
         renderModuleTable(columns, mappedRows, onRowClick);
         if(view==="research"&&!crmReadOnly&&['owner','marketing','sales'].includes(profile.role)){
-          const {needsResearch,runResearchBatch}=await import("./assets/partial-company-research-ui.mjs?v=20261202-partial4");
+          const {needsResearch,runResearchBatch}=await import("./assets/partial-company-research-ui.mjs?v=20261204-candidate1");
           const pending=mappedRows.map(r=>r.companyResearch).filter(c=>c&&needsResearch(c));
           modulePrimary.classList.remove("hidden");modulePrimary.disabled=partialResearchBatchRunning||!pending.length;
           modulePrimary.textContent=partialResearchBatchRunning?"正在补齐背调…":`补齐空白背调（${pending.length}）`;
@@ -7306,10 +7304,11 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         if(currentInquiry?.id!==inquiry.id)return;
         loadAttemptHistory({client:supabase,inquiryId:inquiry.id,panel:$("#research-attempt-history"),isCurrent:()=>currentInquiry?.id===inquiry.id});
         {
-          const {renderPartialReport}=await import("./assets/partial-company-research-ui.mjs?v=20261202-partial4");
+          const {renderPartialReport,fillWorkingResearchFields}=await import("./assets/partial-company-research-ui.mjs?v=20261204-candidate1");
           if(currentInquiry?.id!==inquiry.id)return;
           let panel=$("#partial-company-research");if(!panel){panel=document.createElement("section");panel.id="partial-company-research";$("#detail-research-status").after(panel)}
           renderPartialReport(panel,company.research_sales_brief?.public_research);
+          fillWorkingResearchFields($,company.research_sales_brief?.public_research);
         }
         renderResearchMonitor(company.research_health||{},company);
         $("#detail-research-evidence").classList.add("hidden");
@@ -9021,7 +9020,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
           autonomousResearchInquiryId=id;button.disabled=true;button.setAttribute("aria-busy","true");
           $("#detail-research-status").textContent="正在重查并保存有依据的分项资料…";
           try{
-            const {researchOne,renderPartialReport}=await import("./assets/partial-company-research-ui.mjs?v=20261202-partial4");
+            const {researchOne,renderPartialReport,fillWorkingResearchFields}=await import("./assets/partial-company-research-ui.mjs?v=20261204-candidate1");
             const result=await researchOne(supabase,currentInquiry.company_id);
             if(currentInquiry?.id!==id)return;
             let panel=$("#partial-company-research");if(!panel){panel=document.createElement("section");panel.id="partial-company-research";$("#detail-research-status").after(panel)}
@@ -9032,6 +9031,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
             $("#detail-research-business").value=company.main_business||"";$("#detail-research-summary").value=company.ai_summary||"";
             $("#detail-research-chinese-summary").value=result.report.summary||"";
             $("#detail-research-sources").value=[...new Set([...(company.research_evidence_sources||[]).map(x=>x.url||x.source_url),...result.report.facts.filter(f=>f.verification==='official_self_report').map(f=>f.source_url)].filter(Boolean))].join("\n");
+            fillWorkingResearchFields($,result.report);
             assessResearchQuality();
             const {loadAttemptHistory}=await import("./assets/research-attempt-history.mjs?v=20261202-partial2");
             await loadAttemptHistory({client:supabase,inquiryId:id,panel:$("#research-attempt-history"),isCurrent:()=>currentInquiry?.id===id});
@@ -9254,14 +9254,14 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         const status = $("#detail-research-deep-status").value;
         const verdict = $("#research-decision-verdict");
         verdict.className = `research-verdict ${ready ? "ready" : status === "company_match_required" || !identityReady ? "review" : ""}`;
-        verdict.textContent = ready ? "可用于销售准备" : !identityReady ? "身份待核验" : "证据待补充";
+        verdict.textContent = identityReady ? "已有匹配资料" : "候选画像";
         const company = $("#detail-research-company").value.trim() || "未知公司";
         const domain = $("#detail-research-domain").value.trim();
-        $("#research-decision-identity").textContent = identityReady ? `${company}${domain ? ` · ${domain}` : ""}（${confidence === "high" ? "高" : "中"}可信）` : `${company}：尚未形成唯一、可复核的公司匹配`;
+        $("#research-decision-identity").textContent = identityReady ? `${company}${domain ? ` · ${domain}` : ""}（${confidence === "high" ? "高" : "中"}可信）` : `${company}（候选，按现有线索研究）`;
         $("#research-decision-why").textContent = $("#detail-research-why-now").value.trim() || "尚无带日期和来源的近期采购、项目或扩张信号";
-        const fit = [$("#detail-research-type").value.trim(), $("#detail-research-project-categories").value.trim().split(/\n+/).filter(Boolean).slice(0, 2).join("、"), $("#detail-research-likely-needs").value.trim()].filter(Boolean).join("；");
+        const fit = [$("#detail-research-type").value.trim(), $("#detail-research-project-categories").value.trim().split(/\n+/).filter(Boolean).slice(0, 2).join("、"), $("#detail-research-likely-needs").value.trim()].filter(value=>value&&!/English summary is not available|Generate it from the public website/i.test(value)).join("；");
         $("#research-decision-fit").textContent = fit || "待补充主营品类、项目与采购证据";
-        $("#research-decision-next").textContent = $("#detail-research-next-action").value.trim() || "先核验公司身份、项目业主、规格、数量、预算与决策链";
+        $("#research-decision-next").textContent = $("#detail-research-next-action").value.trim() || "确认产品、数量和采购计划";
         renderResearchEvidenceCards($("#research-fact-cards"), facts.map((line) => parseResearchEvidenceLine(line, "fact")), "fact", "尚无同时具备来源、日期和可信度的已确认事实。");
         renderResearchEvidenceCards($("#research-signal-cards"), signals.map((line) => parseResearchEvidenceLine(line, "signal")), "signal", "尚无可追溯的采购、项目或扩张信号。");
         const risks = researchLines("#detail-research-risks-counter").map((line) => ({ statement: line, date: "持续核验", confidence: "内部判断", source: "背调交叉验证", raw: line }));
@@ -9269,6 +9269,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
       }
       function renderResearchMonitor(health={},company={}){
         const badge=$("#research-monitor-badge"),wrap=$("#research-monitor-checks");if(!badge||!wrap)return;
+        $("#research-monitor-panel").classList.toggle("hidden",!(health.conflicts||[]).length);
         const names={current:"来源检查通过（非完整背调）",stale:"建议刷新",missing:"证据待补",conflict:"发现冲突"},status=health.status||"pending",items=[];
         badge.textContent=names[status]||"已排队";wrap.replaceChildren();
         if(health.checked_at||company.research_checked_at)items.push({kind:"pass",text:`后台检查：${fmtDate(health.checked_at||company.research_checked_at)}`});
@@ -9292,36 +9293,23 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         const identityReady = Boolean(company && domain && $("#detail-smart-country").value.trim() && ["high", "medium"].includes(confidence));
         const address = $("#detail-research-map-address").value.trim();
         const addressReady = Boolean(address && !/未检索到|无法定位|暂时失败|正在自动识别|待人工核验/i.test(address));
-        const checks = [
-          { pass: identityReady, label: identityReady ? "公司名称、域名和国家信息已完成交叉匹配" : "公司名称、域名、国家或匹配可信度尚未完成核验", critical: true },
-          { pass: addressReady, label: addressReady ? "公司地址已从官网或地图来源完成匹配" : "公司地址待补充（不影响背调保存和开发信生成）", critical: false },
-          { pass: traceableFacts.length >= 2 && sources.length >= 1, label: traceableFacts.length >= 2 && sources.length >= 1 ? "至少 2 条资料分别带来源、日期和可信度" : "至少需要 2 条分别带来源、日期和可信度的资料", critical: true },
-          { pass: traceableFacts.some(line=>/员工|雇员|employees?|headcount|staff/i.test(parseResearchEvidenceLine(line,"fact").statement)), label: "员工人数需有明确人数、来源与日期；缺失时规模单列待补充", critical: false },
-          { pass: strongSignals.length >= 1, label: strongSignals.length ? "存在带来源与可信度的需求信号" : "尚无可用于个性化写信的中高可信需求信号", critical: true },
-          { pass: contacts.length >= 1, label: contacts.length ? "联系人及核验状态已记录" : "联系人身份或邮箱核验状态缺失", critical: false },
-          { pass: researchLines("#detail-research-risks-counter").length >= 1, label: "风险、反证和待核实项已披露", critical: false },
-        ];
-        const advisories = checks.filter((item) => item.critical && !item.pass);
+        const checks = [];
+        const advisories = [];
         const blockers = [];
         const ready = status === "ready" && blockers.length === 0;
         const generated=Boolean(currentInquiry?.businessResearch||currentInquiry?.companies?.researched_at||currentInquiry?.companies?.source_updated_at||currentInquiry?.companies?.ai_summary||facts.length||signals.length||sources.length||$("#detail-research-summary").value.trim());
         const researchAt=Math.max(...[currentInquiry?.companies?.researched_at,currentInquiry?.companies?.source_updated_at].filter(Boolean).map(value=>new Date(value).getTime()).filter(Number.isFinite),0),draftAt=currentInquiry?.latestOutreachDraft?.created_at?new Date(currentInquiry.latestOutreachDraft.created_at).getTime():0,researchChanged=Boolean(draftAt&&researchAt>draftAt);
         if (render) {
-          $("#research-quality-identity").textContent = identityReady ? (confidence === "high" ? "高" : "中") : "待确认";
-          $("#research-quality-evidence-count").textContent = String(sources.length);
-          $("#research-quality-signal-count").textContent = String(strongSignals.length);
-          $("#research-quality-badge").textContent = ready && !advisories.length ? "已有基础资料，仍需逐项核验" : `资料待完善 · ${checks.filter(item=>!item.pass).length}项待核对`;
-          const wrap = $("#research-quality-checks"); wrap.replaceChildren();
-          checks.forEach((item) => { const row = document.createElement("div"); row.className = `quality-check ${item.pass ? "pass" : item.critical ? "fail" : "warn"}`; row.textContent = `${item.pass ? "✓" : item.critical ? "×" : "!"} ${item.label}`; wrap.append(row); });
+          $("#research-quality-badge").textContent = generated ? "已有资料" : "可直接生成";
           const evidence = $("#outreach-evidence-list"); evidence.replaceChildren();
           [...facts.slice(0, 3).map((text) => ({ type: "有来源的资料", text })), ...strongSignals.slice(0, 3).map((text) => ({ type: "需求信号", text }))].forEach((item) => { const card = document.createElement("div"); card.className = "evidence-item"; card.textContent = item.text; const meta = document.createElement("small"); meta.textContent = item.type; card.append(meta); evidence.append(card); });
-          if (!evidence.children.length) { const empty = document.createElement("div"); empty.className = "evidence-item"; empty.textContent = "尚无达到写信门槛的证据。"; evidence.append(empty); }
+          if (!evidence.children.length) { const empty = document.createElement("div"); empty.className = "evidence-item"; empty.textContent = "可根据已有资料生成可编辑草稿。"; evidence.append(empty); }
           $("#outreach-eligibility").textContent = generated ? (ready?"可生成 · 质量完整":"可生成 · 建议补充资料") : "尚未生成背调";
           $("#generate-outreach").disabled = $("#generate-outreach").dataset.requestActive === 'true';
           $("#generate-outreach").title = "生成可编辑的开发信草稿";
           $("#update-outreach").disabled=!researchChanged;
           $("#update-outreach").title=researchChanged?"背调已有更新，点击重新生成开发信":draftAt?"背调无更新":"尚无已保存的开发信";
-          renderResearchDecisionBrief({ ready, identityReady, facts: traceableFacts, signals: strongSignals });
+          renderResearchDecisionBrief({ ready, identityReady, facts, signals });
         }
         return { ready, generated, researchChanged, blockers, checks, facts: traceableFacts, signals: strongSignals, sources, contacts, identityReady };
       }
@@ -9765,15 +9753,8 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
       });
       $("#complete-detail-research").addEventListener("click", async () => {
         if (!currentInquiry) return;
-        const quality = assessResearchQuality();
-        if (quality.blockers.length) return toast("暂不能完成背调：" + quality.blockers.map((item) => item.label).join("；"));
-        const button = $("#complete-detail-research");
-        button.disabled = true;
-        $("#detail-research-deep-status").value = "ready";
-        $("#detail-research-reason").value = $("#detail-research-reason").value.trim() || "人工确认背调达到销售准备门槛，并允许生成开发信草稿";
-        assessResearchQuality();
+        $("#detail-research-reason").value = $("#detail-research-reason").value.trim() || "保存当前背调资料；候选与推测保留标识";
         $("#save-detail-research").click();
-        button.disabled = false;
       });
 
       $("#refresh-manual-notes").addEventListener("click",async()=>{

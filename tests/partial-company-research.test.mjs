@@ -1,6 +1,6 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {publicUrl,publicIp,fetchHtml,matchesCompany,searchResults,collectResearch,reportFromPages,summaryText,privateClaimKind,publicSearchName,companyResearchTarget,companyWebsiteCandidate} from '../supabase/functions/company-research-partial/research.mjs';
-import {needsResearch,runResearchBatch,reportCounts,researchOne} from '../assets/partial-company-research-ui.mjs';
+import {publicUrl,publicIp,fetchHtml,matchesCompany,searchResults,collectResearch,reportFromPages,summaryText,privateClaimKind,publicSearchName,companyResearchTarget,companyWebsiteCandidate,preferredCandidate} from '../supabase/functions/company-research-partial/research.mjs';
+import {needsResearch,runResearchBatch,reportCounts,researchOne,workingResearchFields,fillWorkingResearchFields} from '../assets/partial-company-research-ui.mjs';
 const company={id:'one',name:'Example Hardware Ltd',domain:'example.com',country:'UK'};
 const html='<title>Example Hardware</title><meta name="description" content="Example Hardware supplies residential doors and architectural hardware in the United Kingdom."><a href="/about">About</a>';
 test('company fetch rejects providers, credentials, local addresses and redirect SSRF',async()=>{
@@ -33,7 +33,7 @@ test('batch isolates failures, confirms persisted response, preserves scope and 
  const seen=[],saved=[],client={functions:{invoke:async(fn,{body})=>{seen.push([fn,body]);return body.company_id==='bad'?{error:{message:'down'}}:{data:{readback_verified:true,company_id:body.company_id,report:{facts:[]}}}}}};
  const results=await runResearchBatch({client,companies:[{id:'one'},{id:'bad'},{id:'two'}],wait:async()=>{},onSaved:async c=>saved.push(c.id)});
  assert.deepEqual(results.map(r=>r.status),['saved','failed','saved']);assert.deepEqual(saved,['one','two']);assert.ok(seen.every(([fn,body])=>fn==='company-research-partial'&&Object.keys(body).join()==='company_id'));
- assert.equal(needsResearch({ai_summary:'manual',main_business:'manual'}),false);assert.equal(needsResearch({ai_summary:''}),true);assert.equal(needsResearch({research_sales_brief:{public_research:{schema:'partial-research-v1',facts:[{fact:'candidate'}]}}}),false);assert.equal(needsResearch({research_sales_brief:{public_research:{schema:'partial-research-v1',facts:[]}}}),true);
+ assert.equal(needsResearch({ai_summary:'manual',main_business:'manual'}),false);assert.equal(needsResearch({ai_summary:''}),true);assert.equal(needsResearch({research_sales_brief:{public_research:{schema:'partial-research-v1',facts:[{fact:'candidate'}]}}}),false);assert.equal(needsResearch({research_sales_brief:{public_research:{facts:[{verification:'public_candidate'}]}}}),true);assert.equal(needsResearch({research_sales_brief:{public_research:{schema:'partial-research-v1',facts:[]}}}),true);
 });
 
 // Shared runtime copy stays byte-identical to the client parser; the deployed bundle stays inside functions/.
@@ -57,3 +57,21 @@ test('gateway resource failures remain actionable without exposing response bodi
  client.functions.invoke=async()=>({error:{context:{status:500,clone:()=>({json:async()=>({message:'PRIVATE body'})})}}});
  await assert.rejects(()=>researchOne(client,'synthetic'),/HTTP 500/);
 });
+
+test('preferred candidate uses retrieved name/region evidence and never combines different company domains',()=>{
+ const pages=[{url:'https://wrong.example/',html:'<title>Example Hardware</title><p>Example Hardware supplies wooden doors to another market.</p>'},{url:'https://uk.example/',html:'<title>Example Hardware UK</title><p>Example Hardware UK is a distributor of smart locks and door hardware.</p>'}];
+ const r=reportFromPages({company:{...company,domain:''},pages});assert.equal(r.candidates[0].url,'https://uk.example/');assert.equal(r.candidates[0].selected,true);assert.ok(r.facts.every(f=>f.source_url==='https://uk.example/'&&f.verification==='public_candidate'));assert.deepEqual(r.independently_verified_facts,[]);assert.match(summaryText(r),/合作方向（推测）/);assert.ok(!r.facts.some(f=>/^employee/.test(f.field)));
+ const working=workingResearchFields({...r,summary:summaryText(r)});assert.match(working.type,/候选资料/);assert.match(working.likelyNeeds,/推测/);const nodes=new Map();const query=id=>{if(!nodes.has(id))nodes.set(id,{value:id.endsWith('-business')?'manual business':''});return nodes.get(id)};fillWorkingResearchFields(query,{...r,summary:summaryText(r)});assert.equal(query('#detail-research-business').value,'manual business');assert.match(query('#detail-research-likely-needs').value,/推测/);
+ assert.equal(preferredCandidate(company,[{url:'https://unrelated.example/',html:'<title>Completely Different Corporation</title>'}]),null);
+});
+
+test('Spanish construction evidence fills a Chinese candidate business type without claiming demand',()=>{
+ const company={name:'CISA',country:'Lima, Perú',domain:''},r=reportFromPages({company,pages:[{url:'https://cisa.example/',html:'<title>CISA Ingeniería y Construcción</title><p>CISA es una empresa especializada como contratista general en Lima, Perú para proyectos de ingeniería y construcción.</p>'}]});assert.ok(r.facts.some(f=>f.field==='company_type'&&f.value.includes('承包商')&&f.verification==='public_candidate'));assert.match(summaryText(r),/工程\/施工服务/);assert.ok(r.candidates[0].selection_basis.includes('页面提及登记国家'));
+});
+
+test('business paragraph is extracted even when generic description and headings precede it',()=>{const r=reportFromPages({company:{name:'CISA',country:'Lima, Perú'},pages:[{url:'https://cisa.example/',html:'<title>CISA Ingeniería</title><meta name="description" content="Trayectoria y valores de la empresa CISA de Lima."><p>Más de veinte años desarrollando proyectos integrales.</p><h2>Especialistas en proyectos integrales</h2><p>CISA es una empresa especializada como contratista general en Lima, Perú.</p>'}]});assert.ok(r.facts.some(f=>f.field==='company_type'&&f.value.includes('承包商')));});
+
+ test('ambiguous acronym ignores unrelated countries instead of filling an agency',()=>{
+ const report=reportFromPages({company:{name:'CISA',country:'Lima, Perú'},pages:[{url:'https://cisa.gov/',html:'<title>CISA</title><p>Cybersecurity and Infrastructure Security Agency United States government.</p>'}]});
+ assert.equal(report.facts.length,0);
+ });

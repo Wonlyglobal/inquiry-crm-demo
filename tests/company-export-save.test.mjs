@@ -1,0 +1,28 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {mountCompanyExportButton} from '../assets/company-export-ui.mjs';
+test('one authorized claim exposes an explicit local save link and keeps it when records refresh',async()=>{
+ const old=globalThis.document,ids=new Map(),downloads=[],saved=[];let claims=0,open;
+ const make=()=>({appendChild(a){downloads.push(a)},textContent:'',className:''});
+ const downloadButton={dataset:{download:'request'},disabled:false};
+ globalThis.document={getElementById:id=>ids.get(id)||null,createElement:()=>make(),querySelectorAll:sel=>sel==='[data-download]'?[downloadButton]:[]};
+ const data={enabled:true,requester:false,requests:[{id:'request',counts:{},status:'approved',can_download:true,events:[]}]};
+ try{
+ await mountCompanyExportButton({client:{async rpc(_,args){if(args.action==='download'){claims++;return {data:{filename:'monthly.csv',csv:'类别,记录ID,字段,值,导出追踪标识\n'}}}return {data}}},anchor:{classList:{contains:()=>false},parentElement:{insertBefore:b=>{open=b}}},escapeHtml:String,saveFile:(...x)=>saved.push(x),openModal:()=>{ids.set('company-export-refresh',make());ids.set('company-export-message',make())}});
+ await open.onclick();await downloadButton.onclick();
+ assert.equal(claims,1);assert.equal(saved.length,0);assert.equal(downloads.at(-1).download,'monthly.xlsx');assert.match(downloads.at(-1).href,/^blob:/);assert.match(ids.get('company-export-message').textContent,/Excel已生成/);
+ await ids.get('company-export-refresh').onclick();assert.equal(claims,1);assert.equal(downloads.at(-1).download,'monthly.xlsx');
+ URL.revokeObjectURL(downloads.at(-1).href);
+ }finally{globalThis.document=old}
+});
+import {companyExportXlsx,workbookTables} from '../assets/company-export-workbook.mjs';
+test('long monthly followups split into lossless continuation rows without repeating financial totals',()=>{
+ const csv=['类别,记录ID,字段,值,导出追踪标识'];
+ const add=(kind,id,key,value)=>csv.push([kind,id,key,value,'trace'].map(x=>'"'+x.replaceAll('"','""')+'"').join(','));
+ add('opportunities','op','id','op');add('opportunities','op','title','项目');add('opportunities','op','estimated_amount','123');
+ for(let i=0;i<5;i++){add('followups','f'+i,'inquiry_id','op');add('followups','f'+i,'content','第'+i+'条'+('跟进😀'.repeat(2500)))}
+ const text=csv.join('\n'),table=workbookTables(text)[0];
+ assert.ok(table.rows.length>1);assert.ok(table.rows.every(row=>row.every(v=>String(v).length<=32767)));assert.equal(table.rows.filter(r=>r[9]==='123').length,1);
+ const joined=table.rows.map(r=>r[20]).join('');for(let i=0;i<5;i++)assert.ok(joined.includes('第'+i+'条'+('跟进😀'.repeat(2500))));
+ assert.ok(companyExportXlsx(text).length>10000);
+});

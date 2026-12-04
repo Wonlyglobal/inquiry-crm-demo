@@ -11,6 +11,13 @@ export function ledgerFollowup(item,{followups=[],followupError=false,mailStates
  return {history,latest:history[0]||null,followupError,mail,next,closed:['成交','丢单'].includes(item.status),overdue:stamp(next)!==null&&stamp(next)<now};
 }
 export function compactFollowup(item,context={}){
+ if(context.showCustomerDetails===false){
+  if(context.followupError)return '跟进记录读取失败';
+  const notes=(context.followups||[]).filter(f=>f.inquiry_id===item.id);
+  if(notes.some(f=>followupSummaryZh(f).source.kind==='manual'))return '已记录手动跟进';
+  if(notes.some(f=>followupSummaryZh(f).source.kind==='email'))return '有系统同步记录';
+  return item.owner?'暂无手动跟进记录':'尚未分配';
+ }
  const state=ledgerFollowup(item,context);
  if(state.followupError)return '跟进记录读取失败';
  const manual=state.history.map(f=>followupSummaryZh(f)).find(s=>s.source.kind==='manual');
@@ -31,8 +38,8 @@ export function compactDemand(item){
  const quantity=summary.match(/(?:分项数量|数量)[：:]([^；。\n]+)/)?.[1]?.trim()||spanish.match(/需求数量[：:]([^；。\n]+)/)?.[1]?.trim();
  return {product,quantity:String(item.quantity||'').trim()||quantity||'未明确'};
 }
-export function renderInquiryLedger(host,{model,names,onInquiry=()=>{},followups=[],followupError=false,mailStates=new Map()}){
+export function renderInquiryLedger(host,{model,names,onInquiry=()=>{},followups=[],followupError=false,mailStates=new Map(),showCustomerDetails=true}){
  if(!host)return;host.replaceChildren();const rows=ledgerItems(model),head=make('div');head.className='action-chart-toolbar';head.append(make('h2','询盘跟进表'),make('strong',rows.length+'条'));host.append(head);
  const content=make('div'),pager=make('div');content.className='action-chart-table compact-inquiry-ledger';pager.className='action-chart-toolbar';host.append(content,pager);let page=0;const size=10;
- function draw(){content.replaceChildren();pager.replaceChildren();if(!rows.length){content.append(make('p','当前筛选无官方询盘'));return}const table=make('table'),thead=make('thead'),tr=make('tr');for(const text of ['跟进人','跟进情况','产品','数量'])tr.append(make('th',text));thead.append(tr);const tbody=make('tbody');for(const item of rows.slice(page*size,page*size+size)){const row=make('tr'),demand=compactDemand(item);for(const text of [names.get(item.owner)||'尚未分配',compactFollowup(item,{followups,followupError,mailStates}),demand.product,demand.quantity])row.append(make('td',text));tbody.append(row)}table.append(thead,tbody);content.append(table);const prev=make('button','上一页'),next=make('button','下一页');prev.type=next.type='button';prev.className=next.className='table-action';prev.disabled=page===0;next.disabled=(page+1)*size>=rows.length;prev.onclick=()=>{page--;draw()};next.onclick=()=>{page++;draw()};pager.append(make('span','共'+rows.length+'条 · 第'+(page+1)+'/'+Math.ceil(rows.length/size)+'页'),prev,next)}draw();
+ function draw(){content.replaceChildren();pager.replaceChildren();if(!rows.length){content.append(make('p','当前筛选无官方询盘'));return}const table=make('table'),thead=make('thead'),tr=make('tr');for(const text of ['跟进人','跟进情况','产品','数量'])tr.append(make('th',text));thead.append(tr);const tbody=make('tbody');for(const item of rows.slice(page*size,page*size+size)){const row=make('tr'),demand=compactDemand(item);for(const text of [names.get(item.owner)||'尚未分配',compactFollowup(item,{followups,followupError,mailStates,showCustomerDetails}),demand.product,demand.quantity])row.append(make('td',text));tbody.append(row)}table.append(thead,tbody);content.append(table);const prev=make('button','上一页'),next=make('button','下一页');prev.type=next.type='button';prev.className=next.className='table-action';prev.disabled=page===0;next.disabled=(page+1)*size>=rows.length;prev.onclick=()=>{page--;draw()};next.onclick=()=>{page++;draw()};pager.append(make('span','共'+rows.length+'条 · 第'+(page+1)+'/'+Math.ceil(rows.length/size)+'页'),prev,next)}draw();
 }

@@ -2797,7 +2797,7 @@ import {recoveryIntent,recoveryRedirect,cleanRecoveryUrl,observePasswordRecovery
       import {inactivityReminder} from './assets/inquiry-inactivity.mjs?v=20261202-1';
       import {followupSource,followupSummaryZh} from './assets/followup-summary-zh.mjs?v=20261201-recorded5';
       import {receiptIndex,ledgerItems} from './assets/dashboard-inquiry-ledger.mjs?v=20261202-coverage1-20261202-compact1';
-      import {mountActionCharts,buildActionCharts} from "./assets/dashboard-action-charts.mjs?v=compact1-20261201-useful9";
+      import {mountActionCharts,buildActionCharts} from "./assets/dashboard-action-charts.mjs?v=20261204-privacy1-compact1-20261201-useful9";
       import {officialInquiryRows,inquiryOrigins} from './assets/official-inquiries.mjs?v=20261104-directory1';
       import {buildCustomerDirectory,mountCustomerDirectory} from './assets/customer-directory.mjs?v=20261202-simple1';
       import {createRealtimeClient} from './assets/agent-realtime-client.mjs?v=20261019-connect3';
@@ -2805,7 +2805,7 @@ import {recoveryIntent,recoveryRedirect,cleanRecoveryUrl,observePasswordRecovery
       import { crmLiveAnswer } from './assets/agent-crm-live.mjs?v=20261203-question-scope1';
       import { lastWeekRange } from './assets/agent-answers.mjs?v=20260923-1';
       import {mailboxRankingRows,renderMailboxRankings} from './assets/sales-mailbox-rankings.mjs?v=20261201-compact2';
-import {renderMailActivity} from './assets/mail-activity-dashboard.mjs?v=20261023-1';
+import {renderMailActivity} from './assets/mail-activity-dashboard.mjs?v=20261204-privacy1';
 import {MAIL_TYPES,renderMailTypeRankings,renderMailTypeWorkspace} from './assets/sales-mail-types.mjs?v=20261201-useful-20261023-3';
 import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReviewRequests} from './assets/sales-mail-review.mjs?v=20261023-3';
       import { mountIntelligence, mountLobbyBrief } from './assets/agent-intelligence.mjs?v=20260928-1';
@@ -4457,6 +4457,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         $$('[data-review-email-result]').forEach(button=>button.onclick=()=>{const item=(results||[]).find(x=>x.id===button.dataset.reviewEmailResult);if(item)openSalesEmailHumanReview({...item,sales_name:salesName})});
       }
       function openSalesEmailAnalysis(target){
+        if(profile?.role==="sales")return toast("看板仅展示汇总");
         const salesId=target.sales_id||profile.id,salesName=target.sales_name||profile.full_name,localMonth=chinaDate().slice(0,7),initialMonth=String(target.period_start||`${localMonth}-01`).slice(0,7);
         openDashboardModal(`AI 邮件观察 · ${salesName}`,`<p class="hint">分析所选月份已关联的有效客户往来，仅观察邮件中可核对的沟通做法。AI 建议附原文证据，结果由人判断；不计分、不改排名、不作人事结论。</p><div class="field"><label for="sales-email-analysis-month">分析月份</label><input id="sales-email-analysis-month" class="input" type="month" value="${initialMonth}" max="${localMonth}" /></div><div class="form-actions"><button id="sales-email-analysis-request" class="primary" type="button">申请正文分析</button><button id="sales-email-analysis-refresh" class="ghost" type="button">刷新结果</button></div><div id="sales-email-analysis-content"><p class="hint">正在读取分析记录…</p></div>`);
         const selectedMonth=()=>`${$("#sales-email-analysis-month").value}-01`,refresh=()=>loadSalesEmailAnalysisResults(salesId,selectedMonth(),salesName);$("#sales-email-analysis-refresh").onclick=refresh;$("#sales-email-analysis-month").onchange=refresh;
@@ -4498,12 +4499,12 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         if(summary.loading){if(kpis)kpis.innerHTML='<div class="empty">正在读取邮件指标…</div>';if(trend)trend.innerHTML="";content.innerHTML='<div class="empty">正在读取邮件观察状态…</div>';if(pager)pager.innerHTML="";return}
         if(summary.error){if(kpis)kpis.innerHTML='<div class="empty">邮件指标暂时无法读取</div>';if(trend)trend.innerHTML="";content.innerHTML='<div class="empty">邮件观察汇总暂时无法读取，请点击刷新重试。</div>';if(pager)pager.innerHTML="";return}
         if(summary.month!==monthInput.value){if(kpis)kpis.innerHTML='<div class="empty">正在切换统计月份…</div>';if(trend)trend.innerHTML="";content.innerHTML='<div class="empty">正在切换观察月份…</div>';if(pager)pager.innerHTML="";return}
-        const view=renderMailActivity(people,summary.mailTypes,monthInput.value,chinaDate(),summary.people||[]);
+        const view=renderMailActivity(people,summary.mailTypes,monthInput.value,chinaDate(),summary.people||[],{showDetails:profile.role!=="sales"});
         if(kpis)kpis.innerHTML=view.kpis;
         if(trend)trend.innerHTML=view.trend;
         const rows=people,pageSize=20,pageCount=Math.max(1,Math.ceil(rows.length/pageSize));
         dashboardState.emailObservationPage=Math.min(Math.max(1,dashboardState.emailObservationPage||1),pageCount);
-        content.innerHTML=renderMailActivity(people.slice((dashboardState.emailObservationPage-1)*pageSize,dashboardState.emailObservationPage*pageSize),summary.mailTypes,monthInput.value,chinaDate(),summary.people||[]).table;
+        content.innerHTML=renderMailActivity(people.slice((dashboardState.emailObservationPage-1)*pageSize,dashboardState.emailObservationPage*pageSize),summary.mailTypes,monthInput.value,chinaDate(),summary.people||[],{showDetails:profile.role!=="sales"}).table;
         if(pager)pager.innerHTML=`<span>共 ${people.length} 位业务员 · 第 ${dashboardState.emailObservationPage}/${pageCount} 页</span>`+(pageCount>1?`<button class="ghost" data-email-observation-page="prev" ${dashboardState.emailObservationPage===1?'disabled':''}>上一页</button><button class="ghost" data-email-observation-page="next" ${dashboardState.emailObservationPage===pageCount?'disabled':''}>下一页</button>`:'');
         pager?.querySelectorAll('[data-email-observation-page]').forEach(button=>button.onclick=()=>{dashboardState.emailObservationPage+=button.dataset.emailObservationPage==='next'?1:-1;renderDashboardEmailObservationPanel(profiles)});
         content.querySelectorAll('[data-mail-activity-review]').forEach(button=>button.onclick=()=>{
@@ -4544,12 +4545,14 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         const replyInsufficient=rows.filter(row=>row.mature_7d_sent<5);
         const insufficientNote=replyInsufficient.length?`<div class="dashboard-scope-note" style="padding:10px 14px">样本不足（未进入排名）：${replyInsufficient.map(row=>`${esc(row.name)} ${row.mature_7d_sent}/5 封`).join("；")}</div>`:"";
         root.innerHTML=renderMailTypeRankings(people,summary.mailTypes,month,dashboardState.mailTypeCategory||'new_inquiry',dashboardState.mailTypeBasis||'confirmed')+renderMailboxRankings(mailboxRows,month)+sendBoard+(replyEligible.length?`<section class="leaderboard"><div class="leaderboard-head"><b>7 天开发信回复率榜</b><span class="dashboard-scope-note">${esc(month)} · 仅统计发送满 7 天的邮件；至少 5 封成熟样本才参与排名</span></div><div class="leaderboard-table-scroll"><table><thead><tr><th>名次</th><th>成员</th><th>7 天回复率</th><th>成熟样本 / 团队参考</th></tr></thead><tbody>${replyBody}</tbody></table></div>${insufficientNote}</section>`:`<section class="leaderboard"><div class="leaderboard-head"><b>7 天开发信回复率</b></div><p class="hint" style="padding:0 14px">当前没有成员达到5封成熟样本，暂不排名。</p><details style="padding:0 14px 14px"><summary>查看样本覆盖</summary>${insufficientNote}</details></section>`);
+        if(profile.role==="sales")root.querySelectorAll('[data-mail-type-sales],[data-mail-review-open]').forEach(button=>button.remove());
         root.querySelector('[data-mail-type-category]').onchange=event=>{dashboardState.mailTypeCategory=event.target.value;renderDashboardEmailActivityLeaderboards(profiles)};
         root.querySelector('[data-mail-type-basis]').onchange=event=>{dashboardState.mailTypeBasis=event.target.value;renderDashboardEmailActivityLeaderboards(profiles)};
         root.querySelectorAll('[data-mail-type-sales]').forEach(button=>button.onclick=()=>{const person=people.find(p=>p.id===button.dataset.mailTypeSales);if(person)openSalesMailTypes(person,month)});
-        root.querySelector('[data-mail-review-open]').onclick=()=>openSalesMailReviewQueue(people,month);
+        root.querySelector('[data-mail-review-open]')?.addEventListener('click',()=>openSalesMailReviewQueue(people,month));
       }
       function openSalesMailReviewQueue(people,initialMonth){
+        if(profile?.role==="sales")return toast("看板仅展示汇总");
         if(!people.length)return toast('没有当前权限内的业务员');
         let offset=0,busy=false,items=[];const requests=createReviewRequests(),opened=new Set(),drafts=new Map();
         openDashboardModal('邮件人工复核清单',renderReviewControls(people,people[0].id,initialMonth));
@@ -4589,6 +4592,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         refresh();
       }
       function openSalesMailTypes(person,month){
+        if(profile?.role==="sales")return toast("看板仅展示汇总");
         const period=month+'-01';let offset=0,busy=false,request=0;
         openDashboardModal(`邮件分类与复核 · ${person.full_name}`,`<p class="hint">只处理${esc(month)}已同步且本人权限可见的邮件。AI只看固定通用短语，高敏内容跳过；结果不代表真实询盘有效性。原邮件可在“我的邮箱”或已授权询盘中核对。</p><div class="form-actions"><button class="primary" id="mail-type-run">AI分类待处理邮件（最多40封）</button><button class="ghost" id="mail-type-refresh">刷新</button><button class="ghost" id="mail-type-prev">上一页</button><button class="ghost" id="mail-type-next">下一页</button></div><p id="mail-type-progress" class="hint"></p><div id="mail-type-list"></div>`);
         const list=$('#mail-type-list'),progress=$('#mail-type-progress'),run=$('#mail-type-run'),prev=$('#mail-type-prev'),next=$('#mail-type-next');
@@ -6358,15 +6362,15 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         for(let offset=0;offset<officialIds.length;offset+=200){const ids=officialIds.slice(offset,offset+200);const result=await loadModuleRowsPaged((from,to)=>supabase.from("email_intake").select("id,inquiry_id,received_at").in("inquiry_id",ids).order("id").range(from,to));if(result.error){receiptError=true;break}receiptRows.push(...(result.data||[]));}const receiptTimes=receiptIndex(receiptRows);inquiries.forEach(r=>r.receipt_at=receiptTimes.get(r.id)||null);
         const ledgerTargets=ledgerItems(buildActionCharts({inquiries,origins,profiles:dashboardState.profiles||[],scope}));
         const ledgerFollowups=[];let ledgerFollowupError=false;const ledgerIds=ledgerTargets.map(r=>r.id);
-        const ledgerMailPromise=loadInquiryMailReplies(supabase,inquiries.filter(r=>ledgerIds.includes(r.id)),{role:profile.role,actorId:profile.id});
-        for(let offset=0;offset<ledgerIds.length;offset+=200){const ids=ledgerIds.slice(offset,offset+200);const result=await loadModuleRowsPaged((from,to)=>supabase.from("follow_ups").select("id,inquiry_id,author_id,method,content,customer_feedback,source,direction,email_message_id,whatsapp_message_id,next_follow_up_at,completed_at,created_at,profiles(full_name)").in("inquiry_id",ids).order("created_at",{ascending:false}).order("id").range(from,to));if(result.error){ledgerFollowupError=true;break}ledgerFollowups.push(...(result.data||[]));}const ledgerMailStates=await ledgerMailPromise;
+        const ledgerMailPromise=profile.role==="sales"?Promise.resolve(new Map()):loadInquiryMailReplies(supabase,inquiries.filter(r=>ledgerIds.includes(r.id)),{role:profile.role,actorId:profile.id});
+        for(let offset=0;offset<ledgerIds.length;offset+=200){const ids=ledgerIds.slice(offset,offset+200);const result=await loadModuleRowsPaged((from,to)=>supabase.from("follow_ups").select(profile.role==="sales"?"id,inquiry_id,method,source,direction,email_message_id,whatsapp_message_id,next_follow_up_at,completed_at,created_at":"id,inquiry_id,author_id,method,content,customer_feedback,source,direction,email_message_id,whatsapp_message_id,next_follow_up_at,completed_at,created_at,profiles(full_name)").in("inquiry_id",ids).order("created_at",{ascending:false}).order("id").range(from,to));if(result.error){ledgerFollowupError=true;break}ledgerFollowups.push(...(result.data||[]));}const ledgerMailStates=await ledgerMailPromise;
         const leads=new Map();let leadError=false;
         // Keep the existing 93-day RPC contract. Annual views use at most four bounded reads.
         if(scope.to-scope.from>366*86400000)leadError=true;
         else try{const date=v=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(v));let start=scope.from;while(start<=scope.to){const end=Math.min(scope.to,start+92*86400000);const result=await supabase.rpc("sales_lead_workspace",{from_day:date(start),to_day:date(end)});if(result.error||!Array.isArray(result.data?.leads))throw Error("lead_read_failed");for(const row of result.data.leads)leads.set(row.id,row);start=new Date(date(end)+"T00:00:00+08:00").getTime()+86400000;}}catch{leadError=true;leads.clear()}
         return {inquiries:inquiries.filter(r=>origins.has(r.id)),origins,history:times.data||[],profiles:dashboardState.profiles||[],leads:[...leads.values()],leadError,receiptError,ledgerFollowups,ledgerFollowupError,ledgerMailStates,targetCards:dashboardState.targetProgressCards,targetPeople:dashboardState.targetPeople||[]};
       }
-      function updateActionCharts(){const host=$("#dashboard-action-charts");if(!host)return;host.hidden=!["owner","sales_manager","sales"].includes(profile?.role);if($("#dashboard-inquiry-ledger"))$("#dashboard-inquiry-ledger").hidden=host.hidden;if(host.hidden)return;actionChartsController??=mountActionCharts(host,{ledgerHost:$("#dashboard-inquiry-ledger"),getScope:actionChartsScope,load:loadActionCharts,onInquiry:id=>openInquiryDetail(id),onLead:(id,item)=>window.open('sales-leads.html?lead='+encodeURIComponent(id)+'&recorded='+encodeURIComponent(new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(item.time))),'_blank','noopener,noreferrer')});actionChartsController.update();void actionChartsController.refresh()}
+      function updateActionCharts(){const host=$("#dashboard-action-charts");if(!host)return;host.hidden=!["owner","sales_manager","sales"].includes(profile?.role);if($("#dashboard-inquiry-ledger"))$("#dashboard-inquiry-ledger").hidden=host.hidden;if(host.hidden)return;actionChartsController??=mountActionCharts(host,{ledgerHost:$("#dashboard-inquiry-ledger"),showCustomerDetails:profile.role!=="sales",getScope:actionChartsScope,load:loadActionCharts,onInquiry:id=>openInquiryDetail(id),onLead:(id,item)=>window.open('sales-leads.html?lead='+encodeURIComponent(id)+'&recorded='+encodeURIComponent(new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(item.time))),'_blank','noopener,noreferrer')});actionChartsController.update();void actionChartsController.refresh()}
       function renderDashboard(rows, profiles, history, followups) {
         const costs=dashboardState.costs||[], targets=dashboardState.targets||[],audits=dashboardState.audits||[],rates=dashboardState.rates||[];
         dashboardState={...dashboardState,rows,profiles,history,followups,costs,targets,audits,rates};
@@ -6591,6 +6595,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
 
       function openAiAssistant(){const c=aiDataContext();$("#ai-assistant-scope").textContent=`数据范围：${c.scope}｜${c.start.toLocaleDateString('zh-CN')}—${c.end.toLocaleDateString('zh-CN')}`;$("#ai-assistant-panel").classList.remove("hidden");$("#ai-assistant-input").focus();}
       async function openOfficialInquiryDetails(rows,scope){
+        if(profile?.role==="sales")return toast("看板仅展示汇总");
         openDashboardModal("新增官方询盘明细",'<div id="official-inquiry-detail-root" tabindex="-1" role="region" aria-label="新增官方询盘明细">正在加载明细…</div>');
         $("#dashboard-modal").classList.add("official-detail-backdrop");
         const root=$("#official-inquiry-detail-root"); root.focus();

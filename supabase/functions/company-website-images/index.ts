@@ -1,5 +1,6 @@
 import { withReadOnlyGuard } from "../_shared/read-only.ts";
 import {publicMarketQuery,PUBLIC_PRODUCT_TERMS} from "../_shared/outreach-research-plan.mjs";
+import {publicBodyExcerpts,summaryPageLinks} from "../_shared/website-public-excerpts.mjs";
 import {websiteEvidence,generateWebsiteSummary} from "../_shared/website-english-policy.mjs";
 import {providerJson,CHAT_URL} from "../agent-conversation/bailian.mjs";
 import { createClient } from "npm:@supabase/supabase-js@2.57.4";
@@ -162,7 +163,7 @@ Deno.serve(withReadOnlyGuard(async (req) => {
 
     const [{ data: profile }, { data: inquiry, error: inquiryError }] = await Promise.all([
       client.from("profiles").select("id,active,is_test_data,data_environment").eq("id", user.id).single(),
-      client.from("inquiries").select("id,companies(seo_focus_categories,project_category_signals)").eq("id", inquiryId).single(),
+      client.from("inquiries").select("id,companies(seo_focus_categories,project_category_signals,research_sales_brief)").eq("id", inquiryId).single(),
     ]);
     if (!profile?.active || profile.is_test_data || profile.data_environment!=="production") throw new Error("账号不可用");
     if (inquiryError || !inquiry) throw inquiryError || new Error("无权查看该询盘");
@@ -228,10 +229,8 @@ Deno.serve(withReadOnlyGuard(async (req) => {
     const title = plainText(/<title[^>]*>([\s\S]*?)<\/title>/i.exec(html)?.[1] || "", 240);
     const headings = [...html.matchAll(/<h[1-3][^>]*>([\s\S]*?)<\/h[1-3]>/gi)]
       .map((match) => plainText(match[1], 180)).filter(Boolean).slice(0, 12);
-    const pageEvidence: Array<{ url: string; title: string; description: string; headings: string[] }> = [{ url: website.toString(), title, description, headings }];
-    const internalLinks = [...html.matchAll(/<a[^>]+href=["']([^"'#]+)["'][^>]*>/gi)].map((match) => absoluteUrl(clean(match[1], 1500), website)).filter((url) => {
-      try { const parsed = new URL(url); return parsed.hostname === website.hostname && /product|catalog|solution|project|about|company|empresa|producto|puerta|door|lock/i.test(parsed.pathname); } catch { return false; }
-    });
+    const pageEvidence: Array<{ url: string; title: string; description: string; headings: string[]; excerpts?: string[] }> = [{ url: website.toString(), title, description, headings, excerpts:publicBodyExcerpts(html) }];
+    const internalLinks = summaryPageLinks(html,website.toString(),Array.isArray(inquiry.companies)?inquiry.companies[0]:inquiry.companies);
     const focusWords=focus.split(" ").filter(w=>w.length>3).map(w=>w.replace(/s$/, ""));
     const rankedLinks=[...new Set(internalLinks)].sort((a,b)=>focusWords.filter(w=>b.toLowerCase().includes(w)).length-focusWords.filter(w=>a.toLowerCase().includes(w)).length);
     for (const pageUrl of rankedLinks.slice(0, 4)) {
@@ -242,7 +241,7 @@ Deno.serve(withReadOnlyGuard(async (req) => {
         const pageTitle = plainText(/<title[^>]*>([\s\S]*?)<\/title>/i.exec(pageHtml)?.[1] || "", 240);
         const pageDescription = meta(pageHtml, "description") || meta(pageHtml, "og:description");
         const pageHeadings = [...pageHtml.matchAll(/<h[1-3][^>]*>([\s\S]*?)<\/h[1-3]>/gi)].map((match) => plainText(match[1], 180)).filter(Boolean).slice(0, 10);
-        pageEvidence.push({ url: pageUrl, title: pageTitle, description: pageDescription, headings: pageHeadings });
+        pageEvidence.push({ url: pageUrl, title: pageTitle, description: pageDescription, headings: pageHeadings, excerpts:publicBodyExcerpts(pageHtml) });
       } catch { /* optional supporting page */ }
     }
     const seoFocus = [...new Set([...keywords, ...pageEvidence.flatMap((page) => [page.title, page.description, ...page.headings])].filter(Boolean))].slice(0, 24);

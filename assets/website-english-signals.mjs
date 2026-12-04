@@ -3,7 +3,7 @@ import {WEBSITE_SIGNALS_SCHEMA,SIGNAL_EMPTY,SIGNAL_UNAVAILABLE,isEnglishSummary}
 export {WEBSITE_SIGNALS_SCHEMA,WEBSITE_SIGNALS_POLICY,SIGNAL_EMPTY,SIGNAL_UNAVAILABLE,isEnglishSummary} from './website-signal-contract.mjs';
 export function storedSignalEntries(values){return Array.isArray(values)?values.filter(v=>v?.schema===WEBSITE_SIGNALS_SCHEMA&&v.language==='en'&&isEnglishSummary(v.name||v.display)&&Array.isArray(v.evidence)&&v.evidence.every(e=>typeof e.quote==='string'&&e.quote.length<=500&&typeof e.source_url==='string'&&e.source_url.startsWith('https://')&&typeof e.accessed_at==='string')):[]}
 export function savedWebsiteSignals(company){const seo=storedSignalEntries(company?.seo_focus_categories),projects=storedSignalEntries(company?.project_category_signals);return {seo,projects,website:seo[0]?.source_website||projects[0]?.source_website||'',status:seo.length&&projects.length?'ready':'legacy'}}
-export function signalFieldText(entries,kind){return entries.length?entries.map(e=>e.name||e.display).join('\n'):SIGNAL_UNAVAILABLE}
+export function signalFieldText(entries,kind){return !entries.length?'摘要尚未生成':entries.every(e=>e.kind==='gap')?(kind==='seo'?'已读取官网，未找到明确的主营业务说明':'已读取官网，未找到明确的项目或应用场景'):entries.filter(e=>e.kind!=='gap').map(e=>e.name||e.display).join('\n')}
 export function signalSaveFields(state,before,website=''){
  let matches=true;if(website){try{matches=new URL(/^https?:/i.test(website)?website:'https://'+website).hostname===new URL(state?.website||'').hostname}catch{matches=false}}
  return state?.status==='ready'&&matches?{seo_focus_categories:state.seo,project_category_signals:state.projects}:{seo_focus_categories:before?.seo_focus_categories||[],project_category_signals:before?.project_category_signals||[]}}

@@ -1,3 +1,4 @@
+import {applyCentralForwardRoute,reconcileCentralForwardRoutes} from './central-forward-routing.mjs';
 import { originalMailTime } from './message-time.mjs';
 import { classifySystemNotice } from './system-notices.mjs';
 import { selectPersonalMailbox } from './mailbox-selection.mjs';
@@ -380,8 +381,9 @@ async function syncFolder(connection,password,folder,{edge=false,maxMessages=Inf
           const {error:attachmentError}=await db.from('email_attachments').upsert({email_message_id:storedRow.id,file_name:fileName,content_type:attachment.contentType||null,size_bytes:attachment.content.length,storage_path:storagePath,content_id:attachment.contentId||null,inline:attachment.contentDisposition==='inline'},{onConflict:'storage_path'});
           if(attachmentError)console.error(edge?'Attachment record failed':`Attachment record ${storagePath}: ${attachmentError.message}`);
         }
-        const row=await reconcileMessageCopies(storedRow);
-        if(row?.inquiry_id)await applyMatchedMessage(row,connection,{triggerAi:!edge});
+        const routed=await applyCentralForwardRoute(db,storedRow,connection);
+        const row=routed.internalForward?routed.message:await reconcileMessageCopies(routed.message);
+        if(row?.inquiry_id&&!routed.internalForward)await applyMatchedMessage(row,connection,{triggerAi:!edge});
         processed++;
       }
       const {error:cursorError}=await db.from('email_sync_cursors').upsert({mailbox_connection_id:connection.id,folder,uid_validity:uidValidity,last_uid:maxUid,last_synced_at:new Date().toISOString(),last_error:null},{onConflict:'mailbox_connection_id,folder'});
@@ -404,6 +406,7 @@ async function syncMailbox(connection,{edge=false,maxMessagesPerFolder=Infinity,
   const syncState=complete
     ?{last_synced_at:new Date().toISOString(),error_message:null,status:'connected'}
     :{error_message:'本轮同步未完成，将在下次周期继续'};
+  await reconcileCentralForwardRoutes(db,connection);
   const {error:updateError}=await db.from('mailbox_connections').update(syncState).eq('id',connection.id);
   if(updateError)throw updateError;
   return {complete};

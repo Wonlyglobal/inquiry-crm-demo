@@ -1,9 +1,10 @@
 export const PARTIAL_VERSION='20261202-partial1';
-export function needsResearch(c){return !(c.research_sales_brief?.public_research?.facts?.length)&&(!c.ai_summary?.trim()||!c.main_business?.trim())}
+export function needsResearch(c){const report=c.research_sales_brief?.public_research;return !(report?.facts?.length)&&(!c.ai_summary?.trim()||!c.main_business?.trim())||Boolean(report?.facts?.some(f=>f.verification==='public_candidate')&&!c.main_business?.trim())}
 export function reportCounts(report={}){const facts=report.facts||[];return {official:facts.filter(x=>x.verification==='official_self_report').length,candidate:facts.filter(x=>x.verification==='public_candidate').length,verified:(report.independently_verified_facts||[]).length}}
 export function renderPartialReport(panel,report){
  panel.replaceChildren();if(!report)return;
- const title=document.createElement('h3');title.textContent='已保存的分项背调';panel.append(title);
+ const title=document.createElement('h3');title.textContent='背调画像';panel.append(title);
+ const selected=report.candidates?.find(c=>c.selected);if(selected){const p=document.createElement('p');p.textContent='优先候选：'+selected.title+'（关联未独立核验）';panel.append(p)}
  const counts=reportCounts(report),status=document.createElement('p');status.textContent=`官网披露 ${counts.official} · 候选资料 ${counts.candidate} · 已独立核验 ${counts.verified}`;panel.append(status);
  for(const [kind,label] of [['official_self_report','官网披露'],['public_candidate','候选公司资料（关联待确认）'],['independently_verified','已独立核验']]){
   const facts=kind==='independently_verified'?report.independently_verified_facts||[]:(report.facts||[]).filter(f=>f.verification===kind);if(!facts.length)continue;
@@ -29,4 +30,15 @@ export async function runResearchBatch({client,companies,onProgress,onSaved,wait
  }}
  // At most two in flight, starts globally spaced below the server's 20/minute cap.
  await Promise.all([worker(),worker()]);return results;
+}
+// A saved candidate report can populate working fields without promoting its identity or overwriting manual data.
+export function workingResearchFields(report={}){
+ const all=report.facts||[],official=all.filter(f=>f.verification==='official_self_report'),host=url=>{try{return new URL(url).hostname}catch{return ''}},selectedHost=host(report.candidates?.find(c=>c.selected)?.url||all.find(f=>f.verification==='public_candidate')?.source_url),facts=official.length?official:all.filter(f=>f.verification==='public_candidate'&&host(f.source_url)===selectedHost),candidate=!official.length,kind=facts.find(f=>f.field==='company_type'),products=facts.find(f=>f.field==='products'),profile=facts.find(f=>f.field==='profile');
+ const label=candidate?'候选资料：':'';
+ return {type:kind?label+(kind.value||kind.fact):'',business:profile?label+profile.fact:'',summary:report.summary||'',sources:[...new Set(facts.map(f=>f.source_url).filter(Boolean))].join('\n'),likelyNeeds:products?'合作方向（推测）：'+products.fact+' 可询问供应合作、规格及采购计划。':'',whyNow:products?'根据已查公开品类开展合作沟通，采购意向以客户原文为准。':'',questions:products?'目标产品与规格是什么？\n预计数量及采购时间？\n适用认证与交货地点？':'',nextAction:products?'围绕上述品类确认需求、数量和采购节点。':'核对客户产品需求和公司关联。'};
+}
+export function fillWorkingResearchFields(query,report){
+ const fields=workingResearchFields(report),ids={type:'type',business:'business',summary:'summary',sources:'sources',likelyNeeds:'likely-needs',whyNow:'why-now',questions:'questions',nextAction:'next-action'};
+ for(const [key,id] of Object.entries(ids)){const node=query('#detail-research-'+id);if(node&&!String(node.value||'').trim()&&fields[key])node.value=fields[key];}
+ return fields;
 }

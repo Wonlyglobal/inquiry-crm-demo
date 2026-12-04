@@ -43,3 +43,13 @@ test('one format correction is audited and quota checked, without sending failed
  const result=await generateWebsiteSummary({evidence,policy:WEBSITE_SIGNALS_POLICY,key:'synthetic',hash:async()=> 'h',limited:async()=>{limits++;return false},audit:async(a,d)=>audits.push([a,d]),provider:async body=>{calls++;assert.ok(!JSON.stringify(body).includes('PRIVATE FAILED OUTPUT'));return {choices:[{finish_reason:'stop',message:{content:calls===1?'PRIVATE FAILED OUTPUT':JSON.stringify({seo:[{summary:'The website offers property brokerage services.',evidence_ids:['E1']}],projects:[]})}}]}}});
  assert.equal(result.status,'ready');assert.equal(calls,2);assert.equal(limits,2);assert.equal(audits.filter(([a])=>a==='website_english_summary_requested').length,2);assert.equal(audits.find(([a])=>a==='website_english_summary_failed')[1].error_class,'summary_invalid_json');assert.ok(!JSON.stringify(audits).includes('PRIVATE FAILED OUTPUT'));
 });
+
+test('explicit property taxonomy fills application positioning without inventing an active project',async()=>{
+ const {publicPropertyApplication}=await import('../supabase/functions/_shared/website-public-excerpts.mjs');
+ const evidence=[{id:'E1',quote:'TIPO DE PROPIEDAD Todos los tipos Casa Departamento Local Oficina Terreno',source_url:'https://example.com/propiedades/',accessed_at:'now'}];
+ const application=publicPropertyApplication(evidence);assert.match(application.summary,/houses, apartments, commercial premises, offices, land/);assert.match(application.summary,/no active development or procurement project is confirmed/);
+ assert.equal(publicPropertyApplication([{id:'x',quote:'Our office is located in Lima.'}]),null);
+ assert.equal(publicPropertyApplication([{id:'x',quote:'TIPO DE PROPIEDAD Todos los tipos'}]),null);
+ const payload={choices:[{finish_reason:'stop',message:{content:JSON.stringify({seo:[],projects:[]})}}]};
+ const result=checkedWebsiteSummary(payload,evidence,{inputHash:'h',generatedAt:'now'});assert.equal(result.projects[0].kind,'application');assert.equal(result.projects[0].evidence[0].quote,evidence[0].quote);
+});

@@ -9,7 +9,7 @@ export function isCentralInternalForward(message,connection){
 export async function applyCentralForwardRoute(db,message,connection){
  if(!isCentralMailbox(connection))return {message,internalForward:false};
  const {data,error}=await db.rpc('apply_central_forward_route',{target_message:message.id});if(error)throw error;
- return {message:data?.inquiry_id?{...message,inquiry_id:data.inquiry_id}:message,internalForward:data?.kind==='assignment_forward'||isCentralInternalForward(message,connection)};
+ return {message:data?.inquiry_id?{...message,inquiry_id:data.inquiry_id}:message,internalForward:data?.kind==='assignment_forward'||isCentralInternalForward(message,connection)||(data?.kind==='central_received'&&/@(?:[^@.]+\.)*(?:wonlyglobal\.com|wonly\.net)$/i.test(message.sender_email||'')&&(/^\s*(fw|fwd|转发)\s*[:：]/i.test(message.subject||'')||/forwarded message|转发邮件|原始邮件/i.test(message.body_text||'')))};
 }
 export async function reconcileCentralForwardRoutes(db,connection){
  if(!isCentralMailbox(connection))return;

@@ -94,8 +94,8 @@ begin
  values(m.id,q.id,outcome,jsonb_build_object('kind',action_kind,'rule','central-forward-v1','mailbox_connection_id',c.id,
  'assigned_owner_id',recipient,'original_owner_id',original_owner,'mail_event_at',route_at,'actor','mail_sync')) on conflict(message_id) do update set inquiry_id=excluded.inquiry_id,outcome=excluded.outcome,evidence=excluded.evidence,processed_at=clock_timestamp();
  insert into public.audit_logs(actor_id,entity_type,entity_id,action,before_data,after_data,reason)
- values(null,'inquiry',q.id,'central_forward_route',jsonb_build_object('owner_id',original_owner,'validity',before_validity),
- jsonb_build_object('outcome',outcome,'changed',changed,'email_message_id',m.id,'owner_id',coalesce(recipient,original_owner),'rule','central-forward-v1'),
+ values(null,'inquiry',q.id,'central_forward_route',jsonb_build_object('owner_id',original_owner,'validity',before_validity,'status',q.status),
+ jsonb_build_object('outcome',outcome,'changed',changed,'email_message_id',m.id,'owner_id',coalesce(recipient,original_owner),'rule','central-forward-v1','state',(select jsonb_build_object('owner_id',i.owner_id,'validity',i.validity,'status',i.status,'assigned_at',i.assigned_at,'first_contact_due_at',i.first_contact_due_at) from public.inquiries i where i.id=q.id)),
  '项目负责人授权：统一邮箱收转确认有效，已发送转发确认业务员；系统执行，非人工操作');
  if sent and m.inquiry_id is distinct from q.id then
   update public.email_messages set inquiry_id=q.id,association_status='matched',association_method='central_forward_original_evidence' where id=m.id;

@@ -1,6 +1,7 @@
+import {initialLeadFollowup} from './lead-entry-followup.mjs?v=20261204-1';
 import {countryView,countryChoices,compareCountries} from './country-view.mjs?v=20261125-1';
-import {mountPersonalLeadWorkflow} from './personal-lead-workflow.mjs?v=20261202-simple1';
-import {visibleLeadRows,receiptDestination,leadInformationHtml} from './lead-detail-ui.mjs?v=20261202-simple1';
+import {mountPersonalLeadWorkflow} from './personal-lead-workflow.mjs?v=20261204-followup1';
+import {visibleLeadRows,receiptDestination,leadInformationHtml} from './lead-detail-ui.mjs?v=20261204-followup1';
 import {mountDevelopmentMetrics} from './lead-development-metrics.mjs?v=20261102-1';
 import {decodeCustomerCsv} from './customer-csv-reader.mjs?v=20261029-encoding1';
 import {leadWorksheetRecords} from './lead-worksheet-rows.mjs?v=20261029-1';
@@ -117,7 +118,7 @@ function prepareSavedLeads(receipts){
 }
 $('#lead-search').oninput=$('#lead-state').onchange=$('#lead-country').onchange=$('#lead-sort').onchange=()=>{selectedLeadId=null;renderLeadDetails()};
 window.addEventListener('beforeunload',event=>{if(progressDrafts.size||personalWorkflow?.hasUnsaved()||unsavedForms()||pendingRows.length){event.preventDefault();event.returnValue=''}});
-$('#lead-form').onsubmit=e=>{e.preventDefault();action(async()=>{const row=normalizeLead(Object.fromEntries(new FormData(e.target)));const issues=leadIssues(row);if(issues.length)throw Error(issues.join('；'));const receipt=await rpc('record_sales_leads',{rows:[{...row,request_id:requestId}],entry_method:'manual'});const focusId=prepareSavedLeads(receipt);requestId=crypto.randomUUID();e.target.reset();e.target.elements.acquired_on.value=localDay();rememberForm('lead-form');try{await load();if(!focusId)$('#lead-details').scrollIntoView({block:'start'})}catch(error){$('#lead-details').scrollIntoView({block:'start'});status('线索已保存，但列表刷新失败。请刷新数据核对：'+leadRequestMessage(error))}})};
+$('#lead-form').onsubmit=e=>{e.preventDefault();action(async()=>{const values=Object.fromEntries(new FormData(e.target)),row=normalizeLead(values),followup=initialLeadFollowup(values);const issues=leadIssues(row);if(issues.length)throw Error(issues.join('；'));const receipt=await rpc('record_sales_lead_with_activity',{lead_row:{...row,request_id:requestId},...followup,customer_grade:values.customer_grade||''});const focusId=prepareSavedLeads(receipt);requestId=crypto.randomUUID();e.target.reset();e.target.elements.acquired_on.value=localDay();rememberForm('lead-form');try{await load();if(!focusId)$('#lead-details').scrollIntoView({block:'start'})}catch(error){$('#lead-details').scrollIntoView({block:'start'});status('线索已保存，但列表刷新失败。请刷新数据核对：'+leadRequestMessage(error))}})};
 $('#estimate-cancel').onclick=()=>{$('#estimate-edit').hidden=true;estimateTarget=null};
 $('#estimate-form').onsubmit=e=>{e.preventDefault();action(async()=>{const row=Object.fromEntries(new FormData(e.target));const issues=estimateIssues(row);if(issues.length)throw Error(issues.join('；'));await rpc('update_sales_lead_estimate',{target_id:estimateTarget,amount_value:row.estimated_amount,currency_value:row.currency});$('#estimate-edit').hidden=true;estimateTarget=null;try{await load()}catch(error){status('预计金额已保存，但列表刷新失败：'+leadRequestMessage(error))}})};
 $('#contact-cancel').onclick=()=>{$('#contact-edit').hidden=true;contactTarget=null};

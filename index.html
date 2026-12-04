@@ -2465,8 +2465,8 @@
           <div class="form-actions"><a id="open-company-map" class="table-action" target="_blank" rel="noopener noreferrer">Google Maps 查看 ↗</a><a id="open-company-osm" class="table-action" target="_blank" rel="noopener noreferrer">OpenStreetMap 查看 ↗</a></div>
           <div class="field"><label>中文智能总结</label><textarea id="detail-research-chinese-summary" class="input" rows="4" readonly placeholder="智能体正在生成中文总结…"></textarea></div>
           <div class="field"><label>相关新闻与项目线索（标题｜日期｜项目/品类判断｜来源网址）</label><textarea id="detail-research-news" class="input" rows="6" readonly placeholder="智能体正在自动检索…"></textarea></div>
-          <div class="field"><label>官网重点品类 · 英文摘要</label><textarea id="detail-research-seo-focus" class="input" rows="4" readonly placeholder="English product-category summaries will appear here…"></textarea></div>
-          <div class="field"><label>项目与应用信号 · 英文摘要</label><textarea id="detail-research-project-categories" class="input" rows="4" readonly placeholder="English project/application signals will appear here…"></textarea></div>
+          <div class="field"><label>官网主营业务 · 英文摘要</label><textarea id="detail-research-seo-focus" class="input" rows="4" readonly placeholder="English product-category summaries will appear here…"></textarea></div>
+          <div class="field"><label>项目与应用场景 · 英文摘要</label><textarea id="detail-research-project-categories" class="input" rows="4" readonly placeholder="English project/application signals will appear here…"></textarea></div>
           <div class="field"><button id="refresh-website-english" class="ghost" type="button">重新生成英文摘要</button> <button id="save-website-english" class="ghost" type="button">保存这两项摘要</button><p id="website-english-status" class="hint" role="status">仅根据公开官网原文生成建议，不代表已核实采购计划；生成后自动保存这两项摘要与出处。</p><div id="website-english-evidence"></div></div>
           <div id="map-candidate-wrap" class="field hidden"><label>地址候选（采用前请人工确认公司名称、国家与官网）</label><select id="detail-map-candidate" class="input"></select></div>
           <div class="detail-grid"><div class="field"><label>公司地址 <button class="metric-help" data-metric="company_verified_address" type="button">?</button></label><input id="detail-research-map-address" class="input" readonly placeholder="地址暂留空；有可靠证据后再人工选择" /></div><div class="field"><label>Google Maps 链接</label><input id="detail-research-map-url" class="input" readonly /></div></div>
@@ -2799,7 +2799,7 @@ import {recoveryIntent,recoveryRedirect,cleanRecoveryUrl,observePasswordRecovery
         card.querySelector('button[type="submit"]').textContent='登录 Grace';
         document.querySelector('#boot').textContent='Grace 正在准备…';
       }
-      import {savedWebsiteSignals,signalFieldText,signalSaveFields,generatedWebsiteSignals,renderWebsiteSignalEvidence} from './assets/website-english-signals.mjs?v=20261102-en1';
+      import {savedWebsiteSignals,signalFieldText,signalSaveFields,generatedWebsiteSignals,renderWebsiteSignalEvidence} from './assets/website-english-signals.mjs?v=20261204-business2-20261102-en1';
       import {trendPeriod} from "./assets/dashboard-trend-period.mjs?v=20261201-period1";
       import {isSalesContributor} from "./assets/staff-participation.mjs?v=20261201-1";
       import {inactivityReminder} from './assets/inquiry-inactivity.mjs?v=20261202-1';
@@ -7451,7 +7451,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         const researchAge = lastResearchAt ? Date.now() - new Date(lastResearchAt).getTime() : Infinity;
         const hasUsableResearch = Boolean(company.research_sales_brief?.public_research?.schema || company.ai_summary && (company.confirmed_facts?.length || company.demand_signals?.length));
         const shouldRefreshResearch = !hasUsableResearch || researchAge > 24 * 60 * 60 * 1000;
-        if(!company.research_sales_brief?.public_research&&!shouldRefreshResearch&&currentInquiry.websiteEnglishSignals.status!=="ready"&&$("#detail-research-domain").value.trim())queueMicrotask(()=>{if(currentInquiry?.id===id)refreshEnglishWebsiteSummary()});
+        if(!shouldRefreshResearch&&(currentInquiry.websiteEnglishSignals.status!=="ready"||[...currentInquiry.websiteEnglishSignals.seo,...currentInquiry.websiteEnglishSignals.projects].some(x=>x.kind==="gap"))&&$("#detail-research-domain").value.trim())queueMicrotask(()=>{if(currentInquiry?.id===id)refreshEnglishWebsiteSummary()});
         if (shouldRefreshResearch) setTimeout(() => {
           if (currentInquiry?.id === id && autonomousResearchInquiryId !== id && !$("#run-business-research").disabled) {
             $("#run-business-research").click();
@@ -8867,7 +8867,8 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
       async function applyEnglishWebsiteSignals(data){
         const next=generatedWebsiteSignals(data?.english_summary);
         if(next){currentInquiry.websiteEnglishSignals=next;renderEnglishWebsiteSignals(next);await saveEnglishWebsiteSignals();return true}
-        $("#website-english-status").textContent="英文摘要暂未生成成功，请稍后重试；已保存的摘要及原文出处保留。";
+        const reasons={no_safe_public_evidence:"官网已读取，但未取得可用的公开正文片段",not_configured:"英文摘要服务暂未配置",rate_limited:"生成频率已达上限，请稍后重试",generation_failed:"英文摘要生成或校验失败",audit_or_limit_unavailable:"摘要记录服务暂不可用"};
+        $("#website-english-status").textContent=(reasons[data?.english_summary?.reason]||"英文摘要暂未生成成功")+"；已有摘要及原文出处保留。";
         return false;
       }
       async function refreshEnglishWebsiteSummary(){
@@ -9047,6 +9048,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
             $("#detail-research-chinese-summary").value=result.report.summary||"";
             $("#detail-research-sources").value=[...new Set([...(company.research_evidence_sources||[]).map(x=>x.url||x.source_url),...result.report.facts.filter(f=>f.verification==='official_self_report').map(f=>f.source_url)].filter(Boolean))].join("\n");
             fillWorkingResearchFields($,result.report);
+            if($("#detail-research-domain").value.trim())await refreshEnglishWebsiteSummary();
             assessResearchQuality();
             const {loadAttemptHistory}=await import("./assets/research-attempt-history.mjs?v=20261202-partial2");
             await loadAttemptHistory({client:supabase,inquiryId:id,panel:$("#research-attempt-history"),isCurrent:()=>currentInquiry?.id===id});
@@ -9274,7 +9276,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         const domain = $("#detail-research-domain").value.trim();
         $("#research-decision-identity").textContent = identityReady ? `${company}${domain ? ` · ${domain}` : ""}（${confidence === "high" ? "高" : "中"}可信）` : `${company}（候选，按现有线索研究）`;
         $("#research-decision-why").textContent = $("#detail-research-why-now").value.trim() || "尚无带日期和来源的近期采购、项目或扩张信号";
-        const fit = [$("#detail-research-type").value.trim(), $("#detail-research-project-categories").value.trim().split(/\n+/).filter(Boolean).slice(0, 2).join("、"), $("#detail-research-likely-needs").value.trim()].filter(value=>value&&!/English summary is not available|Generate it from the public website/i.test(value)).join("；");
+        const fit = [$("#detail-research-type").value.trim(), $("#detail-research-project-categories").value.trim().split(/\n+/).filter(Boolean).slice(0, 2).join("、"), $("#detail-research-likely-needs").value.trim()].filter(value=>value&&!/English summary is not available|Generate it from the public website|摘要尚未生成|已读取官网，未找到/i.test(value)).join("；");
         $("#research-decision-fit").textContent = fit || "待补充主营品类、项目与采购证据";
         $("#research-decision-next").textContent = $("#detail-research-next-action").value.trim() || "确认产品、数量和采购计划";
         renderResearchEvidenceCards($("#research-fact-cards"), facts.map((line) => parseResearchEvidenceLine(line, "fact")), "fact", "尚无同时具备来源、日期和可信度的已确认事实。");

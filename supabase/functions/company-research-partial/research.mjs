@@ -62,7 +62,8 @@ export function reportFromPages({company,pages=[],checks=[],candidates=[],now=ne
  const activePages=domainMatched?pages:pages.filter(p=>{try{return new URL(p.url).hostname===selectedHost}catch{return false}});
  const facts=[];
  for(const p of activePages){const ev=pageEvidence(p,now);const strict=matchesCompany(company.name,ev.title+' '+ev.description+' '+plain(p.html,30000));if(!strict&&!relatedCompany(company.name,ev.title+' '+ev.description+' '+plain(p.html,30000)))continue;const verifiedSite=domainMatched&&strict;
-  for(const quote of ev.quotes.slice(0,2))facts.push({field:'profile',fact:quote,source_url:ev.source_url,accessed_at:now,date:now.slice(0,10),event_date:null,verification:verifiedSite?'official_self_report':'public_candidate',subject:company.name,relation:verifiedSite?'registered_domain_name_match':'candidate_relation_unverified'});
+  const businessQuote=ev.quotes.find(quote=>/manufacturer|distributor|retailer|contractor|fabricante|fabricaci[oó]n|distribuidor|contratista general|empresa constructora/i.test(quote));
+  for(const quote of [...new Set([businessQuote,...ev.quotes].filter(Boolean))].slice(0,2))facts.push({field:'profile',fact:quote,source_url:ev.source_url,accessed_at:now,date:now.slice(0,10),event_date:null,verification:verifiedSite?'official_self_report':'public_candidate',subject:company.name,relation:verifiedSite?'registered_domain_name_match':'candidate_relation_unverified'});
   // Accept only structured employee disclosure, not order quantities or an inferred count.
   for(const match of p.html.matchAll(/<script[^>]+type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi))try{
    const queue=[JSON.parse(match[1])];while(queue.length){const item=queue.shift();if(!item||typeof item!=='object')continue;if(Array.isArray(item)){queue.push(...item);continue}

@@ -23,3 +23,13 @@ export function publicBodyExcerpts(html){
  }
  return texts;
 }
+
+// An explicit property-type taxonomy is application positioning, never a project or purchase claim.
+export function publicPropertyApplication(evidence){
+ const refs=(evidence||[]).filter(e=>/tipo(?:s)? de propiedad|property types|tipos de inmueble/i.test(e.quote||'')).slice(0,2);
+ if(!refs.length)return null;
+ const text=refs.map(e=>e.quote).join(' ').normalize('NFKD').replace(/\p{M}/gu,'').toLowerCase();
+ const labels=[[/\bcasas?\b|\bhouses?\b/,'houses'],[/\bdepartamentos?\b|\bapartamentos?\b|\bapartments?\b/,'apartments'],[/\blocal(?:es)?\b|commercial premises/,'commercial premises'],[/\boficinas?\b|\boffices?\b/,'offices'],[/\bterrenos?\b|\bland\b/,'land']].filter(([pattern])=>pattern.test(text)).map(([,label])=>label);
+ if(!labels.length)return null;
+ return {summary:'Website application positioning: real-estate services for '+labels.join(', ')+'; no active development or procurement project is confirmed.',evidence_ids:refs.slice(0,2).map(e=>e.id),kind:'application'};
+}

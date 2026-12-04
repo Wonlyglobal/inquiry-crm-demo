@@ -1,3 +1,4 @@
+import {publicPropertyApplication} from './website-public-excerpts.mjs';
 import {WEBSITE_SIGNALS_SCHEMA,WEBSITE_SIGNALS_POLICY,SIGNAL_EMPTY,isEnglishSummary} from './website-signal-contract.mjs';
 export {WEBSITE_SIGNALS_POLICY};
 const forbidden=/[\w.+-]+@[\w.-]+\.[a-z]{2,}|(?:\+\d[\d ()-]{7,}\d)|\b\d{10,}\b|api[_ -]?key|access[_ -]?token|private key|\b(?:IBAN|SWIFT|passport|bank account)\b|银行账号|护照|身份证/i;
@@ -22,6 +23,7 @@ export function checkedWebsiteSummary(payload,evidence,{inputHash,generatedAt}){
  const completion=payload?.choices?.[0];if(completion?.finish_reason!=='stop')throw Error('summary_incomplete');
  let result;try{result=JSON.parse(completion.message.content)}catch{throw Error('summary_invalid_json')}
  if(!result||Object.keys(result).some(k=>!['seo','projects'].includes(k)))throw Error('summary_extra_fields');
+ if(Array.isArray(result.projects)&&result.projects.length===0){const application=publicPropertyApplication(evidence);if(application)result.projects=[application];}
  const known=new Map(evidence.map(e=>[e.id,e])),seen=new Set();
  const read=(key,max)=>{
   if(!Array.isArray(result[key])||result[key].length>max)throw Error('summary_invalid_items');
@@ -47,7 +49,7 @@ export async function generateWebsiteSummary({evidence,policy,key,provider,audit
  if(policy!==WEBSITE_SIGNALS_POLICY||!key)return unavailable('not_configured');
  if(!evidence.length)return unavailable('no_safe_public_evidence');
  try{
-  const inputHash=await hash('website-business-summary-v2|'+JSON.stringify(evidence.map(({id,quote,source_url})=>({id,quote,source_url}))));
+  const inputHash=await hash('website-business-summary-v3|'+JSON.stringify(evidence.map(({id,quote,source_url})=>({id,quote,source_url}))));
   const cachedSeo=cachedCompany?.seo_focus_categories,cachedProjects=cachedCompany?.project_category_signals;
   const validCache=(items,max)=>Array.isArray(items)&&items.length>0&&items.length<=max&&items.every(e=>e.schema===WEBSITE_SIGNALS_SCHEMA&&e.policy===WEBSITE_SIGNALS_POLICY&&e.input_hash===inputHash&&e.language==='en'&&isEnglishSummary(e.name||e.display)&&e.review_status==='pending_human_review'&&Array.isArray(e.evidence)&&e.evidence.length>0&&e.evidence.every(p=>evidence.some(current=>current.id===p.id&&current.quote===p.quote&&current.source_url===p.source_url)));
   if(validCache(cachedSeo,6)&&validCache(cachedProjects,4))return {schema:WEBSITE_SIGNALS_SCHEMA,status:'ready',seo:cachedSeo,projects:cachedProjects,input_hash:inputHash,cached:true};

@@ -43,9 +43,25 @@ function pageEvidence(page,now){
  const paragraphs=[...html.matchAll(/<(?:p|h[1-3])\b[^>]*>([\s\S]*?)<\/(?:p|h[1-3])>/gi)].map(x=>plain(x[1],700)).filter(x=>x.length>=25&&!/@|cookie|privacy policy|all rights reserved|__proto__|=>|\b(?:let|const|var)\s+\w+\s*=/i.test(x));
  return {source_url:page.url,title,description,quotes:[...new Set([description,...paragraphs].filter(x=>x.length>=25))].slice(0,5),accessed_at:now,event_date:null};
 }
+// Rank only actual retrieved company pages; selection is a working hypothesis, never identity verification.
+export function preferredCandidate(company,pages=[],candidates=[]){
+ const ranked=[];
+ for(const page of pages){let url;try{url=publicUrl(page.url)}catch{continue}
+  const evidence=pageEvidence(page,''),body=evidence.title+' '+evidence.description+' '+plain(page.html,30000);
+  if(!matchesCompany(company.name,body)&&!relatedCompany(company.name,body))continue;
+  const nameMatch=matchesCompany(company.name,evidence.title+' '+evidence.description),country=text(company.country,80).toLowerCase(),countryMatch=country.length>2&&body.toLowerCase().includes(country);
+  const source=candidates.find(c=>{try{return new URL(c.url).hostname===url.hostname}catch{return false}});
+  ranked.push({url:url.href,title:evidence.title||source?.title||company.name,verification:'search_lead_unverified',selected:true,selection_basis:[nameMatch?'公司名称与页面标题/介绍相符':'公司名称与页面内容相符',countryMatch?'页面提及登记国家':'地区关联未独立核验'],score:(nameMatch?4:2)+(countryMatch?2:0),source:source?.source||'retrieved_public_page'});
+ }
+ ranked.sort((a,b)=>b.score-a.score||a.url.localeCompare(b.url));
+ if(!ranked.length)return null;const {score,...selected}=ranked[0];return selected;
+}
 export function reportFromPages({company,pages=[],checks=[],candidates=[],now=new Date().toISOString(),domainMatched=false}){
+ const selected=preferredCandidate(company,pages,candidates);
+ const selectedHost=selected?new URL(selected.url).hostname:'';
+ const activePages=domainMatched?pages:pages.filter(p=>{try{return new URL(p.url).hostname===selectedHost}catch{return false}});
  const facts=[];
- for(const p of pages){const ev=pageEvidence(p,now);const strict=matchesCompany(company.name,ev.title+' '+ev.description+' '+plain(p.html,30000));if(!strict&&!relatedCompany(company.name,ev.title+' '+ev.description+' '+plain(p.html,30000)))continue;const verifiedSite=domainMatched&&strict;
+ for(const p of activePages){const ev=pageEvidence(p,now);const strict=matchesCompany(company.name,ev.title+' '+ev.description+' '+plain(p.html,30000));if(!strict&&!relatedCompany(company.name,ev.title+' '+ev.description+' '+plain(p.html,30000)))continue;const verifiedSite=domainMatched&&strict;
   for(const quote of ev.quotes.slice(0,2))facts.push({field:'profile',fact:quote,source_url:ev.source_url,accessed_at:now,date:now.slice(0,10),event_date:null,verification:verifiedSite?'official_self_report':'public_candidate',subject:company.name,relation:verifiedSite?'registered_domain_name_match':'candidate_relation_unverified'});
   // Accept only structured employee disclosure, not order quantities or an inferred count.
   for(const match of p.html.matchAll(/<script[^>]+type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi))try{
@@ -64,14 +80,14 @@ export function reportFromPages({company,pages=[],checks=[],candidates=[],now=ne
   const names=categories.filter(([re])=>re.test(f.fact)).map(([,label])=>label);
   if(names.length&&!facts.some(x=>x.field==='products'&&x.source_url===f.source_url))facts.push({...f,field:'products',fact:'公开业务介绍涉及：'+names.join('、')+'。原文：'+f.fact.slice(0,450)});
   const types=[[/\b(?:manufacturer|manufacturing company|manufacture and supply|manufactures)\b/i,'制造商'],[/\b(?:distributor|distribution company)\b/i,'分销商'],[/\b(?:retailer|retail store)\b/i,'零售商'],[/\b(?:contractor|contracting company)\b/i,'承包商']].filter(([re])=>re.test(f.fact)).map(([,label])=>label);
-  if(types.length&&!facts.some(x=>x.field==='company_type'))facts.push({...f,field:'company_type',value:types.join('、')+'（官网披露）',fact:'业务模式披露：'+types.join('、')+'。原文：'+f.fact.slice(0,450)});
+  if(types.length&&!facts.some(x=>x.field==='company_type'))facts.push({...f,field:'company_type',value:types.join('、')+(f.verification==='official_self_report'?'（官网披露）':'（候选资料）'),fact:'业务模式披露：'+types.join('、')+'。原文：'+f.fact.slice(0,450)});
  }
  for(const f of facts){if(f.field==='profile'){const words=f.fact.split(/\s+/);f.fact=words.length>1?words.slice(0,10).join(' '):f.fact.slice(0,20)}else if(['products','company_type'].includes(f.field))f.fact=f.fact.split('。原文：')[0]+'。'}
  const unique=[...new Map(facts.map(f=>[JSON.stringify([f.field,f.fact,f.source_url]),f])).values()].sort((a,b)=>Number(b.field!=='profile')-Number(a.field!=='profile')).slice(0,12),official=unique.filter(f=>f.verification==='official_self_report');
  const gaps=[];if(!official.length)gaps.push({field:'identity',reason:'尚未对应到可核对的公司官网；候选资料单独保留',next_action:'核对完整公司名称、官网或登记号，再确认候选归属'});
  if(!official.some(f=>/^employee/.test(f.field)))gaps.push({field:'employees',reason:pages.length?'已读取的页面未取得可分档人数披露':'公开页面读取未完成',next_action:'补查公司年报或官方企业主页；仍未披露时向客户确认人数区间'});
  gaps.push({field:'registration',reason:'尚未完成独立工商登记核验',next_action:'用完整法定名及国家查询当地官方登记机构'});
- return {schema:VERSION,request_id:null,researched_at:now,status:official.length?'partial':'company_match_required',company_registered:{name:company.name,country:company.country||'',domain:company.domain||''},facts:unique,independently_verified_facts:[],source_checks:checks,candidates,gaps};
+ return {schema:VERSION,request_id:null,researched_at:now,status:official.length?'partial':'company_match_required',company_registered:{name:company.name,country:company.country||'',domain:company.domain||''},facts:unique,independently_verified_facts:[],source_checks:checks,candidates:selected?[selected,...candidates.filter(c=>{try{return new URL(c.url).hostname!==selectedHost}catch{return false}})]:candidates,gaps};
 }
 export function publicSearchName(name){
  if(/待核实|待确认|未提供|unknown|web3forms|@|https?:|\d{7,}|[\r\n]/i.test(name))return false;
@@ -101,7 +117,11 @@ export async function collectResearch(company,{fetcher=fetch,resolve,now=new Dat
  if(!domainMatched&&!publicSearchName(company.name))checks.push({url:'',status:'not_checked',reason:'登记名称无法明确作为公开公司标识；需补公司全称或官网，不外传疑似个人姓名'});
  return reportFromPages({company,pages,checks,candidates,now,domainMatched});
 }
-export function summaryText(report){const official=report.facts.filter(f=>f.verification==='official_self_report'),candidate=report.facts.filter(f=>f.verification==='public_candidate');return [official.length?`官网披露（未作独立工商核验）：${official[0].fact}`:candidate.length?`候选公司公开资料（与客户关联待确认）：${candidate[0].fact}`:'本次未取得可采用的公开公司画像。',`已保存${official.length}条官网披露、${candidate.length}条候选资料；独立核验${report.independently_verified_facts.length}条。`,...report.gaps.map(g=>`${g.reason}；下一步：${g.next_action}。`)].join('\n')}
+export function summaryText(report){
+ const official=report.facts.filter(f=>f.verification==='official_self_report'),candidate=report.facts.filter(f=>f.verification==='public_candidate'),selected=report.candidates?.find(c=>c.selected),usable=official.length?official:candidate;
+ const products=usable.find(f=>f.field==='products'),kind=usable.find(f=>f.field==='company_type'),employees=usable.find(f=>/^employee/.test(f.field));
+ return [selected?`优先研究对象（候选）：${selected.title}；${selected.selection_basis.join('；')}。`:'',official.length?`官网披露（未作独立工商核验）：${official[0].fact}`:candidate.length?`候选公司公开资料（与客户关联待确认）：${candidate[0].fact}`:'本次未取得可采用的公开公司画像。',kind?`业务类型：${kind.value}`:'',products?products.fact:'',employees?employees.fact:'规模：人数未披露，暂不估算；可先按已查业务类型与品类判断跟进方向。',products?'合作方向（推测）：围绕上述品类询问供应合作、规格与采购计划；不代表客户已确认采购。':'合作方向：先核实客户询盘的产品、用途和采购计划。',`已保存${official.length}条官网披露、${candidate.length}条候选资料；独立核验${report.independently_verified_facts.length}条。`].filter(Boolean).join('\n');
+}
 
 export function privateClaimKind(inquiry){return ['email','website'].includes(inquiry.source)&&!/业务员导入|批量导入|Excel导入|登记记录/i.test(String(inquiry.original_message||''))?'customer_claim':'crm_record_unverified'}
 

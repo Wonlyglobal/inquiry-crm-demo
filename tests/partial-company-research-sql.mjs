@@ -14,6 +14,7 @@ insert into companies(id,name,domain,country,main_business,ai_summary,research_s
 await db.exec(await readFile(new URL('../supabase/migrations/20261202133000_partial_company_research.sql',import.meta.url),'utf8'));
 await db.exec(await readFile(new URL('../supabase/migrations/20261202134500_partial_research_extract_correction.sql',import.meta.url),'utf8'));
 await db.exec(await readFile(new URL('../supabase/migrations/20261202140500_partial_research_refresh_generated_summary.sql',import.meta.url),'utf8'));
+await db.exec(await readFile(new URL('../supabase/migrations/20261204090000_research_candidate_first.sql',import.meta.url),'utf8'));
 const report={schema:'partial-research-v1',company_registered:{name:'Synthetic Hardware',domain:'example.com',country:'UK'},facts:[{field:'profile',fact:'Synthetic Hardware supplies doors and hardware.',source_url:'https://example.com/',verification:'official_self_report',accessed_at:'2026-12-02T00:00:00Z'}],independently_verified_facts:[],gaps:[{field:'employees',next_action:'check official disclosure'}],source_checks:[{url:'https://example.com/',status:'checked_found'}],summary:'官网披露：Synthetic Hardware supplies doors and hardware. 人数未披露。'};
 const call=async(r=report,version='2026-12-02T00:00:00Z',request='33333333-3333-4333-8333-333333333333')=>db.query('select public.save_partial_company_research($1,$2,$3,$4) result',['aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',version,r,request]);
 await db.exec("select set_config('test.uid','11111111-1111-4111-8111-111111111111',false);set role authenticated");
@@ -39,8 +40,12 @@ c=(await db.query('select * from companies')).rows[0];assert.ok(!c.confirmed_fac
 await db.exec('set role authenticated');await call({...report,summary:'Fresh sourced summary'},c.updated_at,'66666666-6666-4666-8666-666666666666');await db.exec('reset role');
 c=(await db.query('select * from companies')).rows[0];assert.equal(c.ai_summary,'Fresh sourced summary');
 await db.exec("update companies set ai_summary='Manual preserved summary';set role authenticated");await call({...report,summary:'Another generated summary'},c.updated_at,'77777777-7777-4777-8777-777777777777');await db.exec('reset role');c=(await db.query('select * from companies')).rows[0];assert.equal(c.ai_summary,'Manual preserved summary');
+// Candidate profiles fill empty working fields but never confirmed facts or registered identity.
+await db.exec("update companies set main_business=null,company_type=null;set role authenticated");
+const candidateReport={...report,facts:[{...report.facts[0],verification:'public_candidate',relation:'candidate_relation_unverified'},{...report.facts[0],verification:'public_candidate',field:'company_type',value:'分销商（候选资料）'}],summary:'候选公司公开画像，关联未核实'};
+await call(candidateReport,c.updated_at,'88888888-8888-4888-8888-888888888888');await db.exec('reset role');c=(await db.query('select * from companies')).rows[0];assert.match(c.main_business,/^候选资料：/);assert.match(c.company_type,/^候选资料：/);assert.ok(!c.confirmed_facts.some(f=>f.verification==='public_candidate'));assert.equal(c.name,'Synthetic Hardware');assert.equal(c.domain,'example.com');
 // Audit failure rolls back update, including report, so no silent unaudited success.
 await db.exec("select set_config('test.jwt','{}',false);revoke insert on audit_logs from authenticated;set role authenticated");
 await assert.rejects(()=>call({...report,summary:'new partial summary'},c.updated_at,'44444444-4444-4444-8444-444444444444'));
-await db.exec('reset role');assert.equal((await db.query('select * from companies')).rows[0].research_sales_brief.public_research.request_id,'77777777-7777-4777-8777-777777777777');
+await db.exec('reset role');assert.equal((await db.query('select * from companies')).rows[0].research_sales_brief.public_research.request_id,'88888888-8888-4888-8888-888888888888');
 await db.close();console.log('20 isolated partial research persistence / RLS / provenance / atomic audit checks passed');

@@ -1,3 +1,4 @@
+import { canConfigureSharedMailbox } from "./shared-mailbox-policy.mjs";
 import { withReadOnlyGuard } from "../_shared/read-only.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.4";
 import nodemailer from "npm:nodemailer@6.9.16";
@@ -149,7 +150,7 @@ Deno.serve(withReadOnlyGuard(async (req) => {
     if (!canManageOthers && (!canSelfConnect || userId !== user.id)) {
       return new Response(JSON.stringify({ error: "成员只能连接自己的企业邮箱" }), { status: 403, headers: cors });
     }
-    if (mailboxKind === "shared_inquiry" && (!canManageOthers || email !== "inquiry@wonlyglobal.com")) {
+    if (mailboxKind === "shared_inquiry" && !canConfigureSharedMailbox(email,canManageOthers)) {
       return new Response(JSON.stringify({ error: "公共询盘邮箱只能由授权管理员配置" }), { status: 403, headers: cors });
     }
 

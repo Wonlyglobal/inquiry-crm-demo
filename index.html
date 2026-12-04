@@ -1916,6 +1916,7 @@
               <button id="inquiry-definitions" class="ghost hidden">询盘口径说明 ?</button>
               <button id="add-member" class="ghost hidden">+ 新增成员</button>
               <button id="connect-shared-inquiry" class="ghost hidden">连接公共询盘邮箱</button>
+              <button id="connect-central-inquiry" class="ghost hidden">连接统一转发邮箱</button>
               <button id="calendar-generate-daily" class="ghost hidden">一键生成日报</button>
               <button id="legacy-project-template" class="ghost hidden" type="button">下载导入模板</button>
               <button id="legacy-project-import" class="primary hidden" type="button">导入 Excel</button>
@@ -4937,6 +4938,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         const canManageSharedInquiry = profile.role === "owner";
         const sharedInquiryButton = $("#connect-shared-inquiry");
         sharedInquiryButton.classList.toggle("hidden", view !== "settings" || !canManageSharedInquiry);
+        $("#connect-central-inquiry").classList.toggle("hidden", view !== "settings" || !canManageSharedInquiry);
         sharedInquiryButton.textContent = "连接公共询盘邮箱";
         sharedInquiryButton.removeAttribute("title");
         if (view === "settings" && canManageSharedInquiry) {
@@ -9862,7 +9864,8 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
       async function refreshBindingMailboxes(){
         const selected=$("#mailbox-user").value,control=$("#mailbox-existing");
         control.replaceChildren(new Option("新增邮箱（保留已有连接）",""));
-        if(!selected||mailboxBindingKind==="shared_inquiry")return;
+        if(mailboxBindingKind==="shared_inquiry"){control.replaceChildren(new Option("公共询盘收件 · inquiry@wonlyglobal.com","inquiry@wonlyglobal.com"),new Option("统一转发分配 · wonlyglobal@wonly.net","wonlyglobal@wonly.net"));control.value=$("#mailbox-email").value;return;}
+        if(!selected)return;
         const {data,error}=await supabase.from("mailbox_connections").select("id,email,status").eq("user_id",selected).eq("mailbox_kind","personal").order("created_at");
         if($("#mailbox-user").value!==selected)return;
         if(error){toast("已关联邮箱读取失败，请刷新后重试");return;}
@@ -9870,7 +9873,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
       }
       $("#mailbox-existing").onchange=()=>{$("#mailbox-email").value=$("#mailbox-existing").value;$("#mailbox-password").value="";};
       let mailboxBindingKind = "personal";
-      async function openMailboxBinding(selectedUserId = "", selfOnly = false, sharedInquiry = false) {
+      async function openMailboxBinding(selectedUserId = "", selfOnly = false, sharedInquiry = false, sharedEmail = "inquiry@wonlyglobal.com") {
         const { data, error } = selfOnly
           ? { data: [profile], error: null }
           : await supabase.from("profiles").select("id,full_name,email,role").eq("active", true).order("full_name");
@@ -9893,7 +9896,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
           || dashboardState.profiles?.find((member) => member.id === targetUserId)
           || (selfOnly ? profile : null);
         const selectedMemberEmail = selectedMember?.email || select.selectedOptions[0]?.dataset.email || profile.email || "";
-        const mailboxEmailValue = sharedInquiry ? "inquiry@wonlyglobal.com" : selectedMemberEmail;
+        const mailboxEmailValue = sharedInquiry ? sharedEmail : selectedMemberEmail;
         $("#mailbox-email").placeholder = mailboxEmailValue;
         $("#mailbox-email").defaultValue = mailboxEmailValue;
         $("#mailbox-email").value = mailboxEmailValue;
@@ -9901,7 +9904,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         $("#mailbox-modal").classList.remove("hidden");
         await refreshBindingMailboxes();
         requestAnimationFrame(() => {
-          const value = sharedInquiry ? "inquiry@wonlyglobal.com" : (select.selectedOptions[0]?.dataset.email || selectedMemberEmail);
+          const value = sharedInquiry ? sharedEmail : (select.selectedOptions[0]?.dataset.email || selectedMemberEmail);
           $("#mailbox-email").defaultValue = value;
           $("#mailbox-email").value = value;
         });
@@ -9997,6 +10000,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         $("#mail-compose-modal").classList.add("hidden");toast(data?.warnings?.length?`邮件已发送；${data.warnings.join("；")}`:"邮件已发送，正在同步到已发送和客户沟通记录");setTimeout(()=>loadModule(activeModuleView==="quotes"?"quotes":"mailbox"),5000);
       });
       $("#connect-shared-inquiry").addEventListener("click", () => openMailboxBinding(profile.id, true, true));
+      $("#connect-central-inquiry").addEventListener("click", () => openMailboxBinding(profile.id, true, true,"wonlyglobal@wonly.net"));
       $("#sales-connect-mailbox").addEventListener("click", () => openMailboxBinding(profile.id, true));
       $("#marketing-connect-inquiry").addEventListener("click", async () => {
         const {data,error}=await supabase.rpc("get_shared_inquiry_mailbox_status").maybeSingle();

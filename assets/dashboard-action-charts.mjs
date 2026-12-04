@@ -1,4 +1,4 @@
-import {renderInquiryLedger} from './dashboard-inquiry-ledger.mjs?v=20261202-compact1';
+import {renderInquiryLedger} from './dashboard-inquiry-ledger.mjs?v=20261204-privacy1';
 import {isSalesContributor} from './staff-participation.mjs?v=20261201-1';
 import {regionalShares} from './dashboard-region-share.mjs?v=20261201-regions2';
 import {countryProducts,contactCountryEvidence} from './country-contact-evidence.mjs?v=20261201-1';
@@ -37,7 +37,7 @@ export function buildActionCharts({inquiries=[],origins=new Map(),profiles=[],hi
 }
 function photoAvatar(element,person){const raw=String(person.avatar_url||'');if(!/^https:\/\//i.test(raw))return;const image=document.createElement('img');image.src=raw;image.alt=(person.full_name||'成员')+'头像';image.referrerPolicy='no-referrer';image.onerror=()=>{element.textContent=(person.full_name||'?').slice(0,1)};element.replaceChildren(image)}
 const node=(tag,text,cls)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e};
-export function mountActionCharts(host,{load,getScope,onInquiry=()=>{},onLead=()=>{},ledgerHost=null}){
+export function mountActionCharts(host,{load,getScope,onInquiry=()=>{},onLead=()=>{},ledgerHost=null,showCustomerDetails=true}){
  let sequence=0,busy=false,snapshot=null,lastScope='',selectedStaffId=null,regionalOrigin='官方询盘',activeView='overview',sections=new Map();const viewButtons=[];const applyView=()=>{for(const [key,nodes] of sections)for(const n of nodes)n.hidden=key!==activeView;for(const [key,b] of viewButtons)b.setAttribute('aria-pressed',String(key===activeView));detail.hidden=true;};
  host.replaceChildren();host.classList.add('action-charts');
  const toolbar=node('div',undefined,'action-chart-toolbar'),title=node('b','团队与市场分析'),refresh=node('button','刷新分析图表'),status=node('p','点击刷新，按当前筛选读取已授权数据。');refresh.type='button';toolbar.append(title,refresh);const themes=node('div',undefined,'chart-theme-tabs');for(const [key,label] of [['overview','询盘与人员'],['country','国家分布'],['followup','跟进分析'],['insights','公司规模与需求']]){const b=node('button',key==='overview'?'团队总览':key==='country'?'市场结构':label);b.type='button';b.setAttribute('aria-label',label);b.onclick=()=>{activeView=key;applyView();if(key==='insights')sourceSelection?.()};viewButtons.push([key,b]);themes.append(b)}toolbar.append(themes);let sourceSelection;const grid=node('div',undefined,'action-chart-grid'),detail=node('section',undefined,'action-chart-detail');detail.hidden=true;host.append(toolbar,status,grid,detail);
@@ -85,7 +85,7 @@ export function mountActionCharts(host,{load,getScope,onInquiry=()=>{},onLead=()
   }
   panel.append(plots);grid.append(panel);
  }
- async function refreshData(){if(busy)return;const seq=++sequence,scope=getScope();busy=true;refresh.disabled=true;grid.replaceChildren();detail.hidden=true;status.textContent='正在按原权限读取并核对…';if(ledgerHost)ledgerHost.textContent='询盘跟进总表：正在按当前筛选核对…';try{const data=await load(scope);if(seq!==sequence||JSON.stringify(getScope())!==JSON.stringify(scope))return;const model=buildActionCharts({...data,scope});snapshot={names:new Map(data.profiles.map(p=>[p.id,p.full_name]))};renderInquiryLedger(ledgerHost,{model,names:snapshot.names,onInquiry,receiptError:data.receiptError,followups:data.ledgerFollowups,followupError:data.ledgerFollowupError,mailStates:data.ledgerMailStates});
+ async function refreshData(){if(busy)return;const seq=++sequence,scope=getScope();busy=true;refresh.disabled=true;grid.replaceChildren();detail.hidden=true;status.textContent='正在按原权限读取并核对…';if(ledgerHost)ledgerHost.textContent='询盘跟进总表：正在按当前筛选核对…';try{const data=await load(scope);if(seq!==sequence||JSON.stringify(getScope())!==JSON.stringify(scope))return;const model=buildActionCharts({...data,scope});snapshot={names:new Map(data.profiles.map(p=>[p.id,p.full_name]))};renderInquiryLedger(ledgerHost,{model,names:snapshot.names,onInquiry,receiptError:data.receiptError,followups:data.ledgerFollowups,followupError:data.ledgerFollowupError,mailStates:data.ledgerMailStates,showCustomerDetails});
   sections=new Map();ownerDistribution(model.distribution);regionalChart(model.countries,data.leadError||model.leadFilterUnsupported);grid.children[grid.children.length-1].className+=" regional-share-overview";staffCards(model,data.profiles,scope,data.targetCards,data.leadError||model.leadFilterUnsupported,data.targetPeople||[]);sections.set("overview",[...grid.children]);let sectionStart=grid.children.length;
   chart('商机跟进到期分布','当前未关闭商机；不受新增周期限制。潜客的独立提醒请到客户线索查看。',model.due);
   chart('商机阶段停留时长','当前未关闭商机；按最近进入当前阶段的记录计算，缺失不猜测。',model.stagnation);

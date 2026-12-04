@@ -79,4 +79,42 @@ for(const actor of ['m','boss','o','']){await as(actor);await reject(()=>call('p
 await db.exec('reset role');for(const role of ['anon','service_role'])ok(!(await db.query("select has_function_privilege($1,'public.personal_sales_lead_country_list(text,text,integer,text,text)','EXECUTE') allowed",[role])).rows[0].allowed);
 await db.exec('reset role');await db.query('update public.profiles set active=false where id=$1',[ids.s]);await as('s');await reject(()=>call('personal_sales_lead_list',['','all',0]));await reject(()=>call('personal_sales_lead_detail',[saved[0].id,0]));
 await reject(()=>call('personal_followup_schedule',['prospect','today',0]));await reject(()=>call('personal_sales_lead_country_list',['','all',0,'','country']));
+
+// Manual creation, initial shared note and planned follow-up are one transaction.
+await db.exec('reset role');await db.query('update public.profiles set active=true where id=$1',[ids.s]);
+await db.exec(await readFile(new URL('../supabase/migrations/20261204145000_personal_lead_grade.sql',import.meta.url),'utf8'));
+await db.exec(await readFile(new URL('../supabase/migrations/20261204150000_lead_entry_followup.sql',import.meta.url),'utf8'));
+await as('s');const initialRow=make('合成同时保存客户'),initialNote='已通过电话确认规格，等待客户补充数量';
+const initial=await call('record_sales_lead_with_activity',[JSON.stringify(initialRow),initialNote,due]);
+const initialDetail=await call('personal_sales_lead_detail',[initial[0].id,0]);
+ok(initialDetail.lead.sales_id===ids.s&&initialDetail.lead.progress_note===initialNote&&initialDetail.lead.next_action==='跟进客户');
+ok(new Date(initialDetail.lead.next_due_at).getTime()===new Date(due).getTime()&&initialDetail.history_total===1);
+const retryInitial=await call('record_sales_lead_with_activity',[JSON.stringify(initialRow),initialNote,due]);ok(retryInitial[0].id===initial[0].id);
+ok((await call('personal_sales_lead_detail',[initial[0].id,0])).history_total===1);
+await reject(()=>call('record_sales_lead_with_activity',[JSON.stringify(initialRow),'已经改写本次跟进内容',due]));
+const noteOnly=await call('record_sales_lead_with_activity',[JSON.stringify(make('合成仅填写备注')),'尚未联系，计划核实具体产品',null]);ok((await call('personal_sales_lead_detail',[noteOnly[0].id,0])).lead.next_due_at===null);
+const noNote=await call('record_sales_lead_with_activity',[JSON.stringify(make('合成没有填写跟进')),'',null]);ok((await call('personal_sales_lead_detail',[noNote[0].id,0])).history_total===0);
+await db.exec('reset role');const countBefore=(await db.query('select count(*)::int n from private.sales_leads')).rows[0].n;await as('s');
+await reject(()=>call('record_sales_lead_with_activity',[JSON.stringify(make('合成未来计划错误客户')),'已有真实跟进内容','2050-01-01T00:00:00Z']));
+await reject(()=>call('record_sales_lead_with_activity',[JSON.stringify(make('合成缺少跟进客户')),'',due]));
+await reject(()=>call('record_sales_lead_with_activity',[JSON.stringify({...make('合成越权归属客户'),sales_id:ids.s2}),initialNote,due]));
+await db.exec('reset role');ok((await db.query('select count(*)::int n from private.sales_leads')).rows[0].n===countBefore);
+for(const k of ['m','o','boss','']){await as(k);await reject(()=>call('record_sales_lead_with_activity',[JSON.stringify(make('合成越权创建客户')),initialNote,due]))}
+await as('s2');await reject(()=>call('personal_sales_lead_detail',[initial[0].id,0]));
+await db.exec('reset role');for(const role of ['anon','service_role'])ok(!(await db.query("select has_function_privilege($1,'public.record_sales_lead_with_activity(jsonb,text,timestamptz,text)','EXECUTE') allowed",[role])).rows[0].allowed);
+await db.exec('reset role');await db.query("update private.sales_leads set customer_grade='C' where sales_id=$1 and country in ('Kenya','肯尼亚')",[ids.s]);await as('s');
+const gradePage1=await call('personal_sales_lead_grade_list',['','all',0,'肯尼亚','country','C']),gradePage2=await call('personal_sales_lead_grade_list',['','all',50,'肯尼亚','country','C']);ok(gradePage1.total===55&&gradePage1.items.length===50&&gradePage2.items.length===5);ok(new Set([...gradePage1.items,...gradePage2.items].map(x=>x.id)).size===55);
+await as('s');await call('set_personal_lead_grade',[initial[0].id,'A']);
+ok((await call('personal_sales_lead_detail',[initial[0].id,0])).lead.customer_grade==='A');
+const gradeA=await call('personal_sales_lead_grade_list',['','all',0,'','recent','A']);ok(gradeA.total===1&&gradeA.items[0].id===initial[0].id);
+await call('set_personal_lead_grade',[initial[0].id,'B']);ok((await call('personal_sales_lead_grade_list',['','all',0,'','recent','A'])).total===0);
+ok((await call('personal_sales_lead_grade_list',['','all',0,'','recent','B'])).total===1);
+await reject(()=>call('set_personal_lead_grade',[initial[0].id,'S']));await reject(()=>call('personal_sales_lead_grade_list',['','all',0,'','recent','S']));
+await as('s2');await reject(()=>call('set_personal_lead_grade',[initial[0].id,'C']));ok((await call('personal_sales_lead_grade_list',['','all',0,'','recent','B'])).total===0);
+await as('s');await call('set_personal_lead_grade',[initial[0].id,'']);ok((await call('personal_sales_lead_detail',[initial[0].id,0])).lead.customer_grade===null);
+const initialGraded=await call('record_sales_lead_with_activity',[JSON.stringify(make('合成重点客户')),'已经联系客户确认需求',due,'A']);ok((await call('personal_sales_lead_detail',[initialGraded[0].id,0])).lead.customer_grade==='A');
+for(const actor of ['m','o','boss','']){await as(actor);await reject(()=>call('set_personal_lead_grade',[initial[0].id,'A']));await reject(()=>call('personal_sales_lead_grade_list',['','all',0,'','recent','A']))}
+await db.exec('reset role');for(const role of ['anon','service_role'])for(const f of ['public.set_personal_lead_grade(uuid,text)','public.personal_sales_lead_grade_list(text,text,integer,text,text,text)'])ok(!(await db.query("select has_function_privilege($1,$2,'EXECUTE') allowed",[role,f])).rows[0].allowed);
+await db.query('update public.profiles set active=false where id=$1',[ids.s]);await as('s');await reject(()=>call('record_sales_lead_with_activity',[JSON.stringify(make('合成停用创建客户')),initialNote,due]));
+
 await db.close();console.log(`${checks} isolated lifecycle assertions passed`);

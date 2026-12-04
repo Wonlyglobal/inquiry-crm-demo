@@ -64,3 +64,7 @@ test('preferred candidate uses retrieved name/region evidence and never combines
  const working=workingResearchFields({...r,summary:summaryText(r)});assert.match(working.type,/候选资料/);assert.match(working.likelyNeeds,/推测/);const nodes=new Map();const query=id=>{if(!nodes.has(id))nodes.set(id,{value:id.endsWith('-business')?'manual business':''});return nodes.get(id)};fillWorkingResearchFields(query,{...r,summary:summaryText(r)});assert.equal(query('#detail-research-business').value,'manual business');assert.match(query('#detail-research-likely-needs').value,/推测/);
  assert.equal(preferredCandidate(company,[{url:'https://unrelated.example/',html:'<title>Completely Different Corporation</title>'}]),null);
 });
+
+test('Spanish construction evidence fills a Chinese candidate business type without claiming demand',()=>{
+ const company={name:'CISA',country:'Lima, Perú',domain:''},r=reportFromPages({company,pages:[{url:'https://cisa.example/',html:'<title>CISA Ingeniería y Construcción</title><p>CISA es una empresa especializada como contratista general en Lima, Perú para proyectos de ingeniería y construcción.</p>'}]});assert.ok(r.facts.some(f=>f.field==='company_type'&&f.value.includes('承包商')&&f.verification==='public_candidate'));assert.match(summaryText(r),/工程\/施工服务/);assert.ok(r.candidates[0].selection_basis.includes('页面提及登记国家'));
+});

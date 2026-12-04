@@ -49,7 +49,7 @@ export function preferredCandidate(company,pages=[],candidates=[]){
  for(const page of pages){let url;try{url=publicUrl(page.url)}catch{continue}
   const evidence=pageEvidence(page,''),body=evidence.title+' '+evidence.description+' '+plain(page.html,30000);
   if(!matchesCompany(company.name,body)&&!relatedCompany(company.name,body))continue;
-  const nameMatch=matchesCompany(company.name,evidence.title+' '+evidence.description),country=text(company.country,80).toLowerCase(),countryMatch=country.length>2&&body.toLowerCase().includes(country);
+  const nameMatch=matchesCompany(company.name,evidence.title+' '+evidence.description),country=tokens(company.country),countryMatch=country.length>0&&country.every(token=>tokens(body).includes(token));
   const source=candidates.find(c=>{try{return new URL(c.url).hostname===url.hostname}catch{return false}});
   ranked.push({url:url.href,title:evidence.title||source?.title||company.name,verification:'search_lead_unverified',selected:true,selection_basis:[nameMatch?'公司名称与页面标题/介绍相符':'公司名称与页面内容相符',countryMatch?'页面提及登记国家':'地区关联未独立核验'],score:(nameMatch?4:2)+(countryMatch?2:0),source:source?.source||'retrieved_public_page'});
  }
@@ -74,12 +74,12 @@ export function reportFromPages({company,pages=[],checks=[],candidates=[],now=ne
    }
   }catch{}
  }
- const categories=[[/smart locks?|digital locks?|cerraduras? inteligentes?/i,'智能锁'],[/fire[- ](?:rated )?doors?|puertas? cortafuego/i,'防火门'],[/security doors?|steel doors?|puertas? de seguridad/i,'钢质/安全门'],[/wooden doors?|timber doors?/i,'木门'],[/architectural hardware|door hardware|ironmongery/i,'建筑/门用五金'],[/windows?|glazing/i,'门窗/玻璃系统']];
+ const categories=[[/smart locks?|digital locks?|cerraduras? inteligentes?/i,'智能锁'],[/fire[- ](?:rated )?doors?|puertas? cortafuego/i,'防火门'],[/security doors?|steel doors?|puertas? de seguridad/i,'钢质/安全门'],[/wooden doors?|timber doors?/i,'木门'],[/architectural hardware|door hardware|ironmongery/i,'建筑/门用五金'],[/windows?|glazing|ventanas?/i,'门窗/玻璃系统'],[/engineering and construction|ingenier[ií]a|construcci[oó]n/i,'工程/施工服务']];
  const baseFacts=[...facts];
  for(const f of baseFacts.filter(x=>x.field==='profile')){
   const names=categories.filter(([re])=>re.test(f.fact)).map(([,label])=>label);
   if(names.length&&!facts.some(x=>x.field==='products'&&x.source_url===f.source_url))facts.push({...f,field:'products',fact:'公开业务介绍涉及：'+names.join('、')+'。原文：'+f.fact.slice(0,450)});
-  const types=[[/\b(?:manufacturer|manufacturing company|manufacture and supply|manufactures)\b/i,'制造商'],[/\b(?:distributor|distribution company)\b/i,'分销商'],[/\b(?:retailer|retail store)\b/i,'零售商'],[/\b(?:contractor|contracting company)\b/i,'承包商']].filter(([re])=>re.test(f.fact)).map(([,label])=>label);
+  const types=[[/\b(?:manufacturer|manufacturing company|manufacture and supply|manufactures|fabricante|fabricaci[oó]n)\b/i,'制造商'],[/\b(?:distributor|distribution company|distribuidor|distribuci[oó]n)\b/i,'分销商'],[/\b(?:retailer|retail store)\b/i,'零售商'],[/\b(?:contractor|contracting company|contratista general|empresa constructora)\b/i,'承包商']].filter(([re])=>re.test(f.fact)).map(([,label])=>label);
   if(types.length&&!facts.some(x=>x.field==='company_type'))facts.push({...f,field:'company_type',value:types.join('、')+(f.verification==='official_self_report'?'（官网披露）':'（候选资料）'),fact:'业务模式披露：'+types.join('、')+'。原文：'+f.fact.slice(0,450)});
  }
  for(const f of facts){if(f.field==='profile'){const words=f.fact.split(/\s+/);f.fact=words.length>1?words.slice(0,10).join(' '):f.fact.slice(0,20)}else if(['products','company_type'].includes(f.field))f.fact=f.fact.split('。原文：')[0]+'。'}
@@ -115,6 +115,13 @@ export async function collectResearch(company,{fetcher=fetch,resolve,now=new Dat
   }catch(e){checks.push({url:'https://dashscope.aliyuncs.com/',status:'access_failed',reason:String(e.message||'search_unavailable').slice(0,100)})}
  }
  if(!domainMatched&&!publicSearchName(company.name))checks.push({url:'',status:'not_checked',reason:'登记名称无法明确作为公开公司标识；需补公司全称或官网，不外传疑似个人姓名'});
+ if(!domainMatched&&pages.length){
+  const preferred=preferredCandidate(company,pages,candidates),page=pages.find(p=>p.url===preferred?.url);
+  if(page){const host=new URL(page.url).hostname,urls=[...page.html.matchAll(/<a[^>]+href=["']([^"'#]+)["']/gi)].map(m=>{try{return publicUrl(new URL(m[1],page.url).href)}catch{return null}}).filter(u=>u&&u.hostname===host&&/about|company|product|project|service|empresa|nosotros|servicio/i.test(u.pathname));
+   const extra=[...new Set(urls.map(u=>u.href))].filter(url=>!pages.some(p=>p.url===url)).slice(0,2);
+   const fetched=await Promise.all(extra.map(async url=>{try{const p=await fetchHtml(url,{fetcher,resolve});checks.push({url:p.url,status:'checked_found',relation:'candidate'});return p}catch{checks.push({url,status:'access_failed'});return null}}));pages.push(...fetched.filter(Boolean));
+  }
+ }
  return reportFromPages({company,pages,checks,candidates,now,domainMatched});
 }
 export function summaryText(report){

@@ -1,4 +1,4 @@
-import {applyCentralForwardRoute,reconcileCentralForwardRoutes} from './central-forward-routing.mjs';
+import {applyCentralForwardRoute,reconcileCentralForwardRoutes,isCentralMailbox} from './central-forward-routing.mjs';
 import { originalMailTime } from './message-time.mjs';
 import { classifySystemNotice } from './system-notices.mjs';
 import { selectPersonalMailbox } from './mailbox-selection.mjs';
@@ -259,7 +259,7 @@ async function createInquiryFromShared(message, connection, { junkFolder = false
   const creator=connection.created_by;
   // Junk-folder content must always enter the human triage queue as-is. Do not
   // auto-create companies/inquiries or invoke website-form conversion here.
-  const websiteForm=junkFolder?null:parseWebsiteFormMessage(message);
+  const websiteForm=junkFolder||isCentralMailbox(connection)?null:parseWebsiteFormMessage(message);
   const customerEmail=websiteForm?.email||message.sender_email;
   const receivedAt=message.received_at||new Date().toISOString();
   if(!websiteForm){

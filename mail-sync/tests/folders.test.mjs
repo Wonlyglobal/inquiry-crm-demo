@@ -31,7 +31,7 @@ test('a new shared-mailbox junk cursor backfills only the bounded recent window'
 
 test('junk-folder mail bypasses inquiry matching and stays in manual triage', async () => {
   const source = await (await import('node:fs/promises')).readFile(new URL('../src/index.mjs', import.meta.url), 'utf8');
-  assert.match(source, /junkFolder\?null:parseWebsiteFormMessage/);
+  assert.match(source, /junkFolder\|\|isCentralMailbox\(connection\)\?null:parseWebsiteFormMessage/);
   assert.match(source, /triage_reason:'ali_mail_junk_folder'/);
   assert.match(source, /processing_status:'pending_review'/);
   assert.match(source, /junkFolder&&connection\.mailbox_kind==='shared_inquiry'\?\{id:null,method:'shared_mailbox_junk_pending_triage'\}/);

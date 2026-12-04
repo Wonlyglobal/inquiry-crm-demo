@@ -15,3 +15,11 @@ test('routing uses stored message id only; failures stop cursor advancement; int
  await assert.rejects(()=>applyCentralForwardRoute({rpc:async()=>({error:Error('audit failure')})},message,connection),/audit failure/);
 });
 test('node and deployed edge routing sources match exactly',async()=>{for(const name of ['index.mjs','central-forward-routing.mjs'])assert.equal(await readFile(new URL('../mail-sync/src/'+name,import.meta.url),'utf8'),await readFile(new URL('../supabase/functions/mail-sync-worker/runtime/'+name,import.meta.url),'utf8'));});
+test('central forwarded website copies enter original-link triage and never create another inquiry',async()=>{
+ const vm=await import('node:vm');const source=await readFile(new URL('../mail-sync/src/index.mjs',import.meta.url),'utf8');
+ const start=source.indexOf('async function createInquiryFromShared('),end=source.indexOf('\nfunction ruleSummary(',start);let inserted;
+ const db={from(table){if(table==='email_intake')return {insert(row){inserted=row;return {select:()=>({single:async()=>({data:{id:'triage'}})})}}};if(table==='profiles')return {select(){return {eq(){return this},then(done){return Promise.resolve({data:[]}).then(done)}}}};throw Error('unexpected auto-create '+table)}};
+ const context=vm.createContext({db,isCentralMailbox:c=>c.email==='wonlyglobal@wonly.net',parseWebsiteFormMessage:()=>({email:'buyer@example.com',companyName:'Synthetic Buyer',product:'Doors'}),console});
+ vm.runInContext(source.slice(start,end),context);const r=await context.createInquiryFromShared({direction:'inbound',sender_email:'inquiry@wonlyglobal.com',subject:'Fw: New WONLY Contact Enquiry',body_text:'Forwarded website form'},{mailbox_kind:'shared_inquiry',email:'wonlyglobal@wonly.net',created_by:'synthetic-owner'});
+ assert.equal(r.id,null);assert.equal(r.intakeId,'triage');assert.equal(r.method,'shared_mailbox_pending_triage');assert.equal(inserted.inquiry_id,null);
+});

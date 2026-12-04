@@ -3,16 +3,16 @@ import assert from 'node:assert/strict';
 import {mountCompanyExportButton} from '../assets/company-export-ui.mjs';
 test('one authorized claim exposes an explicit local save link and keeps it when records refresh',async()=>{
  const old=globalThis.document,ids=new Map(),downloads=[],saved=[];let claims=0,open;
- const make=()=>({appendChild(a){downloads.push(a)},textContent:'',className:''});
+ const make=()=>({appendChild(a){downloads.push(a)},click(){saved.push(this)},remove(){},textContent:'',className:''});
  const downloadButton={dataset:{download:'request'},disabled:false};
- globalThis.document={getElementById:id=>ids.get(id)||null,createElement:()=>make(),querySelectorAll:sel=>sel==='[data-download]'?[downloadButton]:[]};
+ globalThis.document={body:{appendChild(){}},getElementById:id=>ids.get(id)||null,createElement:()=>make(),querySelectorAll:sel=>sel==='[data-download]'?[downloadButton]:[]};
  const data={enabled:true,requester:false,requests:[{id:'request',counts:{},status:'approved',can_download:true,events:[]}]};
  try{
  await mountCompanyExportButton({client:{async rpc(_,args){if(args.action==='download'){claims++;return {data:{filename:'monthly.csv',csv:'类别,记录ID,字段,值,导出追踪标识\n'}}}return {data}}},anchor:{classList:{contains:()=>false},parentElement:{insertBefore:b=>{open=b}}},escapeHtml:String,saveFile:(...x)=>saved.push(x),openModal:()=>{ids.set('company-export-refresh',make());ids.set('company-export-message',make())}});
  await open.onclick();await downloadButton.onclick();
- assert.equal(claims,1);assert.equal(saved.length,0);assert.equal(downloads.at(-1).download,'monthly.xlsx');assert.match(downloads.at(-1).href,/^blob:/);assert.match(ids.get('company-export-message').textContent,/Excel已生成/);
- await ids.get('company-export-refresh').onclick();assert.equal(claims,1);assert.equal(downloads.at(-1).download,'monthly.xlsx');
- URL.revokeObjectURL(downloads.at(-1).href);
+ assert.equal(claims,1);assert.equal(saved.length,1);assert.equal(saved[0].download,'monthly.xlsx');assert.match(saved[0].href,/^blob:/);assert.match(ids.get('company-export-message').textContent,/已发起Excel下载/);
+ await ids.get('company-export-refresh').onclick();assert.equal(claims,1);assert.equal(downloads.at(-1).textContent,'重新保存Excel');
+ URL.revokeObjectURL(saved[0].href);
  }finally{globalThis.document=old}
 });
 import {companyExportXlsx,workbookTables} from '../assets/company-export-workbook.mjs';

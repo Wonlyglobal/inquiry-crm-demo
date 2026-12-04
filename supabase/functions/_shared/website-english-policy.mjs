@@ -51,13 +51,13 @@ export async function generateWebsiteSummary({evidence,policy,key,provider,audit
   const cachedSeo=cachedCompany?.seo_focus_categories,cachedProjects=cachedCompany?.project_category_signals;
   const validCache=(items,max)=>Array.isArray(items)&&items.length>0&&items.length<=max&&items.every(e=>e.schema===WEBSITE_SIGNALS_SCHEMA&&e.policy===WEBSITE_SIGNALS_POLICY&&e.input_hash===inputHash&&e.language==='en'&&isEnglishSummary(e.name||e.display)&&e.review_status==='pending_human_review'&&Array.isArray(e.evidence)&&e.evidence.length>0&&e.evidence.every(p=>evidence.some(current=>current.id===p.id&&current.quote===p.quote&&current.source_url===p.source_url)));
   if(validCache(cachedSeo,6)&&validCache(cachedProjects,4))return {schema:WEBSITE_SIGNALS_SCHEMA,status:'ready',seo:cachedSeo,projects:cachedProjects,input_hash:inputHash,cached:true};
-  const retryable=new Set(['summary_invalid_json','summary_extra_fields','summary_invalid_items','summary_invalid_item','summary_non_english','summary_invalid_kind']);
+  const retryable=new Set(['summary_invalid_json','summary_extra_fields','summary_invalid_items','summary_invalid_item','summary_non_english','summary_invalid_kind','summary_incomplete','summary_unsupported_commercial_claim','summary_not_category','summary_duplicate','summary_unknown_evidence','summary_raw_paragraph','summary_unsupported_project']);
   for(let attempt=1;attempt<=2;attempt++){
    if(await limited())return unavailable('rate_limited');
    await audit('website_english_summary_requested',{policy:WEBSITE_SIGNALS_POLICY,input_hash:inputHash,evidence_count:evidence.length,model:'qwen-plus',attempt});
    try{
     const body=websiteSummaryBody(evidence);
-    if(attempt===2)body.messages[0].content+=' FORMAT CORRECTION: Return exactly seo and projects JSON arrays; each item has summary and evidence_ids only (projects also kind). Use short ASCII English sentences under 240 characters, no contacts, no URLs, no currencies, no accented proper names. Use only existing evidence IDs.';
+    if(attempt===2)body.messages[0].content+=' FORMAT CORRECTION: Return exactly seo and projects JSON arrays; each item has summary and evidence_ids only (projects also kind). Use short ASCII English sentences under 240 characters, no contacts, no URLs, no currencies, no prices, no accented proper names, no purchase intent or unsupported projects. Use only existing evidence IDs; omit any item lacking direct support.';
     const result=checkedWebsiteSummary(await provider(body,key),evidence,{inputHash,generatedAt:now()});
     await audit('website_english_summary_generated',{policy:WEBSITE_SIGNALS_POLICY,input_hash:inputHash,seo_count:result.seo.length,project_count:result.projects.length,review_status:'pending_human_review',attempt});return result;
    }catch(error){

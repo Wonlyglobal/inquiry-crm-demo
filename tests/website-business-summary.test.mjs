@@ -31,3 +31,15 @@ test('UI distinguishes ungenerated summary from retrieved public-information gap
  assert.match(html,/generation_failed:"英文摘要生成或校验失败"/);
  assert.doesNotMatch(html,/!company.research_sales_brief\?\.public_research&&!shouldRefreshResearch/);
 });
+
+test('English summaries retain Latin proper-name meaning without rejecting harmless accents',()=>{
+ const evidence=[{id:'E1',quote:'CISA Inmobiliaria Perú ofrece servicios inmobiliarios.',source_url:'https://example.com/',accessed_at:'now'}];
+ const payload={choices:[{finish_reason:'stop',message:{content:JSON.stringify({seo:[{summary:'The website offers real estate services in Perú.',evidence_ids:['E1']}],projects:[]})}}]};
+ assert.equal(checkedWebsiteSummary(payload,evidence,{inputHash:'h',generatedAt:'now'}).seo[0].name,'The website offers real estate services in Peru.');
+});
+test('one format correction is audited and quota checked, without sending failed output back to the model',async()=>{
+ const {generateWebsiteSummary,WEBSITE_SIGNALS_POLICY}=await import('../supabase/functions/_shared/website-english-policy.mjs');
+ const evidence=[{id:'E1',quote:'Public property brokerage services.',source_url:'https://example.com/',accessed_at:'now'}];let calls=0,limits=0;const audits=[];
+ const result=await generateWebsiteSummary({evidence,policy:WEBSITE_SIGNALS_POLICY,key:'synthetic',hash:async()=> 'h',limited:async()=>{limits++;return false},audit:async(a,d)=>audits.push([a,d]),provider:async body=>{calls++;assert.ok(!JSON.stringify(body).includes('PRIVATE FAILED OUTPUT'));return {choices:[{finish_reason:'stop',message:{content:calls===1?'PRIVATE FAILED OUTPUT':JSON.stringify({seo:[{summary:'The website offers property brokerage services.',evidence_ids:['E1']}],projects:[]})}}]}}});
+ assert.equal(result.status,'ready');assert.equal(calls,2);assert.equal(limits,2);assert.equal(audits.filter(([a])=>a==='website_english_summary_requested').length,2);assert.equal(audits.find(([a])=>a==='website_english_summary_failed')[1].error_class,'summary_invalid_json');assert.ok(!JSON.stringify(audits).includes('PRIVATE FAILED OUTPUT'));
+});

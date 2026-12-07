@@ -37,6 +37,7 @@ jobs:
           node tests/partial-company-research-sql.mjs "$RUNNER_TEMP/company-export-test/node_modules/@electric-sql/pglite/dist/index.js"
           node tests/central-forward-routing-sql.mjs "$RUNNER_TEMP/company-export-test/node_modules/@electric-sql/pglite/dist/index.js"
           node tests/research-attempts-sql.mjs "$RUNNER_TEMP/company-export-test/node_modules/@electric-sql/pglite/dist/index.js"
+          node tests/inquiry-external-owner-sql.mjs "$RUNNER_TEMP/company-export-test/node_modules/@electric-sql/pglite/dist/index.js"
           node tests/inquiry-plain-notes-sql.mjs "$RUNNER_TEMP/company-export-test/node_modules/@electric-sql/pglite/dist/index.js"
           node tests/sales-lead-progress-sql.mjs "$RUNNER_TEMP/company-export-test/node_modules/@electric-sql/pglite/dist/index.js"
           PGLITE_MODULE="$RUNNER_TEMP/company-export-test/node_modules/@electric-sql/pglite/dist/index.js" node tests/inquiry-merge-behavior.mjs

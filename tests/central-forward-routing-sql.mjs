@@ -75,4 +75,18 @@ await db.query("insert into email_intake(message_id,sender_email,subject,body_te
 const atomic=await add({direction:'inbound',folder:'INBOX',sender_email:'inquiry@wonlyglobal.com',subject:'Fw: Rollback original',in_reply_to:'rollback-original@example.com'});
 await db.exec('create trigger fail before insert on audit_logs for each row execute function fail_audit()');await assert.rejects(()=>apply(atomic),/audit failure/);assert.equal((await db.query("select count(*)::int n from inquiries where original_message='Synthetic atomic original'")).rows[0].n,0);assert.equal((await db.query("select count(*)::int n from contacts where email='rollback-customer@example.com'")).rows[0].n,0);checks++;
 await db.exec('drop trigger fail on audit_logs');
+
+// Merge context suppresses only external notifications; ordinary changes still notify.
+await db.exec(`create table public.synthetic_notice_log(id int);
+create or replace function private.capture_pipeline_feishu() returns trigger language plpgsql as $$
+begin
+ if current_setting('app.central_forward_route',true)='on' then return new;end if;
+ insert into public.synthetic_notice_log values(1);return new;
+end;$$;
+create table public.synthetic_merge_notice(id int);
+create trigger notice after insert on public.synthetic_merge_notice for each row execute function private.capture_pipeline_feishu();`);
+await db.exec(await readFile(new URL('../supabase/migrations/20261207110000_merge_without_external_notice.sql',import.meta.url),'utf8'));
+await db.exec('insert into public.synthetic_merge_notice values(1)');assert.equal((await db.query('select count(*)::int n from public.synthetic_notice_log')).rows[0].n,1);checks++;
+await db.exec("begin;select set_config('app.inquiry_merge_rpc','on',true);insert into public.synthetic_merge_notice values(2);commit;");assert.equal((await db.query('select count(*)::int n from public.synthetic_notice_log')).rows[0].n,1);checks++;
+await db.exec('insert into public.synthetic_merge_notice values(3)');assert.equal((await db.query('select count(*)::int n from public.synthetic_notice_log')).rows[0].n,2);checks++;
 await db.close();console.log(JSON.stringify({checks,passed:true}));

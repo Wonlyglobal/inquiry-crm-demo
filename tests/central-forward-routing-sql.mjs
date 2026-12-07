@@ -38,4 +38,41 @@ await db.exec('set role service_role');assert.equal((await apply(id)).unchanged,
 await reset();const rollback=await add({subject:'Fwd: Header-only',in_reply_to:'original@example.com',body_text:'Forwarded message'});
 await db.exec("create function fail_audit()returns trigger language plpgsql as $$begin raise exception 'audit failure';end$$;create trigger fail before insert on audit_logs for each row execute function fail_audit()");
 await assert.rejects(()=>apply(rollback),/audit failure/);assert.equal((await item()).owner_id,null);assert.equal((await db.query('select count(*)::int n from private.central_forward_route_events where message_id=$1',[rollback])).rows[0].n,0);checks++;
+
+await db.exec(`drop trigger fail on audit_logs;
+alter table email_intake add column id uuid default gen_random_uuid(),add column sender_name text,add column received_at timestamptz default now(),add column created_at timestamptz default now(),add column created_by uuid,add column triage_label text,add column triaged_by uuid,add column triaged_at timestamptz,add column processing_status text default 'pending_review',add column updated_at timestamptz;
+alter table inquiries alter column id set default gen_random_uuid();
+alter table inquiries add column company_id uuid,add column contact_id uuid,add column title text,add column source text,add column original_message text,add column product_category text,add column target_country text,add column quantity text,add column demand_summary text,add column created_by uuid,add column created_at timestamptz;
+create table contacts(id uuid default gen_random_uuid(),company_id uuid,full_name text,email text,created_by uuid,is_test_data boolean default false,data_environment text default 'production');
+create function private.parse_email_needs(text,text) returns jsonb language sql as $$select '{"fields":{"product_category":"Steel doors","target_country":"Poland"}}'::jsonb$$;
+create function private.link_email_intake_messages(target uuid,inq uuid) returns jsonb language plpgsql as $$begin update public.email_messages set inquiry_id=inq where message_id=(select message_id from public.email_intake where id=target);return '{}'::jsonb;end$$;
+`);
+await db.exec("create function private.capture_pipeline_feishu() returns trigger language plpgsql as $$\nbegin\n return new;end;$$;");
+await db.exec(await readFile(new URL('../supabase/migrations/20261207093000_central_forward_alias_resolution.sql',import.meta.url),'utf8'));
+await reset();
+const canonical='sales@wonlyglobal.com';await db.query('update profiles set email=$1 where id=$2',[canonical,sales]);
+let aliasId=await add({subject:'Fwd: Header-only',body_text:'Forwarded message',in_reply_to:'original@example.com',recipient_emails:[canonical,'sales@sales.wonlyglobal.com']});r=await apply(aliasId);assert.equal(r.outcome,'assigned');assert.equal((await item()).owner_id,sales);checks++;
+await reset();const joinedRefs=await add({in_reply_to:'forward-only@example.com',reference_ids:['<original@example.com>,<forward-only@example.com>'],recipient_emails:[canonical]});r=await apply(joinedRefs);assert.equal(r.inquiry_id,inq);assert.equal(r.outcome,'assigned');checks++;
+await reset();r=await apply(await add({in_reply_to:'original@example.com',recipient_emails:[canonical,'unknown@other.example']}));assert.equal(r.outcome,'recipient_not_unique');assert.equal((await item()).owner_id,null);checks++;
+await reset();await db.query('insert into private.central_forward_aliases(email,profile_id,evidence) values($1,$2,$3)',['alternate@wangligroup.com',sales,'synthetic user-confirmed mapping']);r=await apply(await add({in_reply_to:'original@example.com',recipient_emails:[canonical,'alternate@wangligroup.com']}));assert.equal(r.outcome,'assigned');checks++;
+await reset();await db.query('update profiles set active=false where id=$1',[sales]);r=await apply(await add({in_reply_to:'original@example.com',recipient_emails:['alternate@wangligroup.com']}));assert.equal(r.outcome,'recipient_not_unique');checks++;await db.query('update profiles set active=true where id=$1',[sales]);
+// A previously unresolved To alias can be retried after explicit mapping without resetting events.
+await reset();const retry=await add({in_reply_to:'original@example.com',recipient_emails:['new-alias@example.com']});r=await apply(retry);assert.equal(r.outcome,'recipient_not_unique');await db.query('insert into private.central_forward_aliases values($1,$2,$3,now())',['new-alias@example.com',sales,'approved fixture']);r=await apply(retry);assert.equal(r.outcome,'assigned');checks++;
+// One trusted forwarded original waiting in triage becomes a single valid inquiry.
+const rawId='50000000-0000-4000-8000-000000000001';await db.query("insert into email_intake(id,message_id,sender_email,subject,body_text,sender_name,created_by,received_at) values($1,'new-original@example.com','new-customer@example.com','New real inquiry','Need aluminium doors and certificates','Synthetic customer',$2,'2026-12-05T06:22:47Z')",[rawId,sales]);
+const forward=await add({direction:'inbound',folder:'INBOX',sender_email:'inquiry@wonlyglobal.com',recipient_emails:['wonlyglobal@wonly.net'],subject:'Fw: New real inquiry',in_reply_to:'new-original@example.com'});r=await apply(forward);assert.equal(r.outcome,'validity_confirmed');const created=r.inquiry_id;assert.ok(created);assert.equal((await db.query('select validity from inquiries where id=$1',[created])).rows[0].validity,'valid');checks++;
+r=await apply(forward);assert.equal(r.unchanged,true);assert.equal((await db.query('select count(*)::int n from inquiries where original_message=$1',['Need aluminium doors and certificates'])).rows[0].n,1);checks++;
+const assignment=await add({subject:'Fwd: New real inquiry',reference_ids:['<new-original@example.com>,<intermediate@example.com>'],recipient_emails:[canonical,'sales@sales.wonlyglobal.com']});r=await apply(assignment);assert.equal(r.inquiry_id,created);assert.equal(r.outcome,'assigned');checks++;
+for(const role of ['anon','authenticated','service_role']){await db.exec('set role '+role);await assert.rejects(()=>db.query('select * from private.central_forward_aliases'));await db.exec('reset role');checks++}
+
+// Rejected/warmup originals never bypass triage, even through the trusted mailbox.
+for(const label of ['warmup','rejected']){
+ const mid='excluded-'+label+'@example.com';await db.query('insert into email_intake(message_id,sender_email,subject,body_text,created_by,triage_label,processing_status) values($1,$2,$3,$4,$5,$6,$7)',[mid,'excluded@example.com','Excluded inquiry','Synthetic excluded original',sales,label==='warmup'?'warmup':null,label==='rejected'?'rejected':'pending_review']);
+ const excluded=await add({direction:'inbound',folder:'INBOX',sender_email:'inquiry@wonlyglobal.com',subject:'Fw: Excluded inquiry',in_reply_to:mid,body_text:'Forwarded message'});assert.equal((await apply(excluded)).pending,true);checks++;
+}
+// Failed audit rolls back newly created contact, inquiry and triage state together.
+await db.query("insert into email_intake(message_id,sender_email,subject,body_text,created_by) values('rollback-original@example.com','rollback-customer@example.com','Rollback original','Synthetic atomic original',$1)",[sales]);
+const atomic=await add({direction:'inbound',folder:'INBOX',sender_email:'inquiry@wonlyglobal.com',subject:'Fw: Rollback original',in_reply_to:'rollback-original@example.com'});
+await db.exec('create trigger fail before insert on audit_logs for each row execute function fail_audit()');await assert.rejects(()=>apply(atomic),/audit failure/);assert.equal((await db.query("select count(*)::int n from inquiries where original_message='Synthetic atomic original'")).rows[0].n,0);assert.equal((await db.query("select count(*)::int n from contacts where email='rollback-customer@example.com'")).rows[0].n,0);checks++;
+await db.exec('drop trigger fail on audit_logs');
 await db.close();console.log(JSON.stringify({checks,passed:true}));

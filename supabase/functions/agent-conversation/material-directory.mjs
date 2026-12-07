@@ -30,6 +30,60 @@ const IMAGE_EXTENSION = /\.(?:png|jpe?g|webp|heic|tiff?|avif)$/i;
 const LEADING = /^(?:(?:请问|请|麻烦|帮我|给我|发我|发给我|我想要|我想看看|我想|我们|你们|公司|物料库里|有没有|还有没有|是否有|有|找一下|找|查一下|查|下载|打开|看看|看一下|看))+/;
 const TRAILING = /(?:有没有|有哪些|在哪里|发给我|能发吗|吗|么|呢|可以吗|吧)$/;
 
+const INTERFACE_IMAGE = /(?:界面|屏幕|触控屏|菜单|设置页|操作页|显示屏).{0,6}(?:截图|截屏)|(?:截图|截屏).{0,6}(?:界面|屏幕|触控屏|菜单|设置页)|screen[ -]?shots?|screen captures?/i;
+const OPERATION_VIDEO = /(?:操作|设置|配网|绑定|界面|菜单|使用).{0,8}(?:视频|录屏|演示)|(?:视频|录屏).{0,6}(?:操作|界面|菜单)|screen recordings?|(?:operation|settings|pairing|menu|user interface).{0,14}(?:demo|tutorial|video)/i;
+const MEDIA_LABELS = {screenshot:'界面截图', operation:'操作视频'};
+
+const interfaceModels=value=>{
+  const text=String(value).replace(/_/g,' ');
+  const exported=exportModelCodes(text);
+  const exportBases=new Set(exported.map(code=>imageModelKey(code)));
+  return [...exported,...modelCodes(text).filter(code=>!exportBases.has(imageModelKey(code)))];
+};
+function interfaceMediaKind(asset,name,request){
+  const path=String(asset.relativePath||'');
+  const identity=name+' '+path;
+  if(PREVIEW.test(identity+' '+(asset.versionLabel||''))||/效果图|渲染图|合成图|宣传片|广告|剪辑成片|render|promo/i.test(name))return '';
+  const explicitModels=interfaceModels(name.replace(/\.[a-z0-9]+$/i,''));
+  const expected=request.model.replace(/[\s_]/g,'').toUpperCase();
+  if(expected){
+    const folderModels=path.split('/').slice(0,-1).reverse().map(interfaceModels).find(list=>list.length)||[];
+    if(!(explicitModels.length?explicitModels:folderModels).some(model=>model.replace(/[\s_]/g,'').toUpperCase()===expected))return '';
+  }
+  if(request.media.includes('screenshot')&&asset.type==='图片'&&IMAGE_EXTENSION.test(name)&&INTERFACE_IMAGE.test(identity))return 'screenshot';
+  if(request.media.includes('operation')&&asset.type==='视频'&&/\.(?:mp4|mov|m4v|webm)$/i.test(name)&&OPERATION_VIDEO.test(identity)&&!PHYSICAL_STEP.test(name))return 'operation';
+  return '';
+}
+
+function interfaceMediaReply(responses,request){
+  const available=responses.filter(source=>source.status==='available');
+  const incomplete=available.length<responses.length||!responses.length||available.some(source=>source.has_more);
+  const restricted=responses.some(source=>['http_401','http_403'].includes(source.code));
+  const groups={screenshot:new Map(),operation:new Map()};
+  for(const source of available){
+    for(const asset of source.assets){
+      const name=String(asset.name||'').split('/').at(-1);
+      if(asset.isCurrentVersion!==true||!ID_PATTERN.test(asset.id))continue;
+      const kind=interfaceMediaKind(asset,name,request);
+      if(kind)groups[kind].set(asset.id,{id:asset.id,name,type:asset.type});
+    }
+  }
+  const materials=[],lines=[];
+  for(const kind of request.media){
+    const label=MEDIA_LABELS[kind];
+    const files=[...groups[kind].values()].slice(0,request.media.length===1?6:3);
+    if(files.length){
+      materials.push(...files);
+      lines.push(label+'\n'+files.map(file=>'- '+file.name).join('\n'));
+    }else{
+      lines.push(incomplete?`未能确认是否有匹配的${label}。`:`在当前账号可访问的物料库中，暂未找到匹配的${label}。`);
+    }
+  }
+  if(restricted)lines.push('物料库拒绝了部分读取请求，当前无法确认这些资料是否可访问。');
+  else if(incomplete)lines.push('部分检索未完成，可稍后重试。');
+  return {answer:lines.join('\n\n'),materials,context:{route:'materials',material_question:'物料：'+[request.model,...request.media.map(kind=>MEDIA_LABELS[kind])].filter(Boolean).join(' ')}};
+}
+
 export function materialDirectoryRequest(question) {
   const text = normalizeProductInput(question).trim().replace(/[。！？!?，,]+$/g, '');
   const compact = text.replace(/[\s,，]+/g, '').replace(/^(?:物料|公司文件)[：:]/, '');
@@ -38,6 +92,19 @@ export function materialDirectoryRequest(question) {
     return {kind:'catalogue', queries:['画册','图册','样册','catalog']};
   }
   const requestFile=/有没有|有无|是否有|视频有吗|库里有吗|原图|原件|下载|发我|发给|给我|给客户发|能发|找|打开|文件卡片/.test(text);
+  const screenshot=INTERFACE_IMAGE.test(text)||/原始(?:截图|截屏)/.test(text);
+  const operation=OPERATION_VIDEO.test(text);
+  const asksForMedia=requestFile||/索取|能提供|请提供|可提供|原始|原版|有没有|有吗/.test(text);
+  if((screenshot||operation)&&asksForMedia&&!/^(?:不要|不用|别)(?:发|找|下载|打开|给)/.test(text)){
+    const modelList=interfaceModels(text);
+    if(modelList.length<=1){
+      const model=modelList[0]||'';
+      const media=[...(screenshot?['screenshot']:[]),...(operation?['operation']:[])];
+      const keywords=[...(screenshot?['界面截图','屏幕截图']:[]),...(operation?['操作视频','使用教程']:[])];
+      const queries=model?[...new Set([model,...keywords.map(word=>model+' '+word)])]:keywords;
+      return {kind:'interface_media',queries,model,media};
+    }
+  }
   if(requestFile&&/智能锁/.test(text)&&/折页/.test(text)&&!/第\s*\d+\s*页|怎么写|有哪些功能/.test(text)){
     return {kind:'lock_foldout',queries:['智能锁折页','WONLY智能锁折页','lock brochure'],english:/英文|英语|English/i.test(text),latest:/最新|新版/.test(text)};
   }
@@ -100,6 +167,7 @@ function matches(asset, name, request) {
 }
 
 export function materialDirectoryReply(responses, request) {
+  if(request.kind==='interface_media')return interfaceMediaReply(responses,request);
   const available = responses.filter(source=>source.status==='available');
   const incomplete = available.length !== responses.length;
   const files = new Map();

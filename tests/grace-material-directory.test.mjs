@@ -98,3 +98,38 @@ test('installation question excludes settings and product images preserve export
  const sideImage=asset('T123Max-G-侧面.jpg',7,'图片');
  assert.deepEqual(reply([available([legacy,official,sideImage])],side).materials.map(file=>file.id),[sideImage.id]);
 });
+
+test('interface assets use current original files and exact model scope, returning both requested types',()=>{
+ const p=plan('为了做安装图，帮我从物料库找 S60Max-G 的原始界面截图和操作视频，发我下载。');
+ assert.equal(p.kind,'interface_media');
+ assert.equal(p.model,'S60Max-G');
+ assert.deepEqual(p.media,['screenshot','operation']);
+ assert.ok(p.queries.includes('S60Max-G 界面截图'));
+ const screenshot=asset('S60Max-G_菜单截图.png',31,'图片');
+ const recording=asset('录屏_01.mov',32,'视频',{relativePath:'智能锁/S60Max-G/操作视频/录屏_01.mov'});
+ const irrelevant=[
+  asset('S60Max-G_面板安装.mp4',33,'视频',{relativePath:'S60Max-G/操作视频/面板安装.mp4'}),
+  asset('S60Max_界面截图.png',34,'图片'),
+  asset('S60Max-G_界面截图效果图.png',35,'图片'),
+  asset('S60Max-G_界面截图.png',36,'图片',{isCurrentVersion:false}),
+  asset('S60Pro_操作视频.mp4',37,'视频',{relativePath:'S60Max-G/操作视频/S60Pro_操作视频.mp4'}),
+ ];
+ const result=reply([available([recording,...irrelevant]),available([screenshot,recording])],p);
+ assert.deepEqual(result.materials.map(file=>file.id),[screenshot.id,recording.id]);
+ assert.match(result.answer,/界面截图[\s\S]*操作视频[\s\S]*录屏_01.mov/);
+ assert.equal(plan('S60Max-G 的操作视频讲了什么？'),null);
+ assert.equal(plan('不要发我 S60Max-G 的界面截图'),null);
+});
+
+test('interface media replies preserve a successful file and distinguish blocked, unavailable and empty queries',()=>{
+ const p=plan('请提供原始界面截图和操作视频');
+ const image=asset('菜单截图.png',40,'图片');
+ const partial=reply([available([image]),{status:'unavailable',code:'http_403',assets:[]}],p);
+ assert.deepEqual(partial.materials.map(file=>file.id),[image.id]);
+ assert.match(partial.answer,/未能确认是否有匹配的操作视频[\s\S]*拒绝了部分读取/);
+ assert.doesNotMatch(partial.answer,/研发|转交|已申请/);
+ const failure=reply([{status:'unavailable',code:'connection_failed',assets:[]}],p);
+ assert.deepEqual(failure.materials,[]);
+ assert.match(failure.answer,/部分检索未完成/);
+ assert.match(reply([available([])],p).answer,/暂未找到匹配的界面截图[\s\S]*暂未找到匹配的操作视频/);
+});

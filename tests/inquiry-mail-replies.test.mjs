@@ -47,3 +47,16 @@ test('later mailbox copies do not manufacture a new client response, and clock c
  assert.equal(state([copy,reply]).code,'time_conflict');
 });
 test('default reply text keeps business status and times while sync explanation is opt-in',()=>{const s={label:'已回复',syncAt:'2026-12-02T01:00:00Z',syncNote:'后台同步覆盖说明'};assert.doesNotMatch(mailReplyText(s),/后台同步|同步至/);assert.match(mailReplyText(s,{includeSync:true}),/后台同步覆盖说明/)});
+
+test('a customer-directed reply follows exact internal-forward thread headers, including comma-joined references',()=>{
+ const forward={...reply,id:'forward',sender_email:'forward@wonlyglobal.com',recipient_emails:[box.email],subject:'Fwd: Doors',message_id:'<forward>',in_reply_to:'<missing-copy>',reference_ids:['<incoming>,<missing-copy>']};
+ const actual={...reply,in_reply_to:'<forward>',reference_ids:[]};
+ let s=state([incoming,forward,actual]);assert.equal(s.code,'replied');assert.equal(s.lastReply,reply.sent_at);
+ const later={...incoming,id:'later',message_id:'<later>',in_reply_to:reply.message_id,received_at:'2026-11-26T03:00:00Z'};
+ s=state([incoming,forward,actual,later]);assert.equal(s.code,'incoming');assert.equal(s.lastReply,reply.sent_at);
+ assert.equal(state([incoming,{...forward,reference_ids:[]},actual]).lastReply,null);
+ assert.equal(state([incoming,forward,{...actual,recipient_emails:['internal@wonlyglobal.com']}]).lastReply,null);
+ assert.equal(state([incoming,{...forward,inquiry_id:'another'},actual]).lastReply,null);
+ const loop={...forward,message_id:'<loop>',in_reply_to:'<forward>',reference_ids:[]};
+ assert.equal(state([incoming,{...forward,in_reply_to:'<loop>',reference_ids:[]},loop,actual]).lastReply,null);
+});

@@ -2,6 +2,8 @@
 const instant=v=>{const n=Date.parse(v||'');return Number.isFinite(n)?n:null};
 const addr=v=>String(v||'').trim().toLowerCase();
 const header=v=>String(v||'').trim().replace(/^<|>$/g,'');
+const headerIds=v=>{const text=String(v||'');const enclosed=[...text.matchAll(/<([^<>]+)>/g)].map(x=>x[1].trim());return enclosed.length?enclosed:text.split(/[\s,]+/).map(header).filter(Boolean)};
+const parents=m=>[m.in_reply_to,...(Array.isArray(m.reference_ids)?m.reference_ids:[])].flatMap(headerIds);
 const allowed=role=>['owner','sales_manager','sales'].includes(role);
 export function summarizeInquiryMail(inquiry,{messages=[],connections=[],people=[],error=false,partial=false,asOf=new Date().toISOString()}={}){
  const base={inquiryId:inquiry.id,asOf,lastIncoming:null,lastSent:null,lastReply:null,syncAt:null,partial};
@@ -18,13 +20,15 @@ export function summarizeInquiryMail(inquiry,{messages=[],connections=[],people=
  for(const m of received){const key=header(m.message_id)||m.id,old=logicalIncoming.get(key);if(!old||instant(m.received_at)<instant(old.received_at))logicalIncoming.set(key,m)}
  const incoming=[...logicalIncoming.values()];
  const byHeader=new Map(incoming.filter(m=>header(m.message_id)).map(m=>[header(m.message_id),m]));
+ // Replies to an internal forwarding envelope retain the customer's exact
+ // thread through that envelope. Never infer a reply from the subject alone.
+ const threadRows=new Map();for(const m of rows){const id=header(m.message_id);if(id){const group=threadRows.get(id)||[];group.push(m);threadRows.set(id,group)}}
+ const customerAncestors=m=>{const pending=parents(m),seen=new Set(),found=new Map();let budget=500;while(pending.length&&budget-->0){const id=pending.pop();if(seen.has(id))continue;seen.add(id);const customer=byHeader.get(id);if(customer)found.set(id,customer);for(const row of threadRows.get(id)||[])pending.push(...parents(row))}return found};
  const assigned=instant(inquiry.assigned_at);
  const outbound=rows.filter(m=>m.direction==='outbound'&&!/draft|草稿|outbox|发件箱/i.test(m.folder||'')&&(emails.has(addr(m.sender_email))||m.historical&&m.mailbox_owner_id===inquiry.owner_id)&&instant(m.sent_at)!==null&&instant(m.sent_at)<=cutoff&&(assigned===null||instant(m.sent_at)>=assigned));
  const replies=outbound.filter(m=>{
   if(/^\s*(?:fw|fwd|转发|转寄)\s*[:：]/i.test(m.subject||''))return false;
-  return [m.in_reply_to,...(Array.isArray(m.reference_ids)?m.reference_ids:[])].some(h=>{
-   const parent=byHeader.get(header(h));return parent&&(m.recipient_emails||[]).some(to=>addr(to)===addr(parent.sender_email));
-  });
+  return [...customerAncestors(m).values()].some(parent=>(m.recipient_emails||[]).some(to=>addr(to)===addr(parent.sender_email)));
  });
  const newest=(items,key)=>items.reduce((v,m)=>!v||instant(m[key])>instant(v)?m[key]:v,null);
  base.lastIncoming=newest(incoming,'received_at');base.lastSent=newest(outbound,'sent_at');base.lastReply=newest(replies,'sent_at');
@@ -35,7 +39,7 @@ export function summarizeInquiryMail(inquiry,{messages=[],connections=[],people=
  base.syncNote=syncing?'邮箱未连接、未同步或同步异常':base.syncAt?'仅已同步记录；接入前历史可能缺失':'同步覆盖暂不可核对';
  if(partial)return {...base,code:'partial',label:'记录未完整读取，暂不判断回复状态'};
  const newestIncoming=incoming.find(m=>m.received_at===base.lastIncoming);
- const newestAnswered=newestIncoming&&replies.some(m=>[m.in_reply_to,...(m.reference_ids||[])].some(h=>header(h)===header(newestIncoming.message_id))&&(m.recipient_emails||[]).some(to=>addr(to)===addr(newestIncoming.sender_email)));
+ const newestAnswered=newestIncoming&&replies.some(m=>customerAncestors(m).has(header(newestIncoming.message_id))&&(m.recipient_emails||[]).some(to=>addr(to)===addr(newestIncoming.sender_email)));
  if(newestAnswered&&instant(base.lastIncoming)>instant(base.lastReply))return {...base,code:'time_conflict',label:'已检出回复线程，但邮件时序存在冲突，请核对原邮箱'};
  if(base.lastIncoming&&(!base.lastSent||instant(base.lastIncoming)>instant(base.lastSent)))return {...base,code:'incoming',label:base.lastReply?'客户再次来信，回复待核对':'回复记录待补齐'};
  if(base.lastReply&&instant(base.lastReply)>=instant(base.lastIncoming))return {...base,code:'replied',label:'已回复，待客户回信'};

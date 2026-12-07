@@ -6,7 +6,7 @@ const headerIds=v=>{const text=String(v||'');const enclosed=[...text.matchAll(/<
 const parents=m=>[m.in_reply_to,...(Array.isArray(m.reference_ids)?m.reference_ids:[])].flatMap(headerIds);
 const allowed=role=>['owner','sales_manager','sales'].includes(role);
 export function summarizeInquiryMail(inquiry,{messages=[],connections=[],people=[],error=false,partial=false,asOf=new Date().toISOString()}={}){
- const base={inquiryId:inquiry.id,asOf,lastIncoming:null,lastSent:null,lastReply:null,syncAt:null,partial};
+ const base={inquiryId:inquiry.id,asOf,lastIncoming:null,lastSent:null,lastReply:null,lastHistoricalReply:null,syncAt:null,partial};
  if(!inquiry.owner_id)return {...base,code:'unassigned',label:'尚未分配业务员'};
  if(error)return {...base,code:'unavailable',label:'邮件状态读取失败，请刷新核对'};
  const boxes=connections.filter(c=>c.user_id===inquiry.owner_id&&c.mailbox_kind==='personal');
@@ -25,19 +25,24 @@ export function summarizeInquiryMail(inquiry,{messages=[],connections=[],people=
  const threadRows=new Map();for(const m of rows){const id=header(m.message_id);if(id){const group=threadRows.get(id)||[];group.push(m);threadRows.set(id,group)}}
  const customerAncestors=m=>{const pending=parents(m),seen=new Set(),found=new Map();let budget=500;while(pending.length&&budget-->0){const id=pending.pop();if(seen.has(id))continue;seen.add(id);const customer=byHeader.get(id);if(customer)found.set(id,customer);for(const row of threadRows.get(id)||[])pending.push(...parents(row))}return found};
  const assigned=instant(inquiry.assigned_at);
- const outbound=rows.filter(m=>m.direction==='outbound'&&!/draft|草稿|outbox|发件箱/i.test(m.folder||'')&&(emails.has(addr(m.sender_email))||m.historical&&m.mailbox_owner_id===inquiry.owner_id)&&instant(m.sent_at)!==null&&instant(m.sent_at)<=cutoff&&(assigned===null||instant(m.sent_at)>=assigned));
- const replies=outbound.filter(m=>{
+ const ownerSent=rows.filter(m=>m.direction==='outbound'&&!/draft|草稿|outbox|发件箱/i.test(m.folder||'')&&(emails.has(addr(m.sender_email))||m.historical&&m.mailbox_owner_id===inquiry.owner_id)&&instant(m.sent_at)!==null&&instant(m.sent_at)<=cutoff);
+ const outbound=ownerSent.filter(m=>assigned===null||instant(m.sent_at)>=assigned);
+ const isCustomerReply=m=>{
   if(/^\s*(?:fw|fwd|转发|转寄)\s*[:：]/i.test(m.subject||''))return false;
   return [...customerAncestors(m).values()].some(parent=>(m.recipient_emails||[]).some(to=>addr(to)===addr(parent.sender_email)));
- });
+ };
+ const replies=outbound.filter(isCustomerReply);
+ const historicalReplies=ownerSent.filter(m=>assigned!==null&&instant(m.sent_at)<assigned&&isCustomerReply(m));
  const newest=(items,key)=>items.reduce((v,m)=>!v||instant(m[key])>instant(v)?m[key]:v,null);
  base.lastIncoming=newest(incoming,'received_at');base.lastSent=newest(outbound,'sent_at');base.lastReply=newest(replies,'sent_at');
+ base.lastHistoricalReply=newest(historicalReplies,'sent_at');
  const active=boxes.filter(c=>c.status!=='disabled'&&c.sync_enabled!==false);
  const syncing=active.some(c=>c.status!=='connected'||c.error_message||!c.last_synced_at);
  // Freshness for all connected owner mailboxes is limited by the oldest cursor.
  base.syncAt=active.length&&active.every(c=>instant(c.last_synced_at)!==null)?active.map(c=>c.last_synced_at).sort((a,b)=>instant(a)-instant(b))[0]:null;
  base.syncNote=syncing?'邮箱未连接、未同步或同步异常':base.syncAt?'仅已同步记录；接入前历史可能缺失':'同步覆盖暂不可核对';
  if(partial)return {...base,code:'partial',label:'记录未完整读取，暂不判断回复状态'};
+ if(!base.lastReply&&base.lastHistoricalReply)return {...base,code:'historical_reply',label:instant(base.lastIncoming)>instant(base.lastHistoricalReply)?'已核实历史回复；客户再次来信，后续回复待核对':'已核实历史回复，后续进展待核对'};
  const newestIncoming=incoming.find(m=>m.received_at===base.lastIncoming);
  const newestAnswered=newestIncoming&&replies.some(m=>customerAncestors(m).has(header(newestIncoming.message_id))&&(m.recipient_emails||[]).some(to=>addr(to)===addr(newestIncoming.sender_email)));
  if(newestAnswered&&instant(base.lastIncoming)>instant(base.lastReply))return {...base,code:'time_conflict',label:'已检出回复线程，但邮件时序存在冲突，请核对原邮箱'};
@@ -47,7 +52,7 @@ export function summarizeInquiryMail(inquiry,{messages=[],connections=[],people=
  return {...base,code:'no_evidence',label:'邮件记录待补齐，不能判断回复'};
 }
 export function mailReplyText(s,{includeSync=false,formatDate=v=>new Date(v).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',hour12:false})}={}){
- return [s.label,s.lastReply?'最近业务员回复：'+formatDate(s.lastReply):s.lastSent?'最近业务员发件：'+formatDate(s.lastSent):'',s.lastIncoming?'最近客户来信：'+formatDate(s.lastIncoming):'',includeSync&&s.syncAt?'同步至 '+formatDate(s.syncAt):'',includeSync?s.syncNote||'':''].filter(Boolean).join('\n');
+ return [s.label,s.lastReply?'最近业务员回复：'+formatDate(s.lastReply):s.lastHistoricalReply?'历史业务员回复：'+formatDate(s.lastHistoricalReply)+'（早于当前登记分配时间）':s.lastSent?'最近业务员发件：'+formatDate(s.lastSent):'',s.lastIncoming?'最近客户来信：'+formatDate(s.lastIncoming):'',includeSync&&s.syncAt?'同步至 '+formatDate(s.syncAt):'',includeSync?s.syncNote||'':''].filter(Boolean).join('\n');
 }
 export async function loadInquiryMailReplies(client,inquiries,{role,actorId,pageSize=500,maxPages=20}={}){
  let permitted=allowed(role)?inquiries.filter(i=>role!=='sales'||i.owner_id===actorId):[];

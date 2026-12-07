@@ -60,3 +60,13 @@ test('a customer-directed reply follows exact internal-forward thread headers, i
  const loop={...forward,message_id:'<loop>',in_reply_to:'<forward>',reference_ids:[]};
  assert.equal(state([incoming,{...forward,in_reply_to:'<loop>',reference_ids:[]},loop,actual]).lastReply,null);
 });
+
+test('verified historical replies remain visible without becoming current-assignment reply evidence',()=>{
+ const laterAssignment={...inquiry,assigned_at:'2026-11-27T00:00:00Z'};
+ const s=summarize(laterAssignment,{messages:[incoming,reply],connections:[box],people:[],asOf:'2026-11-28T00:00:00Z'});
+ assert.equal(s.code,'historical_reply');assert.equal(s.lastReply,null);assert.equal(s.lastSent,null);assert.equal(s.lastHistoricalReply,reply.sent_at);
+ assert.match(mailReplyText(s),/历史业务员回复/);assert.match(mailReplyText(s),/早于当前登记分配时间/);
+ assert.equal(laterAssignment.assigned_at,'2026-11-27T00:00:00Z');
+ const internal={...reply,recipient_emails:['internal@wonlyglobal.com']};
+ assert.equal(summarize(laterAssignment,{messages:[incoming,internal],connections:[box]}).lastHistoricalReply,null);
+});

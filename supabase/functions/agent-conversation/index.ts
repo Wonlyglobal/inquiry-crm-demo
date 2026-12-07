@@ -409,6 +409,7 @@ async function handleAgent(req:Request,nested=false,onDelta?:(text:string)=>void
     const result=staleDays?await staleInquiryReply(client,staleDays):await inquiryBacklogReply(client);
     return json({...result,provider:'internal',model:'crm-stale-inquiries',context:{route:staleDays?'crm_stale_inquiries':'crm_inquiry_backlog',status:result.status}});
    }
+   if(!guest&&directoryIntent?.kind==='interface_media'&&!namedFile)return await directoryResponse(directoryIntent);
    if(!guest&&salesWork){
     const {error}=await admin.from('audit_logs').insert({actor_id:user.id,entity_type:'profile',entity_id:user.id,action,
      after_data:{operation:'sales_workflow',kind:salesWork.kind,external_model_called:false},reason:'根据本轮条件提供业务流程或客户沟通草稿'});
@@ -547,13 +548,14 @@ async function handleAgent(req:Request,nested=false,onDelta?:(text:string)=>void
     if(result)return json({answer:result.answer,provider:'internal',model:'private-projects',context:{route:'catalog',material_question:projectQuery,project_receipts:result.receipts}});
    }
    const materialDirectory=guest?null:directoryIntent;
-   if(materialDirectory){
-    const responses=await Promise.all(materialDirectory.queries.map(query=>loadFullMaterials({
+   if(materialDirectory)return await directoryResponse(materialDirectory);
+   async function directoryResponse(request: NonNullable<typeof directoryIntent>){
+    const responses=await Promise.all(request.queries.map(query=>loadFullMaterials({
       ...materialConfig,question:query,retrieval:{query,terms:[],page:1,constraints:{}},recoverConnection:true
     })));
-    const reply=materialDirectoryReply(responses,materialDirectory);
+    const reply=materialDirectoryReply(responses,request);
     const {error}=await admin.from('audit_logs').insert({actor_id:user.id,entity_type:'profile',entity_id:user.id,action,
-     after_data:{operation:'material_directory_files',kind:materialDirectory.kind,provider:'internal',persona:input.persona,
+     after_data:{operation:'material_directory_files',kind:request.kind,provider:'internal',persona:input.persona,
      status:responses.every(value=>value.status==='available')?'available':'incomplete',source_count:reply?.materials.length||0},
      reason:'查询当前权限内的文件目录，不向外部模型发送资料'});
     if(error)return json({error:'调用审计失败'},503);

@@ -7,6 +7,7 @@ const parents=m=>[m.in_reply_to,...(Array.isArray(m.reference_ids)?m.reference_i
 const allowed=role=>['owner','sales_manager','sales'].includes(role);
 export function summarizeInquiryMail(inquiry,{messages=[],connections=[],people=[],error=false,partial=false,asOf=new Date().toISOString()}={}){
  const base={inquiryId:inquiry.id,asOf,lastIncoming:null,lastSent:null,lastReply:null,lastHistoricalReply:null,syncAt:null,partial};
+ if(inquiry.external_owner_name)return {...base,code:'external_owner',label:'外部负责人：'+inquiry.external_owner_name+'；联系进展以跟进记录为准'};
  if(!inquiry.owner_id)return {...base,code:'unassigned',label:'尚未分配业务员'};
  if(error)return {...base,code:'unavailable',label:'邮件状态读取失败，请刷新核对'};
  const boxes=connections.filter(c=>c.user_id===inquiry.owner_id&&c.mailbox_kind==='personal');

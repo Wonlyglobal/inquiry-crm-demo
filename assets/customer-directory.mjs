@@ -13,11 +13,12 @@ export function customerOrigin(inquiry,origins){
 export function buildCustomerDirectory(inquiries=[],contacts=[],people=[],origins=new Map(),followups=[]){
  const names=new Map(people.map(p=>[p.id,p.full_name||'负责人待核对'])),groups=new Map();
  for(const row of inquiries){
-  if(!row.owner_id||row.archived_at||row.merged_into_id||row.excluded_from_dashboard||row.is_test_data||row.data_environment&&row.data_environment!=='production')continue;
+  if((!row.owner_id&&!row.external_owner_name)||row.archived_at||row.merged_into_id||row.excluded_from_dashboard||row.is_test_data||row.data_environment&&row.data_environment!=='production')continue;
   const company=Array.isArray(row.companies)?row.companies[0]:row.companies;
   if(!company?.id)continue;
-  const key=JSON.stringify([row.owner_id,company.id]);
-  if(!groups.has(key))groups.set(key,{key,company,ownerId:row.owner_id,ownerName:names.get(row.owner_id)||'负责人待核对',inquiries:[]});
+  const ownerKey=row.owner_id||'external:'+row.external_owner_name;
+  const key=JSON.stringify([ownerKey,company.id]);
+  if(!groups.has(key))groups.set(key,{key,company,ownerId:ownerKey,ownerName:row.external_owner_name||names.get(row.owner_id)||'负责人待核对',inquiries:[]});
   groups.get(key).inquiries.push(row);
  }
  return [...groups.values()].map(group=>{

@@ -30,7 +30,7 @@ export function buildCustomerDirectory(inquiries=[],contacts=[],people=[],origin
   const contactRows=contacts.filter(c=>contactIds.has(c.id));
   const sourceKeys=[...new Set(group.inquiries.map(i=>customerOrigin(i,origins)))];
   const stages=[...new Set(group.inquiries.map(i=>i.status).filter(Boolean))];
-  return {...group,contacts:contactRows,sourceKeys,stages,
+  return {...group,firstSource:customerOrigin([...group.inquiries].filter(i=>stamp(i.created_at)).sort((a,b)=>stamp(a.created_at)-stamp(b.created_at)||String(a.id).localeCompare(String(b.id)))[0]||{},origins),contacts:contactRows,sourceKeys,stages,
    advanced:group.inquiries.filter(i=>progressedStages.has(i.status)).length,
    unprogressed:group.inquiries.filter(i=>!progressedStages.has(i.status)).length,
    lastFollow:related.map(f=>f.created_at).sort((a,b)=>stamp(b)-stamp(a))[0]||null,
@@ -46,6 +46,63 @@ export function filterCustomerDirectory(rows,state={}){
  .sort((a,b)=>state.sort==='country'?compareCountries(a.company.country,b.company.country)||a.ownerName.localeCompare(b.ownerName,'zh-CN')||a.key.localeCompare(b.key):state.sort==='name'?String(a.company.name).localeCompare(String(b.company.name),'zh-CN'):stamp(b.lastAt)-stamp(a.lastAt)||a.key.localeCompare(b.key));
 }
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+export function customerRegistrationTrend(rows,period,now=Date.now()){
+ const day=86400000,beijing=8*3600000;
+ const today=Math.floor((now+beijing)/day)*day;
+ const monthly=period==='12m';
+ const current=new Date(today);
+ const start=monthly?Date.UTC(current.getUTCFullYear(),current.getUTCMonth()-11,1):today-(Number(period)-1)*day;
+ const format=value=>new Date(value).toISOString().slice(0,monthly?7:10);
+ const buckets=new Map();
+ for(let date=start;date<=today;){
+  buckets.set(format(date),{label:format(date),count:0,sources:{}});
+  const d=new Date(date);
+  date=monthly?Date.UTC(d.getUTCFullYear(),d.getUTCMonth()+1,1):date+day;
+ }
+ const first=new Map();
+ for(const row of rows){
+  const inquiry=row.inquiries.reduce((earliest,item)=>{
+   const at=Date.parse(item.created_at);
+   return Number.isFinite(at)&&(!earliest||at<earliest.at||at===earliest.at&&String(item.id)<String(earliest.id))?{at,id:item.id}:earliest;
+  },null);
+  if(!inquiry)continue;
+  const previous=first.get(row.company.id);
+  if(!previous||inquiry.at<previous.at||inquiry.at===previous.at&&String(inquiry.id)<String(previous.id)){
+   first.set(row.company.id,{...inquiry,source:row.firstSource||'unknown'});
+  }
+ }
+ for(const {at,source} of first.values()){
+  const bucket=buckets.get(format(at+beijing));
+  if(!bucket||at>now)continue;
+  bucket.count++;
+  bucket.sources[source]=(bucket.sources[source]||0)+1;
+ }
+ return [...buckets.values()];
+}
+
+function renderRegistrationTrend(section,rows,period){
+ const points=customerRegistrationTrend(rows,period);
+ const max=Math.max(1,...points.map(point=>point.count));
+ const total=points.reduce((sum,point)=>sum+point.count,0);
+ const coords=points.map((point,index)=>[54+index*714/(points.length-1),168-point.count*132/max]);
+ const detail=point=>[point.label+' · '+point.count+' 家',...Object.entries(point.sources).map(([source,n])=>customerOrigins[source]+' '+n+' 家')].join(' · ');
+ section.querySelector('output').textContent='所选周期新增 '+total+' 家';
+ section.querySelector('[data-trend-chart]').innerHTML=`<svg viewBox="0 0 800 204" role="group" aria-label="客户登记数量折线图">
+ <path d="M54 36H768 M54 102H768 M54 168H768" stroke="#dce7e0" fill="none"/>
+ <text x="44" y="42" text-anchor="end" fill="currentColor" font-size="14">${max}</text><text x="44" y="172" text-anchor="end" fill="currentColor" font-size="14">0</text>
+ <polyline points="${coords.map(c=>c.join(',')).join(' ')}" fill="none" stroke="#168071" stroke-width="3"/>
+ ${points.map((point,i)=>{const [x,y]=coords[i];const label=esc(detail(point));return `<g tabindex="0" aria-label="${label}" data-trend-point="${i}"><title>${label}</title><circle cx="${x}" cy="${y}" r="${period==='90'?4:7}" fill="transparent"/><circle cx="${x}" cy="${y}" r="${period==='90'?1.8:3.5}" fill="#168071" pointer-events="none"/></g>`}).join('')}
+ <text x="54" y="194" fill="currentColor" font-size="14">${points[0].label}</text><text x="768" y="194" text-anchor="end" fill="currentColor" font-size="14">${points.at(-1).label}</text></svg>`;
+ const summary=section.querySelector('[data-trend-detail]');
+ summary.textContent=total?'悬停或聚焦数据点查看来源':'所选周期暂无客户登记';
+ section.querySelectorAll('[data-trend-point]').forEach(point=>{
+  const show=()=>{summary.textContent=detail(points[Number(point.dataset.trendPoint)]);};
+  point.onpointerenter=show;
+  point.onfocus=show;
+  point.onclick=show;
+ });
+}
+
 export function mountCustomerDirectory(box,{rows,unassigned=0,state={},formatDate=value=>value||'—',stageLabel=value=>value,channelLabel=value=>value,onCustomer=()=>{},onInquiry=()=>{},onFollowup=null,canFollowup=()=>false,onView=()=>{},canEnterLeads=false}){
  Object.assign(state,{query:state.query||'',owner:state.owner||'',origin:state.origin||'',country:state.country||'',stage:state.stage||'',sort:state.sort||'recent',page:state.page||1});
  const pageSize=20;
@@ -55,10 +112,14 @@ export function mountCustomerDirectory(box,{rows,unassigned=0,state={},formatDat
  const countries=countryChoices(rows.map(r=>r.company.country)).map(c=>[c.key,`${c.label}（${c.count}条记录）`]);
  const stages=[...new Set(rows.flatMap(r=>r.stages))].map(s=>[s,stageLabel(s)]);
  const originText=r=>r.sourceKeys.map(s=>customerOrigins[s]).join('、');
- box.innerHTML=`<div class="customer-directory-guide"><div><b>客户列表</b></div><div class="customer-directory-links">${canEnterLeads?'<button type="button" class="ghost" data-directory-view="sales-lead-entry">录入客户线索</button>':''}<button type="button" class="ghost" data-directory-view="${canEnterLeads?'sales-lead-details':'sales-leads'}">查看客户线索</button><button type="button" class="ghost" data-directory-view="inquiries">查看官方询盘</button></div></div>
+ box.innerHTML=`<section class="customer-core-card customer-registration-trend" aria-labelledby="customer-trend-title"><header><div><h3 id="customer-trend-title">客户数量趋势</h3><p>按首次可见登记时间统计，按公司去重 · 北京时间</p></div><label>时间周期<select class="input" data-trend-period>${options([['7','近 7 天'],['30','近 30 天'],['90','近 90 天'],['12m','近 12 个月']],state.trendPeriod||'30')}</select></label></header><output></output><div data-trend-chart></div><p data-trend-detail aria-live="polite"></p></section><div class="customer-directory-guide"><div><b>客户列表</b></div><div class="customer-directory-links">${canEnterLeads?'<button type="button" class="ghost" data-directory-view="sales-lead-entry">录入客户线索</button>':''}<button type="button" class="ghost" data-directory-view="${canEnterLeads?'sales-lead-details':'sales-leads'}">查看客户线索</button><button type="button" class="ghost" data-directory-view="inquiries">查看官方询盘</button></div></div>
  <div class="customer-directory-filters"><label class="customer-directory-query">搜索客户<input class="input" type="search" id="customer-core-search" placeholder="公司、联系人、国家、产品或业务员" value="${esc(state.query)}"></label><label>负责业务员<select class="input" data-directory-filter="owner">${options([['','全部可见业务员'],...people],state.owner)}</select></label><label>客户来源<select class="input" data-directory-filter="origin">${options([['','全部来源'],...Object.entries(customerOrigins)],state.origin)}</select></label><label>国家 / 地区<select class="input" data-directory-filter="country">${options([['','全部国家 / 地区'],...countries],state.country)}</select></label><label>关联阶段<select class="input" data-directory-filter="stage">${options([['','全部阶段'],...stages],state.stage)}</select></label><label>排序<select class="input" id="customer-core-sort">${options([['recent','最近更新'],['name','客户名称'],['country','国家 / 地区']],state.sort)}</select></label><button type="button" class="ghost" data-directory-reset>重置筛选</button></div>
  <div class="customer-directory-results"><p class="customer-directory-summary" role="status"></p><div class="customer-directory-table-scroll"><table class="customer-directory-table"><thead><tr>${['客户 / 国家','跟进人','来源 / 联系人','关联记录','最近记录 / 下次行动','操作'].map(t=>`<th>${t}</th>`).join('')}</tr></thead><tbody></tbody></table></div><div class="customer-core-pagination"><small data-directory-range></small><div><button id="customer-core-prev" type="button" class="ghost" aria-label="上一页">上一页</button><button id="customer-core-next" type="button" class="ghost" aria-label="下一页">下一页</button></div></div></div><div class="customer-directory-backdrop" hidden></div><aside class="customer-directory-drawer" role="dialog" aria-modal="true" aria-label="客户快速查看" hidden tabindex="-1"></aside>`;
  const get=selector=>box.querySelector(selector),drawer=get('.customer-directory-drawer');
+ const trend=get('.customer-registration-trend'),period=get('[data-trend-period]');
+ const paintTrend=()=>renderRegistrationTrend(trend,rows,period.value);
+ period.onchange=()=>{state.trendPeriod=period.value;paintTrend();};
+ paintTrend();
  function close(){drawer.hidden=true;get('.customer-directory-backdrop').hidden=true;selected=null;opener?.focus();opener=null}
  function paint(){
   const filtered=filterCustomerDirectory(rows,state),pages=Math.max(1,Math.ceil(filtered.length/pageSize));state.page=Math.max(1,Math.min(state.page,pages));

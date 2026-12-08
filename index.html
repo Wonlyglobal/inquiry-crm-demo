@@ -4866,7 +4866,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         const rows=buildCustomerDirectory(inquiries,contacts,people,origins,followups);
         customerDirectoryController=mountCustomerDirectory(box,{rows,state:customerDirectoryStates.get(key),
           unassigned:inquiries.filter(i=>!i.owner_id).length,
-          formatDate:fmtDate,stageLabel:value=>statusNames[value]||value,channelLabel:value=>sourceNames[value]||value,
+          formatDate:fmtDate,stageLabel:value=>value==="pending_assignment"?"已登记":statusNames[value]||value,channelLabel:value=>sourceNames[value]||value,
           onCustomer:openCustomerRecord,onInquiry:openInquiryDetail,onFollowup:id=>{customerDirectoryRefreshPending=true;return openInquiryWorkflow(id,"followup")},canFollowup:inquiry=>!crmReadOnly&&(profile.role==="owner"||profile.role==="sales"&&inquiry.owner_id===profile.id),
           onView:view=>{const nav=$(`.nav[data-view="${view}"]`);if(nav)nav.click()},canEnterLeads:profile.role==="sales"});
       }

@@ -19,7 +19,7 @@ export function buildCustomerDirectory(inquiries=[],contacts=[],people=[],origin
   if(!company?.id)continue;
   const ownerKey=row.owner_id||(row.external_owner_name?'external:'+row.external_owner_name:'__unassigned__');
   const key=JSON.stringify([ownerKey,company.id]);
-  if(!groups.has(key))groups.set(key,{key,company,ownerId:ownerKey,ownerName:pendingPersonal?'待分配':row.external_owner_name||names.get(row.owner_id)||'负责人待核对',inquiries:[]});
+  if(!groups.has(key))groups.set(key,{key,company,ownerId:ownerKey,ownerName:pendingPersonal?'':row.external_owner_name||names.get(row.owner_id)||'负责人待核对',inquiries:[]});
   groups.get(key).inquiries.push(row);
  }
  return [...groups.values()].map(group=>{
@@ -51,8 +51,8 @@ export function mountCustomerDirectory(box,{rows,unassigned=0,state={},formatDat
  const pageSize=20;
  let selected=null,opener=null;
  const options=(values,selectedValue)=>values.map(([v,label])=>`<option value="${esc(v)}" ${v===selectedValue?'selected':''}>${esc(label)}</option>`).join('');
- const people=[...new Map(rows.map(r=>[r.ownerId,r.ownerName])).entries()].sort((a,b)=>a[1].localeCompare(b[1],'zh-CN'));
- const countries=countryChoices(rows.map(r=>r.company.country)).map(c=>[c.key,`${c.label}（${c.count}条归属）`]);
+ const people=[...new Map(rows.map(r=>[r.ownerId,r.ownerName||'业务员留空'])).entries()].sort((a,b)=>a[1].localeCompare(b[1],'zh-CN'));
+ const countries=countryChoices(rows.map(r=>r.company.country)).map(c=>[c.key,`${c.label}（${c.count}条记录）`]);
  const stages=[...new Set(rows.flatMap(r=>r.stages))].map(s=>[s,stageLabel(s)]);
  const originText=r=>r.sourceKeys.map(s=>customerOrigins[s]).join('、');
  box.innerHTML=`<div class="customer-directory-guide"><div><b>客户列表</b></div><div class="customer-directory-links">${canEnterLeads?'<button type="button" class="ghost" data-directory-view="sales-lead-entry">录入客户线索</button>':''}<button type="button" class="ghost" data-directory-view="${canEnterLeads?'sales-lead-details':'sales-leads'}">查看客户线索</button><button type="button" class="ghost" data-directory-view="inquiries">查看官方询盘</button></div></div>
@@ -63,7 +63,7 @@ export function mountCustomerDirectory(box,{rows,unassigned=0,state={},formatDat
  function paint(){
   const filtered=filterCustomerDirectory(rows,state),pages=Math.max(1,Math.ceil(filtered.length/pageSize));state.page=Math.max(1,Math.min(state.page,pages));
   const pageStart=(state.page-1)*pageSize,pageRows=filtered.slice(pageStart,pageStart+pageSize),unique=new Set(filtered.map(r=>r.company.id));
-  get('.customer-directory-summary').textContent=`${unique.size} 家客户 · 已分配 ${filtered.filter(r=>r.ownerId!=='__unassigned__').length} · 待分配 ${filtered.filter(r=>r.ownerId==='__unassigned__').length}`;
+  get('.customer-directory-summary').textContent=`${unique.size} 家客户 · ${filtered.length} 条客户记录`;
   get('tbody').innerHTML=pageRows.map(r=>`<tr><td><button type="button" class="customer-directory-name" data-directory-open="${esc(r.key)}">${esc(r.company.name||'未命名客户')}</button><small>${esc(countryView(r.company.country).label)}</small></td><td>${esc(r.ownerName)}</td><td><span class="customer-directory-source">${esc(originText(r))}</span><small>${r.contacts.length?esc(r.contacts[0].full_name||'姓名待补充'):'联系人待补充'}${r.contacts.length>1?` · 共 ${r.contacts.length} 位`:''}</small></td><td>${r.inquiries.length} 条<small>已推进 ${r.advanced} · 待跟进 ${r.unprogressed}</small></td><td>${esc(r.lastFollow?formatDate(r.lastFollow):'暂无跟进记录')}<small>下次：${esc(r.nextFollow?formatDate(r.nextFollow):'待安排')}</small></td><td>${r.inquiries.some(canFollowup)?(r.inquiries.length===1?`<button type="button" class="primary" data-directory-followup="${esc(r.inquiries[0].id)}">记录跟进</button>`:`<button type="button" class="primary" data-directory-open="${esc(r.key)}">记录跟进</button>`):''}<button type="button" class="ghost" data-directory-open="${esc(r.key)}">查看</button></td></tr>`).join('')||'<tr><td colspan="6">当前筛选下暂无客户，请调整筛选；未转化线索请到客户线索查看。</td></tr>';
   get('[data-directory-range]').textContent=`${filtered.length?pageStart+1:0}–${Math.min(pageStart+pageSize,filtered.length)} / ${filtered.length} · 第 ${state.page} / ${pages} 页`;
   get('.customer-directory-table-scroll').scrollTop=0;
@@ -71,7 +71,7 @@ export function mountCustomerDirectory(box,{rows,unassigned=0,state={},formatDat
  }
  function open(key,button){
   const r=rows.find(r=>r.key===key);if(!r)return;selected=r;opener=button;
-  drawer.innerHTML=`<header><div><h3>${esc(r.company.name||'客户详情')}</h3><p>${esc(r.ownerName)} · ${esc(countryView(r.company.country).label)}</p></div><button type="button" class="ghost" data-directory-close aria-label="关闭客户快速查看">×</button></header><div class="customer-directory-drawer-body"><div class="customer-directory-facts"><span>客户来源</span><b>${esc(originText(r))}</b><span>最近记录</span><b>${esc(r.lastFollow?formatDate(r.lastFollow):'暂无跟进记录')}</b><span>下次行动</span><b>${esc(r.nextFollow?formatDate(r.nextFollow):'待安排')}</b></div><h3>关联记录</h3>${r.inquiries.map(i=>`<article><b>#${esc(String(i.inquiry_no||'').padStart(6,'0'))} · ${esc(i.title||'未命名记录')}</b><p>${esc(stageLabel(i.status))}</p><div class="customer-directory-links">${canFollowup(i)?`<button type="button" class="primary" data-directory-followup="${esc(i.id)}">记录跟进</button>`:''}<button type="button" class="ghost" data-directory-inquiry="${esc(i.id)}">查看沟通与记录</button></div></article>`).join('')}<h3>联系人</h3>${r.contacts.map(c=>`<article><b>${esc(c.full_name||'姓名待补充')}</b><p>${esc([c.email,c.phone,c.whatsapp].filter(Boolean).join(' · ')||'联系方式待补充')}</p></article>`).join('')||'<p class="hint">当前关联记录未指定联系人，请进入客户完整档案核对。</p>'}</div><footer><button class="ghost" type="button" data-directory-close>返回列表</button><button class="primary" type="button" data-directory-customer>打开完整客户档案</button></footer>`;
+  drawer.innerHTML=`<header><div><h3>${esc(r.company.name||'客户详情')}</h3><p>${esc([r.ownerName,countryView(r.company.country).label].filter(Boolean).join(' · '))}</p></div><button type="button" class="ghost" data-directory-close aria-label="关闭客户快速查看">×</button></header><div class="customer-directory-drawer-body"><div class="customer-directory-facts"><span>客户来源</span><b>${esc(originText(r))}</b><span>最近记录</span><b>${esc(r.lastFollow?formatDate(r.lastFollow):'暂无跟进记录')}</b><span>下次行动</span><b>${esc(r.nextFollow?formatDate(r.nextFollow):'待安排')}</b></div><h3>关联记录</h3>${r.inquiries.map(i=>`<article><b>#${esc(String(i.inquiry_no||'').padStart(6,'0'))} · ${esc(i.title||'未命名记录')}</b><p>${esc(stageLabel(i.status))}</p><div class="customer-directory-links">${canFollowup(i)?`<button type="button" class="primary" data-directory-followup="${esc(i.id)}">记录跟进</button>`:''}<button type="button" class="ghost" data-directory-inquiry="${esc(i.id)}">查看沟通与记录</button></div></article>`).join('')}<h3>联系人</h3>${r.contacts.map(c=>`<article><b>${esc(c.full_name||'姓名待补充')}</b><p>${esc([c.email,c.phone,c.whatsapp].filter(Boolean).join(' · ')||'联系方式待补充')}</p></article>`).join('')||'<p class="hint">当前关联记录未指定联系人，请进入客户完整档案核对。</p>'}</div><footer><button class="ghost" type="button" data-directory-close>返回列表</button><button class="primary" type="button" data-directory-customer>打开完整客户档案</button></footer>`;
   drawer.hidden=false;get('.customer-directory-backdrop').hidden=false;drawer.focus();
  }
  const click=event=>{

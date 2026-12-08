@@ -2006,7 +2006,7 @@
           </section>
           <section id="sales360-quarter-panel" class="card hidden" aria-label="季度业务员评价进度"></section>
           <section id="whatsapp-workspace" class="wa-workspace hidden" aria-label="WhatsApp Business 聊天工作台"></section>
-          <section id="customer-core" class="customer-core hidden" aria-label="业务员客户列表"></section>
+          <section id="customer-core" class="customer-core hidden" aria-label="客户列表"></section>
           <section id="inquiry-command" class="inquiry-command hidden">
             <div class="inquiry-command-head"><div><h2>询盘状态总览</h2><p>先定位待处理环节，再进入具体询盘；数字随当前数据权限实时更新。</p></div><span class="tag">点击状态可快速筛选</span></div>
             <div id="inquiry-stage-tabs" class="inquiry-stage-tabs"></div>
@@ -2862,7 +2862,7 @@ import {recoveryIntent,recoveryRedirect,cleanRecoveryUrl,observePasswordRecovery
       import {receiptIndex,ledgerItems} from './assets/dashboard-inquiry-ledger.mjs?v=20261202-coverage1-20261202-compact1';
       import {mountActionCharts,buildActionCharts} from "./assets/dashboard-action-charts.mjs?v=20261204-privacy1-compact1-20261201-useful9";
       import {officialInquiryRows,inquiryOrigins} from './assets/official-inquiries.mjs?v=20261104-directory1';
-      import {buildCustomerDirectory,mountCustomerDirectory} from './assets/customer-directory.mjs?v=20261207-external1';
+      import {buildCustomerDirectory,mountCustomerDirectory} from './assets/customer-directory.mjs?v=20261208-pending1';
       import {createRealtimeClient} from './assets/agent-realtime-client.mjs?v=20261019-connect3';
       import { mountConversation } from './assets/agent-conversation.mjs?v=20261203-quiz-retry';
       import { crmLiveAnswer } from './assets/agent-crm-live.mjs?v=20261203-question-scope1';
@@ -5149,7 +5149,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
           try{
             const inquiryResult=await loadModuleRowsPaged((from,to)=>supabase.from("inquiries").select("id,inquiry_no,title,status,validity,source,owner_id,external_owner_name,company_id,contact_id,target_country,product_category,created_at,updated_at,next_follow_up_at,archived_at,merged_into_id,excluded_from_dashboard,companies(id,name,domain,country,company_type)").not("company_id","is",null).is("archived_at",null).eq("excluded_from_dashboard",false).order("updated_at",{ascending:false}).range(from,to));
             if(inquiryResult.error)throw inquiryResult.error;
-            const inquiries=inquiryResult.data||[],owned=inquiries.filter(i=>i.owner_id&&!i.merged_into_id),contactIds=[...new Set(owned.map(i=>i.contact_id).filter(Boolean))],ownerIds=[...new Set(owned.map(i=>i.owner_id))],inquiryIds=owned.map(i=>i.id);
+            const inquiries=inquiryResult.data||[],owned=inquiries.filter(i=>!i.merged_into_id),contactIds=[...new Set(owned.map(i=>i.contact_id).filter(Boolean))],ownerIds=[...new Set(owned.map(i=>i.owner_id).filter(Boolean))],inquiryIds=owned.map(i=>i.id);
             const chunks=async(ids,factory)=>{const all=[];for(let start=0;start<ids.length;start+=200){const result=await loadModuleRowsPaged((from,to)=>factory(ids.slice(start,start+200),from,to));if(result.error)throw result.error;all.push(...(result.data||[]))}return all};
             const [contacts,people,origins,followups]=await Promise.all([
               chunks(contactIds,(ids,from,to)=>supabase.from("contacts").select("id,company_id,full_name,email,phone,whatsapp").in("id",ids).range(from,to)),

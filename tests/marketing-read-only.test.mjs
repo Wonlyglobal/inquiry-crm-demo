@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import vm from 'node:vm';
 import {memberCreateRequestAllowed,emptyMemberWorkspace} from '../assets/member-account-access.mjs';
+import {customerImportRequestAllowed,emptyImportWorkspace} from '../assets/customer-table-import.mjs';
 import {withReadOnlyGuard} from '../supabase/functions/_shared/read-only.ts';
 
 test('edge guard checks verified metadata before side effects and fails closed', async () => {
@@ -30,7 +31,7 @@ test('edge guard checks verified metadata before side effects and fails closed',
 test('browser read-only boundary retains viewing and password change but rejects mutations',async()=>{
   const html=await readFile(new URL('../index.html',import.meta.url),'utf8');
   const source=html.slice(html.indexOf('      function readOnlyRequestAllowed'),html.indexOf('      function readOnlyMutationControl'));
-  const context=vm.createContext({URL,location:{href:'https://crm.example.test'},memberCreateRequestAllowed,memberAccountWorkspace:emptyMemberWorkspace()});
+  const context=vm.createContext({URL,location:{href:'https://crm.example.test'},memberCreateRequestAllowed,memberAccountWorkspace:emptyMemberWorkspace(),customerImportRequestAllowed,customerImportWorkspace:emptyImportWorkspace()});
   vm.runInContext(source,context);
   const allowed=(path,method)=>context.readOnlyRequestAllowed('https://api.example.test'+path,method);
   assert.equal(allowed('/rest/v1/inquiries?select=*','GET'),true);
@@ -49,4 +50,5 @@ test('browser read-only boundary retains viewing and password change but rejects
   assert.equal(allowed('/storage/v1/object/sign/customer-documents/test','POST'),true);
   assert.equal(allowed('/storage/v1/object/upload/sign/customer-documents/test','POST'),false);
   assert.equal(allowed('/auth/v1/user','PUT'),true);
+  assert.equal(allowed('/rest/v1/rpc/commit_customer_table_import','POST'),false);context.customerImportWorkspace={can_import:true};assert.equal(allowed('/rest/v1/rpc/commit_customer_table_import','POST'),true);assert.equal(allowed('/rest/v1/rpc/assign_inquiry_to_sales','POST'),false);
 });

@@ -26,7 +26,7 @@ test('read-only browser exception is exact endpoint, create action and allowed r
 });
 import {readFile} from 'node:fs/promises';import vm from 'node:vm';
 test('actual read-only UI boundary enables only delegated member controls and keeps pending submits disabled',async()=>{
- const html=await readFile(new URL('../index.html',import.meta.url),'utf8');const start=html.indexOf('      function readOnlyMutationControl('),end=html.indexOf('      function applyReadOnlyControls(',start);const c=vm.createContext({memberAccountWorkspace:workspace});vm.runInContext(html.slice(start,end),c);
+ const html=await readFile(new URL('../index.html',import.meta.url),'utf8');const start=html.indexOf('      function readOnlyMutationControl('),end=html.indexOf('      function applyReadOnlyControls(',start);const c=vm.createContext({memberAccountWorkspace:workspace,customerImportWorkspace:{can_import:false}});vm.runInContext(html.slice(start,end),c);
  const button=(id,label,member=false,flag=false)=>({id,textContent:label,disabled:true,title:'readonly',dataset:flag?{crmReadOnlyDisabled:'true'}:{},closest:s=>member&&s==='#member-modal'?{}:null,matches:()=>false});
  const add=button('add-member','新增成员',false,true);assert.equal(c.readOnlyMutationControl(add),false);assert.equal(add.disabled,false);
  const saving=button('','创建成员账号',true);assert.equal(c.readOnlyMutationControl(saving),false);assert.equal(saving.disabled,true);

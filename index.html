@@ -750,6 +750,7 @@
       .unified-calendar-day[aria-pressed="true"] {outline:2px solid #168071}
       .unified-calendar-day small {display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px}
       .calendar-done {text-decoration:line-through}
+      #daily-followup-reminder {margin-bottom:16px;background:#f0faf5;border-color:#acccbb}
       #prospect-reminders{padding:20px;margin-bottom:20px;border:1px solid var(--line);border-radius:20px;background:#fff} .prospect-reminder-tools{display:flex;gap:14px;align-items:end;flex-wrap:wrap;margin:16px 0}.prospect-reminder-actions{display:grid;gap:12px;min-width:130px}.prospect-reminder-actions a{display:block;text-align:center;padding:10px 14px;min-height:44px;box-sizing:border-box;white-space:nowrap}.prospect-reminder-tools label{display:grid;gap:8px}.prospect-reminder-tools button{min-height:44px} @media(max-width:640px){.prospect-reminder-tools>*{flex:1 1 150px}}
       .module-insights { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:11px; margin-bottom:14px; }
       .module-insight { background:#fff; border:1px solid var(--line); border-radius:14px; padding:14px 15px; }
@@ -2015,6 +2016,7 @@
           </section>
           <section id="role-guide-live" class="role-guide-live hidden" aria-label="角色指南实时更新"></section>
           <section id="unified-followup-calendar" class="customer-core-card hidden"></section>
+          <section id="daily-followup-reminder" class="customer-core-card" hidden></section>
           <section id="prospect-reminders" class="hidden"></section>
           <div id="module-insights" class="module-insights hidden"></div>
 
@@ -2863,7 +2865,7 @@ import {recoveryIntent,recoveryRedirect,cleanRecoveryUrl,observePasswordRecovery
       let inquiryLeadHistory;
       import {mountUnifiedCalendar,calendarToday} from "./assets/unified-followup-calendar.mjs?v=20261208-1";
       let unifiedCalendar=null;
-      import {mountProspectReminders} from "./assets/prospect-reminders.mjs?v=20261119-1";
+      import {mountProspectReminders,mountDailyFollowupReminder} from "./assets/prospect-reminders.mjs?v=20261208-daily1";
       import {leadWorkspaceRoute} from "./assets/lead-workspace-route.mjs?v=20261202-simple1";
       import {openLeadWorkspaceFrame} from "./assets/lead-workspace-frame.mjs?v=20261029-1";
       import {mailboxState} from './assets/mailbox-multi.mjs?v=20261028';
@@ -2888,6 +2890,7 @@ import {recoveryIntent,recoveryRedirect,cleanRecoveryUrl,observePasswordRecovery
       import {savedWebsiteSignals,signalFieldText,signalSaveFields,generatedWebsiteSignals,renderWebsiteSignalEvidence} from './assets/website-english-signals.mjs?v=20261204-business2-20261102-en1';
       import {trendPeriod} from "./assets/dashboard-trend-period.mjs?v=20261201-period1";
       import {isSalesContributor} from "./assets/staff-participation.mjs?v=20261201-1";
+      import {publicPoolReleaseReview} from "./assets/public-pool-release-review.mjs?v=20261208-1";
       import {inactivityReminder} from './assets/inquiry-inactivity.mjs?v=20261202-1';
       import {followupSource,followupSummaryZh} from './assets/followup-summary-zh.mjs?v=20261201-recorded5';
       import {receiptIndex,ledgerItems} from './assets/dashboard-inquiry-ledger.mjs?v=20261202-coverage1-20261202-compact1';
@@ -3655,7 +3658,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         $("#module-empty").classList.remove("hidden"); $("#module-table").classList.add("hidden");
         icons();
       }
-      let prospectReminders=null;
+      let prospectReminders=null,dailyFollowupReminder=null;
       async function runModuleQuery(query, attempts = 3) {
         let lastError;
         for (let attempt = 1; attempt <= attempts; attempt += 1) {
@@ -5022,9 +5025,23 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         }
         const reminderHost=$("#prospect-reminders");
         prospectReminders?.cancel();
+        dailyFollowupReminder?.cancel();
+        const readPersonalSchedule=async args=>{
+          const result=await runModuleQuery(supabase.rpc("personal_followup_schedule",args),2);
+          if(result.error)throw result.error;
+          return result.data;
+        };
+        if(profile.role==="sales"&&view==="sales-today"){
+          let storage;
+          try{storage=window.localStorage;}catch{}
+          dailyFollowupReminder=mountDailyFollowupReminder($("#daily-followup-reminder"),{
+            rpc:readPersonalSchedule,actorId:profile.id,storage,
+            onView:()=>reminderHost.scrollIntoView({behavior:"smooth",block:"start"})
+          });
+        }
         reminderHost.classList.toggle("hidden",profile.role!=="sales"||!["sales-today","follow-calendar"].includes(view));
         if(!reminderHost.classList.contains("hidden")){
-          prospectReminders=mountProspectReminders(reminderHost,{rpc:async args=>{const result=await runModuleQuery(supabase.rpc("personal_followup_schedule",args),2);if(result.error)throw result.error;return result.data}});
+          prospectReminders=mountProspectReminders(reminderHost,{rpc:readPersonalSchedule});
           prospectReminders.refresh();
         }
         $("#festival-calendar").classList.toggle("hidden",view!=="exhibition-calendar");
@@ -5719,6 +5736,58 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         const items=[["公海客户",rows.length],["今日进入",todayCount],["等待超过 7 天",over7],["等待超过 30 天",over30]];
         $("#module-insights").innerHTML=items.map(([label,value])=>`<div class="module-insight"><span>${label}</span><b>${value}</b></div>`).join("");
         $("#module-insights").classList.remove("hidden");
+        if(["owner","sales_manager"].includes(profile.role)&&!crmReadOnly){
+          const button=document.createElement("button");
+          button.type="button";
+          button.className="ghost";
+          button.textContent="待复核释放";
+          button.onclick=openPublicPoolReleaseReview;
+          $("#module-insights").append(button);
+        }
+      }
+      async function openPublicPoolReleaseReview(){
+        openDashboardModal("待复核释放",'<div id="pool-release-review"><p role="status">正在按当前权限核对跟进记录…</p></div>');
+        const root=$("#pool-release-review");
+        try{
+          const result=await loadModuleRowsPaged((from,to)=>supabase.from("inquiries")
+            .select("id,inquiry_no,title,owner_id,status,validity,invalid_review_status,assigned_at,created_at,external_owner_name,retained_until,next_follow_up_at,quoted_at")
+            .eq("validity","valid").eq("excluded_from_dashboard",false).eq("is_test_data",false).eq("data_environment","production")
+            .is("archived_at",null).is("merged_into_id",null).is("external_owner_name",null)
+            .not("owner_id","is",null).not("status","in","(pending_assignment,won,lost)")
+            .order("id").range(from,to));
+          if(result.error)throw result.error;
+          const inquiries=result.data||[],followups=[];
+          for(let start=0;start<inquiries.length;start+=150){
+            const ids=inquiries.slice(start,start+150).map(row=>row.id);
+            const page=await loadModuleRowsPaged((from,to)=>supabase.from("follow_ups").select("id,inquiry_id,created_at").in("inquiry_id",ids).order("id").range(from,to));
+            if(page.error)throw page.error;
+            followups.push(...(page.data||[]));
+          }
+          const owners=[...new Set(inquiries.map(row=>row.owner_id))];
+          const names=owners.length?await supabase.from("profiles").select("id,full_name").in("id",owners):{data:[]};
+          if(!root.isConnected)return;
+          const rows=publicPoolReleaseReview(inquiries,followups,publicPoolRequests);
+          const nameById=new Map((names.data||[]).map(item=>[item.id,item.full_name]));
+          root.innerHTML='<p>显示至少 30 天没有 CRM 跟进记录的有效商机。天数从最近跟进、分配或建档时间起算，是否释放需逐条核对。</p>'
+            +'<label><input type="checkbox" data-pool-show-protected> 同时显示有保护或审核提示的记录</label><p role="status"></p>'
+            +'<div style="overflow:auto;max-height:52vh"><table><thead><tr><th>记录</th><th>负责人</th><th>最近跟进</th><th>无记录天数</th><th>复核提示</th><th>操作</th></tr></thead><tbody></tbody></table></div>';
+          const filter=root.querySelector("[data-pool-show-protected]");
+          const paint=()=>{
+            const shown=rows.filter(row=>filter.checked||!row.protections.length);
+            root.querySelector('[role="status"]').textContent=`显示 ${shown.length} 条 · 有保护或审核提示 ${rows.filter(row=>row.protections.length).length} 条`;
+            root.querySelector("tbody").innerHTML=shown.map(row=>`<tr><td>#${esc(String(row.inquiry_no).padStart(6,"0"))} · ${esc(row.title)}</td><td>${esc(nameById.get(row.owner_id)||"姓名待核对")}</td><td>${esc(row.lastFollowup?fmtDate(row.lastFollowup):"暂无，按分配或建档起算")}</td><td>${row.days} 天</td><td>${esc(row.protections.join("、")||"待人工核对")}</td><td><button type="button" class="ghost" data-release-review-id="${esc(row.id)}">查看记录</button></td></tr>`).join("")||'<tr><td colspan="6">当前没有符合条件的记录。</td></tr>';
+          };
+          filter.onchange=paint;
+          root.onclick=event=>{
+            const button=event.target.closest("[data-release-review-id]");
+            if(!button)return;
+            $("#dashboard-modal").classList.add("hidden");
+            openPublicPoolInquiry(button.dataset.releaseReviewId);
+          };
+          paint();
+        }catch(error){
+          if(root.isConnected)root.textContent="复核清单读取失败："+(error.message||"请重试");
+        }
       }
       async function openPublicPoolInquiry(id){await openInquiryDetail(id);if(currentInquiry?.id===id)setDetailTab("followup")}
       function requestPublicPoolAction(inquiryId,type){

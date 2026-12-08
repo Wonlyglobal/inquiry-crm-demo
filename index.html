@@ -126,6 +126,66 @@
       .password-visibility:hover { background: #f1f4f2; color: var(--ink); }
       .password-visibility:focus-visible { outline: 2px solid #74917e; outline-offset: 1px; }
       .password-visibility svg { width: 18px; height: 18px; }
+
+      #customer-import-workbench [hidden]{display:none!important}
+      .customer-import-tabs{display:flex;gap:6px;padding:4px;background:var(--soft);border:1px solid var(--line);border-radius:14px;width:fit-content;margin-bottom:20px}
+      .customer-import-tabs .detail-tab{font-size:14px;padding:9px 18px;min-height:38px;border-radius:10px}
+      .customer-import-tabs .detail-tab.active{background:#fff;color:var(--brand);border-color:var(--line);box-shadow:0 2px 5px rgba(24,52,43,.05)}
+      #customer-import-workbench{font-size:14px;line-height:1.6;min-width:0}
+      #customer-import-workbench p{margin:12px 0;color:var(--muted)}
+      #customer-import-workbench [data-status]:empty{display:none}
+      #customer-import-workbench [data-status]{font-size:13px}
+      #customer-import-workbench .ghost,#customer-import-workbench .primary{font-size:13px;padding:8px 14px;min-height:36px;border-radius:10px;margin:0;white-space:nowrap}
+      #customer-import-workbench [data-history]{display:grid;gap:12px}
+      #customer-import-workbench .import-history-card{padding:18px;border:1px solid var(--line);background:#fff;border-radius:16px;min-width:0}
+      #customer-import-workbench .import-history-file{display:flex;align-items:flex-start;gap:12px;min-width:0}
+      #customer-import-workbench .import-history-icon{display:grid;place-items:center;flex:none;width:38px;height:42px;border-radius:10px;background:var(--soft);color:var(--brand);font-size:11px;font-weight:800}
+      #customer-import-workbench .import-history-name{font-size:15px;font-weight:750;overflow-wrap:anywhere;color:var(--ink)}
+      #customer-import-workbench .import-history-meta{font-size:12px;color:var(--muted);margin-top:3px}
+      #customer-import-workbench .import-history-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:16px}
+      #customer-import-workbench .import-history-counts,#customer-import-workbench .import-history-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+      #customer-import-workbench .import-history-counts span{padding:3px 9px;border-radius:7px;background:var(--soft);color:var(--brand);font-size:12px}
+      #customer-import-workbench [data-file]{display:block;max-width:100%;font-size:13px;margin:14px 0}
+      #customer-import-workbench [data-file]::file-selector-button{border:1px solid var(--line);border-radius:9px;padding:8px 12px;background:#fff;color:var(--brand);font:inherit;margin-right:10px;cursor:pointer}
+      #customer-import-workbench select{max-width:100%;font-size:13px;padding:8px 10px;border:1px solid var(--line);border-radius:9px;background:#fff}
+      #customer-import-workbench [data-mapping]>div{gap:12px!important;margin-bottom:16px}
+      #customer-import-workbench [data-mapping] label{display:grid;gap:5px;font-size:12px;color:var(--muted);min-width:0}
+      #customer-import-workbench [data-progress]{margin:16px 0;font-size:12px;color:var(--muted)}
+      #customer-import-workbench progress{height:8px;margin-top:6px;accent-color:var(--brand)}
+      #customer-import-workbench [data-summary]{margin:14px 0;font-size:13px}
+      #customer-import-workbench [data-summary]:empty{display:none}
+      #customer-import-workbench table{font-size:12px;min-width:620px}
+      #customer-import-workbench th,#customer-import-workbench td{padding:10px 12px;text-align:left;border-bottom:1px solid var(--line)}
+      #customer-import-workbench [data-actions]{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:16px 0}
+      #customer-import-workbench [data-actions]:empty{display:none}
+      #customer-import-workbench [data-actions] label{display:flex;align-items:flex-start;gap:8px;font-size:12px;color:var(--muted)}
+      #customer-import-workbench [data-actions] input{width:auto;flex:none;margin-top:4px}
+      @media(max-width:640px){#customer-import-workbench .import-history-card{padding:14px}#customer-import-workbench .import-history-foot{align-items:flex-start;flex-direction:column}#customer-import-workbench .import-history-actions{width:100%}#customer-import-workbench .import-history-actions button{flex:1 1 auto}#customer-import-workbench [data-mapping]>div{grid-template-columns:1fr!important}.customer-import-tabs{width:100%}.customer-import-tabs button{flex:1}}
+
+
+      #customer-import-workbench .import-batch-dashboard{margin:4px 0 22px;padding:20px;background:linear-gradient(120deg,#f6f4fc,#f3f8f7);border:1px solid var(--line);border-radius:18px}
+      #customer-import-workbench .import-board-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:16px}
+      #customer-import-workbench .import-board-kicker{font-size:11px;letter-spacing:.06em;color:#7564ad;font-weight:750}
+      #customer-import-workbench .import-board-heading h4{margin:4px 0 0;font-size:15px;overflow-wrap:anywhere}
+      #customer-import-workbench .import-board-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+      #customer-import-workbench .import-board-saved{font-size:11px;padding:3px 8px;color:var(--brand);background:#e3eeea;border-radius:7px;white-space:nowrap}
+      #customer-import-workbench .import-board-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-bottom:14px}
+      #customer-import-workbench .import-board-metrics>div{padding:12px;background:#fff;border-radius:11px;border:1px solid #e8e8ed;min-width:0}
+      #customer-import-workbench .import-board-metrics span{display:block;font-size:11px;color:var(--muted)}
+      #customer-import-workbench .import-board-metrics strong{display:block;font-size:22px;margin-top:2px;color:var(--ink)}
+      #customer-import-workbench .import-board-metrics>div:nth-child(2) strong{color:#288b76}#customer-import-workbench .import-board-metrics>div:nth-child(3) strong{color:#9a762a}#customer-import-workbench .import-board-metrics>div:nth-child(4) strong{color:#ae625e}
+      #customer-import-workbench .import-board-panel{padding:15px;background:#fff;border:1px solid #e8e8ed;border-radius:12px;min-width:0}
+      #customer-import-workbench .import-board-panel h5{margin:0 0 12px;font-size:12px;color:#6e5ba7}
+      #customer-import-workbench .import-board-grid{display:grid;grid-template-columns:1fr;gap:12px;margin-top:12px}
+      #customer-import-workbench .import-chart-row{display:grid;grid-template-columns:10px minmax(70px,1fr) minmax(60px,2fr) 42px 42px;gap:9px;align-items:center;margin:12px 0;font-size:12px}
+      #customer-import-workbench .import-chart-dot{width:8px;height:8px;border-radius:50%}
+      #customer-import-workbench .import-chart-label{overflow-wrap:anywhere;line-height:1.4}
+      #customer-import-workbench .import-chart-track{height:6px;border-radius:6px;background:#f1f2f6;overflow:hidden}
+      #customer-import-workbench .import-chart-track span{display:block;height:100%;border-radius:6px}
+      #customer-import-workbench .import-chart-row strong{font-size:12px;text-align:right;font-variant-numeric:tabular-nums}
+      #customer-import-workbench .import-chart-row small{font-size:11px;color:var(--muted);text-align:right;font-variant-numeric:tabular-nums}
+      @media(max-width:480px){#customer-import-workbench .import-batch-dashboard{padding:12px}#customer-import-workbench .import-board-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}#customer-import-workbench .import-chart-row{grid-template-columns:8px minmax(50px,1fr) minmax(30px,1fr) 36px 36px;gap:6px}}
+
       .primary {
         border: 0;
         border-radius: 11px;
@@ -2763,7 +2823,7 @@
     </script>
     <script type="module">
       import {inquiryOwnerName} from "./assets/inquiry-external-owner.mjs?v=20261207-external1";
-      import {mountCustomerTableImport,customerImportRequestAllowed} from "./assets/customer-table-import.mjs?v=20261208-import3";
+      import {mountCustomerTableImport,customerImportRequestAllowed} from "./assets/customer-table-import.mjs?v=20261208-import4";
       import {emptyMemberWorkspace,allowedMemberRoles,memberCreateRequestAllowed,configureMemberRoles} from "./assets/member-account-access.mjs?v=20261203-members1";
 import {readAnswerStream} from './assets/grace-answer-stream.mjs';
 import {recoveryIntent,recoveryRedirect,cleanRecoveryUrl,observePasswordRecovery} from "./assets/password-recovery.mjs?v=20261116-recovery1";
@@ -4817,7 +4877,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         const result=await loadCustomerImportWorkspace();if(result.error||!customerImportWorkspace.can_import)return toast("当前账号未开通客户表格导入，或授权读取失败，请刷新重试");
         openDashboardModal(historyOnly?"导入导出历史":"客户表格导入",'<div id="customer-import-workbench"></div>');
         const root=$("#customer-import-workbench");
-        if(historyOnly){const tabs=document.createElement("div");tabs.innerHTML='<button type="button" id="customer-import-history-tab">导入记录</button><button type="button" id="customer-export-history-tab">导出记录</button>';root.before(tabs);$("#customer-import-history-tab").onclick=()=>openCustomerTableImporter(true);$("#customer-export-history-tab").onclick=()=>{const button=$("#company-export-open");if(button)button.click();else toast("当前账号无导出记录授权");};}
+        if(historyOnly){const tabs=document.createElement("div");tabs.className="customer-import-tabs";tabs.innerHTML='<button type="button" class="detail-tab active" id="customer-import-history-tab" aria-pressed="true">导入记录</button><button type="button" class="detail-tab" id="customer-export-history-tab" aria-pressed="false">导出记录</button>';root.before(tabs);$("#customer-import-history-tab").onclick=()=>openCustomerTableImporter(true);$("#customer-export-history-tab").onclick=()=>{const button=$("#company-export-open");if(button)button.click();else toast("当前账号无导出记录授权");};}
         await mountCustomerTableImport(root,{client:supabase,workspace:customerImportWorkspace,loadXlsx:loadCustomerImportXlsx,historyOnly,onOpen:id=>{$("#dashboard-modal").classList.add("hidden");openInquiryDetail(id)},afterImport:async()=>{await loadCustomerImportWorkspace();if(activeModuleView==="customers")await loadModule("customers");}});
       }
       const customerImportColumns=["公司名称","联系人","客户邮箱","电话","WhatsApp","国家/地区","来源渠道","渠道明细","需求摘要","产品品类","数量","商机标题","预计金额","币种","预计采购日期"];

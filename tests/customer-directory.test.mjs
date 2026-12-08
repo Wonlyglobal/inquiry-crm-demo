@@ -41,8 +41,9 @@ test('provenance reads are batched and failures never silently guess customer or
 
 import vm from 'node:vm';import {readFileSync} from 'node:fs';
 const html=readFileSync(new URL('../index.html',import.meta.url),'utf8');
-async function runCustomerLoader({stale=false,failOrigin=false}={}){
+async function runCustomerLoader({stale=false,failOrigin=false,includePending=false}={}){
  const inquiries=Array.from({length:601},(_,n)=>make('i'+n,n%2?'a':'b',{contact_id:'ct'+n}));
+ if(includePending)inquiries.push(make('pending-import',null,{contact_id:'pending-contact',status:'pending_assignment',validity:'pending'}));
  const calls=[],rendered=[];
  const tables={inquiries,contacts:inquiries.map(i=>({id:i.contact_id,company_id:'c'})),profiles:people,follow_ups:[]};
  const supabase={from(table){let values=tables[table];const q={select(){return q},not(){return q},is(){return q},eq(){return q},order(){return q},in(field,ids){calls.push([table,ids.length]);values=values.filter(i=>ids.includes(i[field]));return q},range(from,to){return Promise.resolve({data:values.slice(from,to+1),error:null})}};return q},rpc:async(name,{target_ids})=>failOrigin?{error:{message:'origin denied'}}:{data:target_ids.map(id=>({id,origin:'personal'}))}};
@@ -80,3 +81,7 @@ test('customer followup affordance is restricted to own sales or owner, never ma
 test('returning from customer followup refreshes current directory once without changing saved history',()=>{
  const line=html.split('\n').find(line=>line.includes('activeView==="customers"&&customerDirectoryRefreshPending'));assert.ok(line);let reads=0;const context=vm.createContext({activeView:'customers',customerDirectoryRefreshPending:true,loadModule:view=>{assert.equal(view,'customers');reads++}});vm.runInContext(line,context);vm.runInContext(line,context);assert.equal(reads,1);
 });
+
+test('authorized pending personal imports appear without inventing an owner or admitting unknown official rows',()=>{const pending=make('imported',null,{contact_id:'new-contact',status:'pending_assignment',validity:'pending'});const unknown=make('unconfirmed-official',null);const before=JSON.stringify([pending,unknown]);const rows=buildCustomerDirectory([pending,unknown],[{id:'new-contact',full_name:'原联系人'}],people,new Map([['imported','personal'],['unconfirmed-official','official']]));assert.equal(rows.length,1);assert.equal(rows[0].ownerName,'');assert.equal(rows[0].ownerId,'__unassigned__');assert.deepEqual(rows[0].sourceKeys,['personal']);assert.equal(rows[0].contacts[0].id,'new-contact');assert.equal(rows[0].inquiries[0].owner_id,null);assert.equal(rows[0].inquiries[0].validity,'pending');assert.equal(JSON.stringify([pending,unknown]),before);assert.equal(filterCustomerDirectory(rows,{owner:'__unassigned__'}).length,1);});
+
+test('customer loader fetches provenance and contact metadata for pending imports as well as assigned customers',async()=>{const r=await runCustomerLoader({includePending:true});assert.equal(r.rendered[0][2].length,602);assert.equal(r.rendered[0][1].length,602);assert.equal(r.rendered[0][4].get('pending-import'),'personal');assert.ok(r.rendered[0][1].some(x=>x.id==='pending-contact'));});

@@ -983,6 +983,10 @@
         z-index: auto;
       }
       #detail-modal.hidden { display: none; }
+      #detail-modal.customer-quick-followup:not(.hidden) { position:fixed; inset:0; z-index:60; display:grid; place-items:center; padding:18px; background:#142d2459; }
+      #detail-modal.customer-quick-followup .modal { width:min(780px,100%); max-height:90vh; overflow:auto; background:white; border-radius:20px; }
+      #detail-modal.customer-quick-followup .modal > :not(.modal-head):not([data-detail-section="followup"]),
+      #detail-modal.customer-quick-followup .modal-head .heading-actions > :not(#close-detail) {display:none!important}
       #detail-modal .modal {
         width: 100%;
         max-width: none;
@@ -2881,7 +2885,7 @@ import {recoveryIntent,recoveryRedirect,cleanRecoveryUrl,observePasswordRecovery
       import {receiptIndex,ledgerItems} from './assets/dashboard-inquiry-ledger.mjs?v=20261202-coverage1-20261202-compact1';
       import {mountActionCharts,buildActionCharts} from "./assets/dashboard-action-charts.mjs?v=20261204-privacy1-compact1-20261201-useful9";
       import {officialInquiryRows,inquiryOrigins} from './assets/official-inquiries.mjs?v=20261104-directory1';
-      import {buildCustomerDirectory,mountCustomerDirectory} from './assets/customer-directory.mjs?v=20261208-trend2';
+      import {buildCustomerDirectory,mountCustomerDirectory,customerRecordTitle} from './assets/customer-directory.mjs?v=20261208-opportunity1';
       import {createRealtimeClient} from './assets/agent-realtime-client.mjs?v=20261019-connect3';
       import { mountConversation } from './assets/agent-conversation.mjs?v=20261203-quiz-retry';
       import { crmLiveAnswer } from './assets/agent-crm-live.mjs?v=20261203-question-scope1';
@@ -4878,7 +4882,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         customerDirectoryController=mountCustomerDirectory(box,{rows,state:customerDirectoryStates.get(key),
           unassigned:inquiries.filter(i=>!i.owner_id).length,
           formatDate:fmtDate,stageLabel:value=>value==="pending_assignment"?"已登记":statusNames[value]||value,channelLabel:value=>sourceNames[value]||value,
-          onCustomer:openCustomerRecord,onInquiry:openInquiryDetail,onFollowup:id=>{customerDirectoryRefreshPending=true;return openInquiryWorkflow(id,"followup")},canFollowup:inquiry=>!crmReadOnly&&(profile.role==="owner"||profile.role==="sales"&&inquiry.owner_id===profile.id),
+          onCustomer:openCustomerRecord,onInquiry:openInquiryDetail,onFollowup:id=>openInquiryDetail(id,{fromCustomerList:true}),canFollowup:inquiry=>!crmReadOnly&&(profile.role==="owner"||profile.role==="sales"&&inquiry.owner_id===profile.id),
           onView:view=>{const nav=$(`.nav[data-view="${view}"]`);if(nav)nav.click()},canEnterLeads:profile.role==="sales"});
       }
       async function loadCustomerImportWorkspace(){const result=await supabase.rpc("customer_table_import_workspace");customerImportWorkspace=!result.error&&result.data?.actor_id===currentAuthUser?.id?result.data:{can_import:false,batches:[]};applyReadOnlyControls();return result;}
@@ -5054,7 +5058,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         const modulePrimary = $("#module-primary");
         modulePrimary.disabled = false;
         modulePrimary.onclick = view === "customers" ? () => $("#new-inquiry").click() : view === "whatsapp" ? () => openWhatsAppConnectionForm() : view === "performance-360" ? () => openSales360CycleForm() : view === "risk-review" ? () => runRiskScan() : null;
-        if(view==="customers")modulePrimary.textContent="+ 新建客户 / 商机";
+        if(view==="customers")modulePrimary.textContent="+ 新建商机";
         modulePrimary.classList.toggle("hidden", !["settings","communications","mailbox","customers","whatsapp","templates","knowledge","follow-calendar","performance-360","risk-review"].includes(view) || (view==="customers"&&!['owner','marketing','sales'].includes(profile.role)) || (view==="knowledge"&&!['owner','marketing'].includes(profile.role)) || (view==="whatsapp"&&!['owner','sales_manager'].includes(profile.role)) || (view==="performance-360"&&profile.role!=="owner"));
         $("#calendar-generate-daily").classList.toggle("hidden",view!=="follow-calendar"||profile.role!=="sales");
         const canManageSharedInquiry = profile.role === "owner";
@@ -7233,21 +7237,26 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         await openInquiryDetail(id);
         if(currentInquiry?.id===id&&!$("#detail-modal").classList.contains("hidden"))showInquiryWorkflow(action);
       }
-      async function openInquiryDetail(id) {
-        try { return await openInquiryDetailUnsafe(id); }
+      async function openInquiryDetail(id,options={}) {
+        try { return await openInquiryDetailUnsafe(id,options); }
         catch (error) {
           console.error("询盘详情加载异常", error);
           toast(/failed to fetch|networkerror|load failed/i.test(String(error?.message || error)) ? "询盘详情连接失败，系统已自动重试；请稍后再试" : `询盘详情加载失败：${error?.message || error}`);
           return null;
         }
       }
-      async function openInquiryDetailUnsafe(id) {
+      async function openInquiryDetailUnsafe(id,{fromCustomerList=false}={}) {
+        const detailModal=$("#detail-modal");
+        detailModal.classList.remove("customer-quick-followup");
+        detailModal.removeAttribute("role");
+        detailModal.removeAttribute("aria-modal");
+        detailModal.removeAttribute("aria-labelledby");
         $("#detail-audit-list").replaceChildren();$("#detail-audit-count").textContent="正在读取当前询盘记录…";
         const unreadSnapshot = [...(inquiryUnreadItems.get(id) || [])], unreadUserId = profile?.id;
         detailOriginView = $("#sales-profile-page").classList.contains("hidden")
           ? ($(".nav[data-view].active")?.dataset.view || "dashboard")
           : "sales-profile";
-        const [{ data: inquiry, error }, { data: owners }, { data: intake }, { data: draftHistory }, { data: retentionRequest }, { data: marketingTouches }, { data: journeyEvents }, { data: lostRequest }, { data: wonRequest }] = await Promise.all([
+        const [{ data: inquiry, error }, { data: owners }, { data: intake }, { data: draftHistory }, { data: retentionRequest }, { data: marketingTouches }, { data: journeyEvents }, { data: lostRequest }, { data: wonRequest }, recordOrigins] = await Promise.all([
           supabase
             .from("inquiries")
             .select(
@@ -7273,12 +7282,13 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
           supabase.from("inquiry_user_journey_events").select("id,session_ref,event_name,event_at,sequence_no,page_path,page_title,cta_name,section_name,language,product_context,error_type,created_at").eq("inquiry_id",id).order("sequence_no",{ascending:true}),
           supabase.from("inquiry_lost_requests").select("id,inquiry_id,requested_by,loss_reason,status,reviewed_by,review_note,reviewed_at,created_at").eq("inquiry_id",id).order("created_at",{ascending:false}).limit(1).maybeSingle(),
           supabase.from("inquiry_won_requests").select("id,inquiry_id,requested_by,won_amount,won_currency,evidence_bucket,evidence_path,evidence_name,request_reason,status,reviewed_by,review_note,reviewed_at,locked_exchange_rate,created_at").eq("inquiry_id",id).order("created_at",{ascending:false}).limit(1).maybeSingle(),
+          inquiryOrigins([{id}],(name,args)=>supabase.rpc(name,args)).catch(()=>new Map()),
         ]);
         if (error) {
           toast("详情加载失败：" + error.message);
           return;
         }
-        if(inquiry.source==="email"){
+        if(!fromCustomerList&&inquiry.source==="email"){
           const extraction=await supabase.rpc("extract_inquiry_email_needs",{target_inquiry:id,recheck:false});
           if(!extraction.error&&extraction.data?.fields){Object.assign(inquiry,extraction.data.fields);inquiry.emailNeedsReport=extraction.data.report;}
           inquiry.emailNeedsExtractionError=extraction.error?.message||"";
@@ -7308,8 +7318,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         currentInquiry.journeyEvents = journeyEvents || [];
         currentInquiry.lostRequest = lostRequest || null;
         currentInquiry.wonRequest = wonRequest || null;
-        $("#detail-title").textContent =
-          `询盘 #${String(inquiry.inquiry_no).padStart(6, "0")} · ${inquiry.title}`;
+        $("#detail-title").textContent = customerRecordTitle(inquiry,recordOrigins.get(id));
         $("#detail-status").value = inquiry.status;
         const owner = $("#detail-owner");
         owner.replaceChildren(new Option("暂未分配", ""));
@@ -7567,10 +7576,23 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
           $("#register-for-assignment").classList.toggle("hidden", !canMarket || Boolean(intake.registered_at) || inquiry.validity!=="valid");
         }
         $("#detail-reason").value = "";
+        if(fromCustomerList){
+          if(activeModuleView!=="customers")return;
+          detailOriginView="customers";
+          customerDirectoryRefreshPending=true;
+          detailModal.classList.add("customer-quick-followup");
+          detailModal.classList.remove("hidden");
+          detailModal.setAttribute("role","dialog");
+          detailModal.setAttribute("aria-modal","true");
+          detailModal.setAttribute("aria-labelledby","detail-title");
+          showInquiryWorkflow("followup");
+          await loadTimeline(id);
+          return;
+        }
         await loadModule("inquiries");
         // Inquiry detail is a child route of 官方询盘. Apply this after all
         // asynchronous list loading so startup/dashboard work cannot overwrite it.
-        setActiveNavigation("inquiries");
+        setActiveNavigation(recordOrigins.get(id)==="personal"&&canAccessView("customers",profile.role)?"customers":"inquiries");
         $("#dashboard-page").classList.add("hidden");
         $("#exhibition-calendar-page").classList.add("hidden");
         $("#marketing-center-page").classList.add("hidden");
@@ -8418,6 +8440,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
       },60000);
       function closeInquiryPage() {
         $("#detail-modal").classList.add("hidden");
+        $("#detail-modal").classList.remove("customer-quick-followup");
         if (detailStageTicker) { clearInterval(detailStageTicker); detailStageTicker = null; }
         inquiryMailConversation?.clear();pendingMailStageReview=null;
         currentInquiry = null;

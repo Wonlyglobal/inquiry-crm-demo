@@ -1,6 +1,6 @@
 import {initialLeadFollowup} from './lead-entry-followup.mjs?v=20261204-1';
 import {countryView,countryChoices,compareCountries} from './country-view.mjs?v=20261125-1';
-import {mountPersonalLeadWorkflow} from './personal-lead-workflow.mjs?v=20261204-followup1';
+import {mountPersonalLeadWorkflow} from './personal-lead-workflow.mjs?v=20261208-entry1';
 import {visibleLeadRows,receiptDestination,leadInformationHtml} from './lead-detail-ui.mjs?v=20261204-followup1';
 import {mountDevelopmentMetrics} from './lead-development-metrics.mjs?v=20261102-1';
 import {decodeCustomerCsv} from './customer-csv-reader.mjs?v=20261029-encoding1';
@@ -11,6 +11,18 @@ import {renderLeadFileState,bindLeadFilePicker,clearLeadImportSelection} from '.
 import {leadStageLabel,formatStageSummary} from './sales-lead-stages.mjs';
 const $=s=>document.querySelector(s),esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const status=t=>$('#status').textContent=t,stamp=t=>t?new Date(t).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',hour12:false}):'—';
+const isEntryView=()=>location.hash==='#entry'&&data?.actor?.role==='sales';
+function syncWorkspaceView(){
+ document.body.dataset.workspaceView=isEntryView()?'entry':'overview';
+}
+window.addEventListener('hashchange',()=>{
+ syncWorkspaceView();
+ if(location.hash==='#lead-details'&&pendingSavedFocus&&personalWorkflow){
+  const id=pendingSavedFocus;
+  pendingSavedFocus=null;
+  personalWorkflow.open(id).catch(error=>status(leadRequestMessage(error)));
+ }
+});
 const requestedLead=new URLSearchParams(location.search).get("lead");
 let requestedLeadOpened=false;
 let personalWorkflow,weeklyReview,contactTarget,estimateTarget,developmentMetrics,selectedLeadId=null,pendingSavedFocus=null;
@@ -31,6 +43,7 @@ const labels={complete:'已达标',missing:'未提交',short:'不足目标',no_n
 async function load({refreshPersonal=true}={}){
  let personalFailure='';status('正在核对服务器数据…');const selected=$('#sales').value;
  data=await rpc('sales_lead_workspace',{from_day:$('#from').value,to_day:$('#to').value});
+ syncWorkspaceView();
 
  const options=data.people.map(p=>`<option value="${esc(p.id)}">${esc(p.full_name)} · ${esc(p.team)}</option>`).join('');
  $('#sales').innerHTML='<option value="">全部可见成员</option>'+options;$('#sales').value=selected;
@@ -44,7 +57,7 @@ async function load({refreshPersonal=true}={}){
  }
  render();
  if(!requestedLeadOpened&&requestedLead&&/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(requestedLead)){requestedLeadOpened=true;if(personalWorkflow)await personalWorkflow.open(requestedLead);else if(data.leads.some(row=>row.id===requestedLead))showLead(requestedLead)}
- if(pendingSavedFocus){const id=pendingSavedFocus;pendingSavedFocus=null;if(personalWorkflow)await personalWorkflow.open(id);else showLead(id)}
+ if(pendingSavedFocus&&!isEntryView()){const id=pendingSavedFocus;pendingSavedFocus=null;if(personalWorkflow)await personalWorkflow.open(id);else showLead(id)}
  $('#rules').textContent=data.rules.map(r=>`${r.effective_on}起：工作日${r.daily_min}条，${r.remind_at}提醒，周${r.weekly_day} ${r.weekly_at}统计；${r.reason}`).join('\n');
  weeklyReview ||= mountWeeklyCustomerReview($('#weekly-customer'),{rpc});
  developmentMetrics ||= mountDevelopmentMetrics($('#development-metrics'),{rpc});
@@ -118,7 +131,13 @@ function prepareSavedLeads(receipts){
 }
 $('#lead-search').oninput=$('#lead-state').onchange=$('#lead-country').onchange=$('#lead-sort').onchange=()=>{selectedLeadId=null;renderLeadDetails()};
 window.addEventListener('beforeunload',event=>{if(progressDrafts.size||personalWorkflow?.hasUnsaved()||unsavedForms()||pendingRows.length){event.preventDefault();event.returnValue=''}});
-$('#lead-form').onsubmit=e=>{e.preventDefault();action(async()=>{const values=Object.fromEntries(new FormData(e.target)),row=normalizeLead(values),followup=initialLeadFollowup(values);const issues=leadIssues(row);if(issues.length)throw Error(issues.join('；'));const receipt=await rpc('record_sales_lead_with_activity',{lead_row:{...row,request_id:requestId},...followup,customer_grade:values.customer_grade||''});const focusId=prepareSavedLeads(receipt);requestId=crypto.randomUUID();e.target.reset();e.target.elements.acquired_on.value=localDay();rememberForm('lead-form');try{await load();if(!focusId)$('#lead-details').scrollIntoView({block:'start'})}catch(error){$('#lead-details').scrollIntoView({block:'start'});status('线索已保存，但列表刷新失败。请刷新数据核对：'+leadRequestMessage(error))}})};
+$('#lead-form').onsubmit=e=>{e.preventDefault();action(async()=>{const values=Object.fromEntries(new FormData(e.target)),row=normalizeLead(values),followup=initialLeadFollowup(values);const issues=leadIssues(row);if(issues.length)throw Error(issues.join('；'));const receipt=await rpc('record_sales_lead_with_activity',{lead_row:{...row,request_id:requestId},...followup,customer_grade:values.customer_grade||''});const focusId=prepareSavedLeads(receipt);
+ if(isEntryView()){
+  const result=$('#entry-save-result');
+  result.hidden=false;
+  result.querySelector('span').textContent='线索已保存。可继续录入，或查看跟进。';
+ }
+ requestId=crypto.randomUUID();e.target.reset();e.target.elements.acquired_on.value=localDay();rememberForm('lead-form');try{await load();if(!focusId&&!isEntryView())$('#lead-details').scrollIntoView({block:'start'})}catch(error){$('#lead-details').scrollIntoView({block:'start'});status('线索已保存，但列表刷新失败。请刷新数据核对：'+leadRequestMessage(error))}})};
 $('#estimate-cancel').onclick=()=>{$('#estimate-edit').hidden=true;estimateTarget=null};
 $('#estimate-form').onsubmit=e=>{e.preventDefault();action(async()=>{const row=Object.fromEntries(new FormData(e.target));const issues=estimateIssues(row);if(issues.length)throw Error(issues.join('；'));await rpc('update_sales_lead_estimate',{target_id:estimateTarget,amount_value:row.estimated_amount,currency_value:row.currency});$('#estimate-edit').hidden=true;estimateTarget=null;try{await load()}catch(error){status('预计金额已保存，但列表刷新失败：'+leadRequestMessage(error))}})};
 $('#contact-cancel').onclick=()=>{$('#contact-edit').hidden=true;contactTarget=null};
@@ -147,7 +166,7 @@ $('#excel').onchange=()=>{const f=$('#excel').files[0];if(!f)return;action(async
  }catch(error){renderLeadFileState(fileNodes,{state:'error',file:f,error:error.message});throw error}
  finally{$('#excel').value=''}
 })};
-$('#import').onclick=()=>action(async()=>{if(!pendingRows.length||!confirm(`确认导入${pendingRows.length}条本人线索？`))return;const receipt=await rpc('record_sales_leads',{rows:pendingRows,entry_method:'excel'});const focusId=prepareSavedLeads(receipt);pendingRows=[];importRecords=[];selectedImportFile=null;$('#import-acquired-on').value='';$('#excel').value='';$('#import-preview').textContent='';$('#import-preview').hidden=true;renderLeadFileState(fileNodes,{state:'done'});try{await load();if(!focusId)$('#lead-details').scrollIntoView({block:'start'})}catch(error){$('#lead-details').scrollIntoView({block:'start'});status('导入已保存，但列表刷新失败。请点击刷新数据重试：'+error.message)}});
+$('#import').onclick=()=>action(async()=>{if(!pendingRows.length||!confirm(`确认导入${pendingRows.length}条本人线索？`))return;const receipt=await rpc('record_sales_leads',{rows:pendingRows,entry_method:'excel'});const focusId=prepareSavedLeads(receipt);pendingRows=[];importRecords=[];selectedImportFile=null;$('#import-acquired-on').value='';$('#excel').value='';$('#import-preview').textContent='';$('#import-preview').hidden=true;renderLeadFileState(fileNodes,{state:'done'});try{await load();if(!focusId&&!isEntryView())$('#lead-details').scrollIntoView({block:'start'})}catch(error){$('#lead-details').scrollIntoView({block:'start'});status('导入已保存，但列表刷新失败。请点击刷新数据重试：'+error.message)}});
 try{
  const {createClient}=await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.57.4/+esm');db=createClient('https://plhverjihjilnuhlhlxi.supabase.co','sb_publishable_uDiOI4MTIoHbsQDAqHsH1A_4Db3Hmmw');
  const {data:{user},error}=await db.auth.getUser();if(error||!user)throw Error('请先返回CRM登录，再打开此工作台');

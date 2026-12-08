@@ -5456,7 +5456,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
           }
         }
         if (view === "legacy-projects") renderLegacyInsights(data || []);
-        if (view === "public-pool") renderPublicPoolInsights(data || []);
+        if (view === "public-pool") renderPublicPoolInsights(data || [],publicPoolRequests);
         let sourceRows=view==="public-pool"?[...(data||[])].sort((a,b)=>new Date(b.public_pool_entered_at||b.updated_at)-new Date(a.public_pool_entered_at||a.updated_at)):(data||[]);
         if(view==="email"){
           const counts={all:0,pending:0,linked:0,real:0,warmup:0,excluded:0,trash:0};
@@ -5723,7 +5723,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         $("#module-insights").innerHTML = items.map(([label,value]) => `<div class="module-insight"><span>${label}</span><b>${value}</b></div>`).join("");
         $("#module-insights").classList.remove("hidden");
       }
-      function renderPublicPoolInsights(rows){
+      function renderPublicPoolInsights(rows,requests=[]){
         const today=chinaDate(),now=Date.now(),todayCount=rows.filter(x=>x.public_pool_entered_at&&new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Shanghai"}).format(new Date(x.public_pool_entered_at))===today).length,over7=rows.filter(x=>x.public_pool_entered_at&&now-new Date(x.public_pool_entered_at)>=7*86400000).length,over30=rows.filter(x=>x.public_pool_entered_at&&now-new Date(x.public_pool_entered_at)>=30*86400000).length;
         const items=[["公海客户",rows.length],["今日进入",todayCount],["等待超过 7 天",over7],["等待超过 30 天",over30]];
         $("#module-insights").innerHTML=items.map(([label,value])=>`<div class="module-insight"><span>${label}</span><b>${value}</b></div>`).join("");
@@ -5733,11 +5733,11 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
           button.type="button";
           button.className="ghost";
           button.textContent="待复核释放";
-          button.onclick=openPublicPoolReleaseReview;
+          button.onclick=()=>openPublicPoolReleaseReview(requests);
           $("#module-insights").append(button);
         }
       }
-      async function openPublicPoolReleaseReview(){
+      async function openPublicPoolReleaseReview(requests){
         openDashboardModal("待复核释放",'<div id="pool-release-review"><p role="status">正在按当前权限核对跟进记录…</p></div>');
         const root=$("#pool-release-review");
         try{
@@ -5758,7 +5758,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
           const owners=[...new Set(inquiries.map(row=>row.owner_id))];
           const names=owners.length?await supabase.from("profiles").select("id,full_name").in("id",owners):{data:[]};
           if(!root.isConnected)return;
-          const rows=publicPoolReleaseReview(inquiries,followups,publicPoolRequests);
+          const rows=publicPoolReleaseReview(inquiries,followups,requests);
           const nameById=new Map((names.data||[]).map(item=>[item.id,item.full_name]));
           root.innerHTML='<p>显示至少 30 天没有 CRM 跟进记录的有效商机。天数从最近跟进、分配或建档时间起算，是否释放需逐条核对。</p>'
             +'<label><input type="checkbox" data-pool-show-protected> 同时显示有保护或审核提示的记录</label><p role="status"></p>'

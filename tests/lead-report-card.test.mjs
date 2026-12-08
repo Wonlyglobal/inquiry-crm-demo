@@ -6,12 +6,12 @@ test('native daily table preserves full roster including zero and ties, with one
  assert.equal(msg.msg_type,'interactive');assert.equal(msg.card.schema,'2.0');
  const table=msg.card.body.elements.find(e=>e.tag==='table');assert.equal(table.rows.length,13);assert.equal(table.page_size,10);
  assert.equal(table.rows[0].on_time,'50%');assert.equal(table.rows[12].rank,'2');assert.equal(table.rows[12].new_leads,'0');
- assert.match(msg.card.body.elements.find(e=>e.content?.startsWith('补充核对')).content,/线索未申报/);assert.equal(table.rows[12].on_time,'—');assert.doesNotMatch(JSON.stringify(msg),/PRIVATE/);
+ assert.ok(!msg.card.body.elements.some(e=>e.content?.startsWith('补充核对')));assert.equal(table.rows[12].on_time,'—');assert.doesNotMatch(JSON.stringify(msg),/PRIVATE/);
 });
 test('weekly table preserves conversion-first stored order and separates lead missing from report missing',()=>{
  const body='【事业部线索与商机周榜】2026-10-26—2026-10-30（北京时间）\n全员1人｜新增2条｜本周转商机3条\n\n1. 合成员：转商机3条 / 新增2条 / 跟进4次 / 无新增申报1人天 / 未提交2人天 / 不足目标0人天';
  const msg=divisionReportMessage(body,{timeliness:[{full_name:'合成员',expected:0,on_time:0,rate:null,late:0,missing:0,pending:1}]});const table=msg.card.body.elements.find(e=>e.tag==='table');
- assert.equal(table.rows[0].converted,'3');assert.equal(table.rows[0].new_leads,'2');assert.equal(table.rows[0].on_time,'—');assert.match(msg.card.body.elements.find(e=>e.content?.startsWith('补充核对')).content,/待截止1/);
+ assert.equal(table.rows[0].converted,'3');assert.equal(table.rows[0].new_leads,'2');assert.equal(table.rows[0].on_time,'—');assert.ok(!msg.card.body.elements.some(e=>e.content?.startsWith('补充核对')));
 });
 test('unknown, malformed, count-mismatched snapshots use compatible original text rather than invent rows',()=>{
  for(const body of ['Legacy snapshot',daily().replace('全员2人','全员3人'),daily().replace('新增1条 /','新增未知 /')])assert.equal(divisionReportMessage(body).msg_type,'text');
@@ -32,7 +32,7 @@ test('five compact columns fill the canvas without auto widths and keep rates re
  assert.equal(table.row_height,'auto');assert.equal(table.header_style.lines,2);
  assert.deepEqual(Object.keys(table.rows[0]),['rank','person','new_leads','converted','on_time']);
  assert.equal(table.rows[0].person,'合成员0');assert.equal(table.rows[0].on_time,'33.3%');
- assert.equal(table.rows.length,13);assert.match(msg.card.body.elements.find(e=>e.content?.startsWith('补充核对')).content,/按时 1\/3 · 33.3%/);
+ assert.equal(table.rows.length,13);assert.ok(!msg.card.body.elements.some(e=>e.content?.startsWith('补充核对')));
 });
 
 

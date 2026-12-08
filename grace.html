@@ -7246,12 +7246,12 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         }
       }
       async function openInquiryDetailUnsafe(id,{fromCustomerList=false}={}) {
+        $("#detail-audit-list").replaceChildren();$("#detail-audit-count").textContent="正在读取当前询盘记录…";
         const detailModal=$("#detail-modal");
         detailModal.classList.remove("customer-quick-followup");
         detailModal.removeAttribute("role");
         detailModal.removeAttribute("aria-modal");
         detailModal.removeAttribute("aria-labelledby");
-        $("#detail-audit-list").replaceChildren();$("#detail-audit-count").textContent="正在读取当前询盘记录…";
         const unreadSnapshot = [...(inquiryUnreadItems.get(id) || [])], unreadUserId = profile?.id;
         detailOriginView = $("#sales-profile-page").classList.contains("hidden")
           ? ($(".nav[data-view].active")?.dataset.view || "dashboard")

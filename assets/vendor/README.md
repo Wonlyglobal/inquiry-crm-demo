@@ -17,3 +17,6 @@ The same-origin Supabase UMD is the normal startup path. Existing ESM CDN fallba
 remain, and the last CDN uses UMD because the original raw module entry contains
 bare package specifiers and extensionless imports. No authentication/RLS/API policy
 or session-storage configuration changes. Optional source maps are not required.
+
+
+2026-12-08: Added same-origin SheetJS CE 0.20.3 full browser build for customer XLSX/XLS parsing. Retrieved from https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js; Apache-2.0 license from /package/LICENSE stored alongside. Browser SHA256 cc015130aa8521e7f088f88898eba949ccdcbfb38df0bd129b44b7273c3a6f41. No customer file is uploaded to SheetJS/CDN; parsing is local.

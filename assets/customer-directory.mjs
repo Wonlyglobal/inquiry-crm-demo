@@ -85,21 +85,47 @@ function renderRegistrationTrend(section,rows,period){
  const max=Math.max(1,...points.map(point=>point.count));
  const total=points.reduce((sum,point)=>sum+point.count,0);
  const coords=points.map((point,index)=>[54+index*714/(points.length-1),168-point.count*132/max]);
- const detail=point=>[point.label+' · '+point.count+' 家',...Object.entries(point.sources).map(([source,n])=>customerOrigins[source]+' '+n+' 家')].join(' · ');
+ const sourceLines=point=>Object.entries(point.sources).map(([source,n])=>customerOrigins[source]+' '+n+' 家');
+ const detail=point=>[point.label+' · '+point.count+' 家',...sourceLines(point)].join(' · ');
+ const hitWidth=714/(points.length-1);
  section.querySelector('output').textContent='所选周期新增 '+total+' 家';
- section.querySelector('[data-trend-chart]').innerHTML=`<svg viewBox="0 0 800 204" role="group" aria-label="客户登记数量折线图">
+ const chart=section.querySelector('[data-trend-chart]');
+ chart.innerHTML=`<svg viewBox="0 0 800 204" role="group" aria-label="客户登记数量折线图">
  <path d="M54 36H768 M54 102H768 M54 168H768" stroke="#dce7e0" fill="none"/>
  <text x="44" y="42" text-anchor="end" fill="currentColor" font-size="14">${max}</text><text x="44" y="172" text-anchor="end" fill="currentColor" font-size="14">0</text>
  <polyline points="${coords.map(c=>c.join(',')).join(' ')}" fill="none" stroke="#168071" stroke-width="3"/>
- ${points.map((point,i)=>{const [x,y]=coords[i];const label=esc(detail(point));return `<g tabindex="0" aria-label="${label}" data-trend-point="${i}"><title>${label}</title><circle cx="${x}" cy="${y}" r="${period==='90'?4:7}" fill="transparent"/><circle cx="${x}" cy="${y}" r="${period==='90'?1.8:3.5}" fill="#168071" pointer-events="none"/></g>`}).join('')}
- <text x="54" y="194" fill="currentColor" font-size="14">${points[0].label}</text><text x="768" y="194" text-anchor="end" fill="currentColor" font-size="14">${points.at(-1).label}</text></svg>`;
+ ${points.map((point,i)=>{const [x,y]=coords[i];const label=esc(detail(point));return `<g tabindex="0" aria-label="${label}" data-trend-point="${i}"><rect x="${Math.max(35,x-hitWidth/2)}" y="22" width="${Math.min(790,x+hitWidth/2)-Math.max(35,x-hitWidth/2)}" height="153" fill="transparent"/><circle cx="${x}" cy="${y}" r="${period==='90'?1.8:3.5}" fill="#168071" pointer-events="none"/></g>`}).join('')}
+ <text x="54" y="194" fill="currentColor" font-size="14">${points[0].label}</text><text x="768" y="194" text-anchor="end" fill="currentColor" font-size="14">${points.at(-1).label}</text></svg><div class="customer-trend-tooltip" hidden aria-hidden="true"></div>`;
  const summary=section.querySelector('[data-trend-detail]');
  summary.textContent=total?'悬停或聚焦数据点查看来源':'所选周期暂无客户登记';
- section.querySelectorAll('[data-trend-point]').forEach(point=>{
-  const show=()=>{summary.textContent=detail(points[Number(point.dataset.trendPoint)]);};
-  point.onpointerenter=show;
-  point.onfocus=show;
-  point.onclick=show;
+ const tooltip=chart.querySelector('.customer-trend-tooltip');
+ const hide=()=>{tooltip.hidden=true;};
+ chart.querySelectorAll('[data-trend-point]').forEach(target=>{
+  const show=()=>{
+   const index=Number(target.dataset.trendPoint);
+   const point=points[index];
+   const [x,y]=coords[index];
+   summary.textContent=detail(point);
+   tooltip.innerHTML=`<strong>${esc(point.label)} · ${point.count} 家</strong>${sourceLines(point).map(line=>`<span>${esc(line)}</span>`).join('')}`;
+   tooltip.hidden=false;
+   const svg=target.ownerSVGElement;
+   const anchor=svg.createSVGPoint();
+   anchor.x=x;anchor.y=y;
+   const matrix=svg.getScreenCTM();
+   if(!matrix)return;
+   const position=anchor.matrixTransform(matrix);
+   const bounds=chart.getBoundingClientRect();
+   const left=position.x-bounds.left;
+   const top=position.y-bounds.top;
+   tooltip.style.left=Math.max(0,Math.min(bounds.width-tooltip.offsetWidth,left-tooltip.offsetWidth/2))+'px';
+   tooltip.style.top=(top>=tooltip.offsetHeight+10?top-tooltip.offsetHeight-10:top+10)+'px';
+  };
+  target.onpointerenter=show;
+  target.onpointerleave=hide;
+  target.onfocus=show;
+  target.onblur=hide;
+  target.onclick=show;
+  target.onkeydown=event=>{if(event.key==='Escape')hide();};
  });
 }
 

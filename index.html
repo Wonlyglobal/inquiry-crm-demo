@@ -8631,8 +8631,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
           button.disabled = false;
           return;
         }
-        if (needsFirstContact(update.status)) {
-          syncFirstContactAction();
+        if (update.status === "contacted" && !currentInquiry.first_valid_contact_at && !["contacted","quoted","sample_sent","negotiating","won","lost"].includes(currentInquiry.status)) {
           toast("请先保存首次有效联系记录，再更新为已联系");
           button.disabled = false;
           return;

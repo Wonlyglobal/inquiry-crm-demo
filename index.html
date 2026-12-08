@@ -2759,6 +2759,7 @@
             />
           </div>
           <div class="form-actions">
+            <button id="stage-first-contact" type="button" class="ghost" hidden>先记录首次有效联系</button>
             <button id="save-detail" class="primary">保存阶段与分配</button>
           </div>
           <div id="detail-retention-panel" style="margin:18px 0;padding:16px;border:1px solid var(--line);border-radius:14px;background:#f8faf8"></div>
@@ -7167,12 +7168,27 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
           const action=document.createElement("button");action.type="button";action.className="table-action";action.textContent="申请转公海";action.onclick=()=>requestPublicPoolAction(snapshot.inquiry.id,"release");box.append(action);
         }
       }
+      function needsFirstContact(status) {
+        return status==="contacted" && currentInquiry && !currentInquiry.first_valid_contact_at
+          && !["contacted","quoted","sample_sent","negotiating","won","lost"].includes(currentInquiry.status);
+      }
+      function syncFirstContactAction() {
+        $("#stage-first-contact").hidden=!(needsFirstContact($("#detail-status").value)
+          && !$("#detail-status").disabled && !$("#follow-first-contact").disabled);
+      }
+      $("#detail-status").addEventListener("change",syncFirstContactAction);
+      $("#stage-first-contact").onclick=()=>{
+        if(!needsFirstContact($("#detail-status").value) || $("#follow-first-contact").disabled)return;
+        showInquiryWorkflow("followup");
+        $("#follow-first-contact-wrap").scrollIntoView({block:"center",behavior:"smooth"});
+        $("#follow-first-contact").focus({preventScroll:true});
+      };
       function showInquiryWorkflow(action="followup") {
         if(action==="stage"&&$("#detail-status").disabled){toast(currentInquiry?.invalid_review_status==="pending"?"无效申请审核中，阶段暂不可修改；可记录跟进":currentInquiry?.validity!=="valid"?"有效性待确认，阶段暂不可修改；可记录跟进":"当前账号不可修改阶段");return;}
         setDetailTab("followup");
         $("#detail-followup-form").hidden=action==="stage";
         $("#detail-stage-editor").hidden=action!=="stage";
-        if(action==="stage")$("#detail-stage-editor").open=true;
+        if(action==="stage"){$("#detail-stage-editor").open=true;syncFirstContactAction();}
         const target=action==="stage"?$("#detail-status"):$("#follow-content");
         const anchor=action==="stage"?target:$("#detail-followup-editor");
         anchor.scrollIntoView({block:"start",behavior:"smooth"});
@@ -8616,7 +8632,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
           return;
         }
         if (update.status === "contacted" && !currentInquiry.first_valid_contact_at && !["contacted","quoted","sample_sent","negotiating","won","lost"].includes(currentInquiry.status)) {
-          toast("进入已联系前，必须先完成首次有效联系");
+          toast("请先保存首次有效联系记录，再更新为已联系");
           button.disabled = false;
           return;
         }

@@ -98,3 +98,13 @@ test('registration trend deduplicates companies across owners and uses Beijing d
  assert.equal(months.length,12);
  assert.equal(months.at(-1).count,2);
 });
+
+test('customer follow-up uses writable records and titles use verified origin', async()=>{
+ const {customerFollowupTargets,customerRecordTitle}=await import('../assets/customer-directory.mjs');
+ const own={id:'own',owner_id:'me',inquiry_no:311,title:'Quality Door',source:'website'};
+ const other={id:'other',owner_id:'other',inquiry_no:312,title:'Company'};
+ assert.deepEqual(customerFollowupTargets({inquiries:[other,own]},row=>row.owner_id==='me'),[own]);
+ assert.equal(customerRecordTitle(own,'personal'),'商机 #000311 · Quality Door');
+ assert.equal(customerRecordTitle(own,'official'),'官方询盘 #000311 · Quality Door');
+ assert.match(customerRecordTitle(own),/^客户记录 /);
+});

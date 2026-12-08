@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 for(const file of ['index.html','grace.html']){
  const html=fs.readFileSync(new URL('../'+file,import.meta.url),'utf8');
- const source=html.slice(html.indexOf('      function showInquiryWorkflow('),html.indexOf('      async function openInquiryDetail(id)'));
+ const source=html.slice(html.indexOf('      function showInquiryWorkflow('),html.indexOf('      async function openInquiryDetail('));
  test(file+' workflow entry waits for the requested inquiry and respects disabled controls',async()=>{
   const calls=[],fields=new Map();
   const $=key=>{if(!fields.has(key))fields.set(key,{disabled:false,classList:{contains:()=>false},scrollIntoView:()=>calls.push(['scroll',key]),focus:()=>calls.push(['focus',key]),addEventListener:()=>{}});return fields.get(key)};

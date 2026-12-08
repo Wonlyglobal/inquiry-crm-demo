@@ -832,6 +832,9 @@
       .customer-core-sort { width:auto; min-width:132px; }
       .customer-core-card { min-width:0; padding:18px; border:1px solid var(--line); border-radius:22px; background:rgba(255,255,255,.86); box-shadow:var(--shadow-soft); }
       .customer-core-card header { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; margin-bottom:12px; }
+      .customer-registration-trend { grid-column:1/-1; }
+      .customer-registration-trend svg { width:100%; display:block; color:var(--muted); max-height:260px; }
+      .customer-registration-trend [data-trend-point]:focus { outline:2px solid var(--green); }
       .customer-core-card h3 { margin:0; font-size:17px; }
       .customer-core-card p { margin:4px 0 0; color:var(--muted); font-size:12px; }
       .customer-core-list { display:grid; gap:8px; align-content:start; }
@@ -2862,7 +2865,7 @@ import {recoveryIntent,recoveryRedirect,cleanRecoveryUrl,observePasswordRecovery
       import {receiptIndex,ledgerItems} from './assets/dashboard-inquiry-ledger.mjs?v=20261202-coverage1-20261202-compact1';
       import {mountActionCharts,buildActionCharts} from "./assets/dashboard-action-charts.mjs?v=20261204-privacy1-compact1-20261201-useful9";
       import {officialInquiryRows,inquiryOrigins} from './assets/official-inquiries.mjs?v=20261104-directory1';
-      import {buildCustomerDirectory,mountCustomerDirectory} from './assets/customer-directory.mjs?v=20261208-pending1';
+      import {buildCustomerDirectory,mountCustomerDirectory} from './assets/customer-directory.mjs?v=20261208-trend1';
       import {createRealtimeClient} from './assets/agent-realtime-client.mjs?v=20261019-connect3';
       import { mountConversation } from './assets/agent-conversation.mjs?v=20261203-quiz-retry';
       import { crmLiveAnswer } from './assets/agent-crm-live.mjs?v=20261203-question-scope1';

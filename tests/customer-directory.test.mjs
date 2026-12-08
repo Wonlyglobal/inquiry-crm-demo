@@ -85,3 +85,16 @@ test('returning from customer followup refreshes current directory once without 
 test('authorized pending personal imports appear without inventing an owner or admitting unknown official rows',()=>{const pending=make('imported',null,{contact_id:'new-contact',status:'pending_assignment',validity:'pending'});const unknown=make('unconfirmed-official',null);const before=JSON.stringify([pending,unknown]);const rows=buildCustomerDirectory([pending,unknown],[{id:'new-contact',full_name:'原联系人'}],people,new Map([['imported','personal'],['unconfirmed-official','official']]));assert.equal(rows.length,1);assert.equal(rows[0].ownerName,'');assert.equal(rows[0].ownerId,'__unassigned__');assert.deepEqual(rows[0].sourceKeys,['personal']);assert.equal(rows[0].contacts[0].id,'new-contact');assert.equal(rows[0].inquiries[0].owner_id,null);assert.equal(rows[0].inquiries[0].validity,'pending');assert.equal(JSON.stringify([pending,unknown]),before);assert.equal(filterCustomerDirectory(rows,{owner:'__unassigned__'}).length,1);});
 
 test('customer loader fetches provenance and contact metadata for pending imports as well as assigned customers',async()=>{const r=await runCustomerLoader({includePending:true});assert.equal(r.rendered[0][2].length,602);assert.equal(r.rendered[0][1].length,602);assert.equal(r.rendered[0][4].get('pending-import'),'personal');assert.ok(r.rendered[0][1].some(x=>x.id==='pending-contact'));});
+
+test('registration trend deduplicates companies across owners and uses Beijing date boundaries',async()=>{
+ const {customerRegistrationTrend}=await import('../assets/customer-directory.mjs');
+ const row=(id,created_at,firstSource)=>({company:{id},firstSource,inquiries:[{id,created_at}]});
+ const rows=[row('a','2026-12-07T15:59:59Z','official'),row('a','2026-12-07T16:00:00Z','personal'),row('b','2026-12-07T16:00:00Z','referral'),row('c','2026-12-08T10:00:00Z','official')];
+ const now=Date.parse('2026-12-08T09:00:00Z');
+ const days=customerRegistrationTrend(rows,'7',now);
+ assert.equal(days.length,7);
+ assert.deepEqual(days.slice(-2),[{label:'2026-12-07',count:1,sources:{official:1}},{label:'2026-12-08',count:1,sources:{referral:1}}]);
+ const months=customerRegistrationTrend(rows,'12m',now);
+ assert.equal(months.length,12);
+ assert.equal(months.at(-1).count,2);
+});

@@ -21,7 +21,7 @@ test('unsupported lead filters never imply lead zero, and selected member exclud
  const result=buildActionCharts({profiles,scope:{...scope,sales:'s',product:'door'},inquiries:[row('unassigned',{owner_id:null,product_category:'door'}),row('a',{product_category:'door'})],leads:[{id:'l',sales_id:'s',recorded_at:'2026-11-02'}],now});
  assert.equal(result.leadFilterUnsupported,true);assert.equal(result.distribution.length,1);assert.equal(result.distribution[0].lead.length,0);
 });
-class N{constructor(tag){this.tag=tag;this.children=[];this.style={};this.classList={add(){}}}append(...x){this.children.push(...x)}replaceChildren(...x){this.children=x}setAttribute(k,v){this[k]=v}}
+class N{constructor(tag){this.tag=tag;this.children=[];this.style={};this.classList={add(){}}}append(...x){this.children.push(...x)}insertBefore(n,b){this.children.splice(this.children.indexOf(b),0,n)}replaceChildren(...x){this.children=x}setAttribute(k,v){this[k]=v}}
 const walk=n=>[n,...n.children.flatMap(walk)];
 test('real controller rejects stale async results, renders safe text and opens exact detail IDs only on user click',async()=>{
  const old=globalThis.document;globalThis.document={createElement:t=>new N(t),createElementNS:(_,t)=>new N(t)};
@@ -88,4 +88,29 @@ test('country product chips open only exact same-country same-provenance records
 });
 test('regional pie precedes country detail and exact sector drilldown never mixes provenance',async()=>{
  const old=globalThis.document;globalThis.document={createElement:t=>new N(t),createElementNS:(_,t)=>new N(t)};try{const host=new N('main'),controller=mountActionCharts(host,{getScope:()=>scope,load:async()=>({profiles,history:[],leads:[],inquiries:[row('middle',{target_country:'Saudi Arabia'}),row('europe',{target_country:'波兰'}),row('personal',{target_country:'Saudi Arabia'})],origins:new Map([['middle','official'],['europe','official'],['personal','personal']])})});await controller.refresh();walk(host).find(n=>n['aria-label']==='国家分布').onclick();const regional=walk(host).find(n=>n.className?.includes('regional-share')&&n.tag==='section'&&!n.hidden);assert.equal(regional.hidden,false);const sector=walk(regional).find(n=>n['aria-label']==='官方询盘 中东 1条 50.0%，查看区域明细');assert.ok(sector);sector.onclick();const detail=walk(host).find(n=>n.className==='action-chart-detail');assert.ok(walk(detail).some(n=>n.tag==='td'&&n.textContent==='middle'));assert.equal(walk(detail).some(n=>n.tag==='td'&&n.textContent==='personal'),false);const select=walk(regional).find(n=>n['aria-label']==='区域占比来源类型');select.value='个人商机';select.onchange();assert.ok(walk(regional).some(n=>n['aria-label']==='个人商机 中东 1条 100.0%，查看区域明细'));await controller.refresh();assert.equal(walk(host).find(n=>n['aria-label']==='区域占比来源类型').value,'个人商机')}finally{globalThis.document=old}
+});
+
+test('distribution date controls keep Beijing boundaries, table and drill-down aligned',async()=>{
+ const old=globalThis.document;
+ globalThis.document={createElement:t=>new N(t),createElementNS:(_,t)=>new N(t)};
+ try{
+  const host=new N('main'),opened=[];
+  const inquiries=[row('before',{created_at:'2026-11-01T15:59:59.999Z'}),row('start',{created_at:'2026-11-01T16:00:00Z'}),row('end',{created_at:'2026-11-02T15:59:59.999Z'}),row('after',{created_at:'2026-11-02T16:00:00Z'})];
+  const controller=mountActionCharts(host,{getScope:()=>scope,load:async()=>({profiles,inquiries,origins:new Map(inquiries.map(r=>[r.id,'official'])),leads:[],history:[]}),onInquiry:id=>opened.push(id)});
+  await controller.refresh();
+  const panel=walk(host).find(n=>n.className==='action-chart-card owner-distribution');
+  const [from,to]=walk(panel).filter(n=>n.type==='date');
+  const count=()=>walk(panel).find(n=>n.className==='owner-count owner-count-official');
+  assert.equal(count().textContent,'4');
+  from.value=to.value='2026-11-02';from.onchange();
+  assert.equal(count().textContent,'2');
+  walk(panel).find(n=>n.textContent==='查看表格').onclick();
+  count().onclick();
+  walk(host).filter(n=>n.textContent==='查看商机').forEach(n=>n.onclick());
+  assert.deepEqual(opened,['start','end']);
+  to.value='2026-11-01';to.onchange();
+  assert.equal(count().textContent,'2');
+  walk(panel).find(n=>n.textContent==='恢复看板周期').onclick();
+  assert.equal(count().textContent,'4');
+ }finally{globalThis.document=old}
 });

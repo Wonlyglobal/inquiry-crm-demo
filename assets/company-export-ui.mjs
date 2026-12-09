@@ -9,37 +9,92 @@ export async function mountCompanyExportButton({client,anchor,openModal,escapeHt
  let initial;try{initial=await call('list')}catch{return}
  if(!initial?.enabled)return;
  const button=document.createElement('button');button.id='company-export-open';button.type='button';button.className=anchor.classList.contains('hidden')?'ghost hidden':'ghost';button.textContent='全范围导出 / 审批';anchor.parentElement.insertBefore(button,anchor);
- let readyFile=null;
+ let readyFile=null,downloadRequested=false;
  const saveWorkbook=file=>{
   if(typeof file?.csv!=='string'||!file.csv.trim())throw Error('导出服务未返回数据，请联系管理员核对领取记录。');
   const bytes=companyExportXlsx(file.csv);
   if(!bytes.byteLength)throw Error('Excel 生成失败，请联系管理员核对领取记录。');
   const blob=new Blob([bytes],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
   if(readyFile)URL.revokeObjectURL(readyFile.url);
+  downloadRequested=false;
   readyFile={filename:file.filename.replace(/\.csv$/i,'.xlsx'),url:URL.createObjectURL(blob)};
  };
  const showReady=()=>{
   const host=document.getElementById('company-export-message');
   if(!readyFile||!host)return;
-  host.textContent='Excel 已生成。请点击下载并在浏览器下载列表查看文件。 ';
+  host.textContent=downloadRequested?'已请求浏览器下载。请在下载列表查看，未出现文件时可重新下载。 ':'Excel 已生成。 ';
   const link=document.createElement('a');
   link.href=readyFile.url;
   link.download=readyFile.filename;
   link.className='primary';
-  link.textContent='下载 Excel';
+  link.textContent=downloadRequested?'重新下载 Excel':'下载 Excel';
+  link.onclick=()=>{downloadRequested=true;host.firstChild.textContent='已请求浏览器下载。请在下载列表查看，未出现文件时可重新下载。 ';link.textContent='重新下载 Excel';};
   host.appendChild(link);
+  if(!downloadRequested)link.click();
  };
  const counts=x=>Object.entries(x||{}).map(([k,n])=>`${labels[k]||k} ${n}`).join(' · ');
  async function show(){
   openModal('客户全范围导出','<p role="status">正在读取授权和导出记录…</p>');
   let data;try{data=await call('list')}catch(e){openModal('客户全范围导出',`<p role="alert">${esc(e.message)}</p><p id="company-export-message" role="status"></p>`);showReady();return}
   if(!data.enabled){openModal('客户全范围导出','<p>当前授权已撤销。</p>');return}
-  openModal('客户全范围导出',`<p id="company-export-message" role="status"></p><p class="hint">Excel仅含一张“国际工程管控表”，按项目/商机逐条展示，沿用指定模板30列并增加预计金额和币种。无商机线索及客户单独保留，未知合同字段留空；不含六张明细表。全公司生产资料，保留原账号角色。${data.direct?'当前账号已获直接导出授权，无需审批；导出仍逐次留痕。':data.auto_approve?'本账号的新申请按项目负责人授权自动通过，10分钟内可领取一次，逐次记录用途和领取情况。':'指定李铧燕审批后10分钟内可领取一次。'}日期按北京时间：客户/联系人/商机/跟进/报价按创建日期，线索按录入日期。留空为全历史。不含测试、回收站、银行证件密钥专用字段、附件及原邮件。导出人须核对跟进自由文本，避免带出不应分享的敏感内容。</p>${data.requester?`<form id="company-export-request"><fieldset><legend>导出类别</legend>${Object.entries(labels).map(([k,n])=>`<label style="display:inline-flex;gap:6px;margin:8px"><input type="checkbox" name="kind" value="${k}" checked>${n}</label>`).join('')}</fieldset><div class="detail-grid"><label>开始日期<input class="input" type="date" name="from"></label><label>结束日期<input class="input" type="date" name="to"></label></div><label>导出用途<textarea name="reason" class="input" maxlength="1000" required></textarea></label><button type="submit" class="primary">${data.direct?'直接导出':data.auto_approve?'申请导出（自动通过）':'申请导出'}</button><p role="status"></p></form>`:''}<h3>申请、审批及领取记录</h3><button type="button" class="ghost" id="company-export-refresh">刷新记录</button><div class="dashboard-table-scroll company-export-records"><table><thead><tr><th>申请 / 用途</th><th>范围与数量</th><th>状态</th><th>操作</th></tr></thead><tbody>${data.requests.map(r=>`<tr><td>${esc(r.id.slice(0,8))}<br>${esc(r.purpose)}<br>${esc(exportDisplayTime(r.created_at))}<details><summary>查看处理记录</summary>${(r.events||[]).map(e=>`<p>${esc(exportDisplayTime(e.at))} · ${esc(e.actor||'系统')} · ${esc(exportEventLabels[e.action]||e.action)}<br>${esc(e.reason)}</p>`).join('')}</details></td><td>${esc(counts(r.counts))}<br>${esc(r.date_from||'全历史')} — ${esc(r.date_to||'至今')}</td><td>${esc(r.authorization_changed&&['pending','approved'].includes(r.status)?'授权已更新，请重新申请':r.auto_approved&&r.status==='approved'?'自动通过 · 待领取':r.direct_download&&r.status==='approved'?'直接导出待领取':states[r.status]||r.status)}</td><td>${r.can_approve&&r.status==='pending'?`<button class="ghost" data-preview="${esc(r.id)}">核对并审批</button>`:''}${r.can_download&&r.status==='approved'?`<button type="button" class="primary" data-download="${esc(r.id)}">领取Excel一次</button>`:''}${!r.authorization_changed&&['pending','approved'].includes(r.status)?`<button class="ghost" data-revoke="${esc(r.id)}">撤回</button>`:''}</td></tr>`).join('')||'<tr><td colspan="4">暂无申请</td></tr>'}</tbody></table></div>`);
+  const authorization=data.direct?'当前账号已获直接导出授权，无需审批；导出仍逐次留痕。':data.auto_approve?'本账号的新申请按项目负责人授权自动通过，10分钟内可领取一次，逐次记录用途和领取情况。':'指定李铧燕审批后10分钟内可领取一次。';
+  const records=data.requests.map(r=>`
+   <article class="import-history-card">
+    <div class="import-history-file">
+     <span class="import-history-icon" aria-hidden="true">XLSX</span>
+     <div><div class="import-history-name">${esc(r.purpose||'客户导出')}</div>
+      <div class="import-history-meta">${esc(r.id.slice(0,8))} · ${esc(exportDisplayTime(r.created_at))}</div>
+     </div>
+    </div>
+    <div class="import-history-foot">
+     <div class="import-history-counts"><span>${esc(r.authorization_changed&&['pending','approved'].includes(r.status)?'授权已更新，请重新申请':r.auto_approved&&r.status==='approved'?'自动通过 · 待领取':r.direct_download&&r.status==='approved'?'直接导出待领取':states[r.status]||r.status)}</span></div>
+     <div class="import-history-actions">${r.can_approve&&r.status==='pending'?`<button class="ghost" data-preview="${esc(r.id)}">核对并审批</button>`:''}${r.can_download&&r.status==='approved'?`<button type="button" class="primary" data-download="${esc(r.id)}">下载 Excel</button>`:''}${!r.authorization_changed&&['pending','approved'].includes(r.status)?`<button class="ghost" data-revoke="${esc(r.id)}">撤回</button>`:''}</div>
+    </div>
+    <p data-claim-status role="status"></p>
+    <p class="company-export-range">${esc(r.date_from||'全历史')} — ${esc(r.date_to||'至今')} · ${esc(counts(r.counts))}</p>
+    <details><summary>查看处理记录</summary>${(r.events||[]).map(e=>`<p>${esc(exportDisplayTime(e.at))} · ${esc(e.actor||'系统')} · ${esc(exportEventLabels[e.action]||e.action)}<br>${esc(e.reason)}</p>`).join('')}</details>
+   </article>`).join('');
+  openModal('客户全范围导出',`
+   <section id="company-export-workbench">
+    <div id="company-export-message" role="status"></div>
+    ${data.requester?`
+     <form id="company-export-request" class="import-history-card">
+      <p class="company-export-authorization">${authorization}</p>
+      <fieldset><legend>导出类别</legend><div class="company-export-options">${Object.entries(labels).map(([key,name])=>`<label><input type="checkbox" name="kind" value="${key}" checked>${name}</label>`).join('')}</div></fieldset>
+      <div class="company-export-dates">
+       <label>开始日期<input class="input" type="date" name="from"></label>
+       <label>结束日期<input class="input" type="date" name="to"></label>
+      </div>
+      <label>导出用途<textarea name="reason" class="input" maxlength="1000" required></textarea></label>
+      <details><summary>导出范围与权限</summary><p>Excel 含一张「国际工程管控表」，按项目或商机逐条展示，保留无商机的线索和客户。未知合同字段留空。</p><p>日期按北京时间。线索按录入日期，其余按创建日期。日期留空为全历史。不含测试、回收站、银行证件密钥专用字段、附件及原邮件。导出前请核对跟进文本中的敏感内容。</p></details>
+      <button type="submit" class="primary">${data.direct?'直接导出':data.auto_approve?'申请导出（自动通过）':'申请导出'}</button><p role="status"></p>
+     </form>`:''}
+    <div class="company-export-history-head"><h3>导出记录</h3><button type="button" class="ghost" id="company-export-refresh">刷新记录</button></div>
+    <div class="company-export-history">${records||'<p>暂无导出记录</p>'}</div>
+   </section>`);
   document.getElementById('company-export-refresh').onclick=()=>show();
   const form=document.getElementById('company-export-request');
-  if(form)form.onsubmit=async e=>{e.preventDefault();const b=form.querySelector('button');b.disabled=true;try{const f=new FormData(form);const created=await call('request',{categories:f.getAll('kind'),from:f.get('from'),to:f.get('to'),reason:f.get('reason')});if(created.direct){const file=await call('download',{id:created.id});saveWorkbook(file);showReady()}await show()}catch(err){form.querySelector('[role=status]').textContent=err.message;b.disabled=false}};
+  if(form)form.onsubmit=async e=>{e.preventDefault();const b=form.querySelector('button');b.disabled=true;const status=form.querySelector('[role=status]');status.textContent='正在处理导出申请…';try{const f=new FormData(form);const created=await call('request',{categories:f.getAll('kind'),from:f.get('from'),to:f.get('to'),reason:f.get('reason')});if(created.direct){status.textContent='正在生成 Excel，请稍候。';const file=await call('download',{id:created.id});saveWorkbook(file);showReady()}await show()}catch(err){form.querySelector('[role=status]').textContent=err.message;b.disabled=false}};
   for(const b of document.querySelectorAll('[data-preview]'))b.onclick=()=>preview(b.dataset.preview);
-  for(const b of document.querySelectorAll('[data-download]'))b.onclick=async event=>{event?.preventDefault();b.disabled=true;try{const file=await call('download',{id:b.dataset.download});saveWorkbook(file);showReady();await show()}catch(e){document.getElementById('company-export-message').textContent=e.message;b.disabled=false}};
+  for(const b of document.querySelectorAll('[data-download]'))b.onclick=async event=>{
+   event?.preventDefault();
+   if(b.disabled)return;
+   const label=b.textContent;
+   b.disabled=true;
+   b.textContent='正在生成…';
+   const status=b.closest?.('article')?.querySelector('[data-claim-status]');
+   if(status)status.textContent='正在生成 Excel，请稍候。';
+   try{
+    const file=await call('download',{id:b.dataset.download});
+    saveWorkbook(file);
+    await show();
+    document.querySelector?.('#company-export-message a[download]')?.focus();
+   }catch(error){
+    (status||document.getElementById('company-export-message')).textContent='下载未完成：'+error.message;
+    b.textContent=label;
+    b.disabled=false;
+   }
+  };
   for(const b of document.querySelectorAll('[data-revoke]'))b.onclick=()=>review(b.dataset.revoke,'revoke');
   showReady();
  }

@@ -131,12 +131,15 @@
       #company-export-workbench form,#company-export-workbench .company-export-history{display:grid;gap:12px}
       #company-export-workbench form>label,#company-export-workbench .company-export-dates label{display:grid;gap:4px;min-width:0}
       #company-export-workbench form .input{box-sizing:border-box;width:100%;min-width:0}
+      #company-export-workbench form [data-export-other][hidden]{display:none}
       #company-export-workbench form button{justify-self:start}
       #company-export-workbench fieldset{border:0;padding:0;margin:0;min-width:0}
       #company-export-workbench legend{padding:0;margin-bottom:6px;font-weight:700}
       .company-export-options{display:flex;flex-wrap:wrap;gap:8px}
       .company-export-options label{display:flex;align-items:center;gap:7px;padding:5px 10px;border:1px solid var(--line);border-radius:9px;background:var(--soft)}
       .company-export-options input{accent-color:var(--brand)}
+      .company-export-periods{display:grid;gap:6px}
+      #company-export-workbench .company-export-periods button{justify-self:auto}
       .company-export-dates{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
       .company-export-history-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:20px 0 12px}
       .company-export-history-head h3,#company-export-workbench p{margin:0}
@@ -3020,7 +3023,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         // DeepSeek analysis can legitimately take longer than an ordinary mutation.
         // Keep the client timeout above the Edge Function's model timeout so
         // the UI receives the structured result instead of a FunctionsFetchError.
-        const timeoutMs = retryable ? 12000 : /\/rpc\/(?:commit|preview)_customer_table_import(?:\?|$)/.test(requestUrl) ? 120000 : requestUrl.includes("/functions/v1/company-research-partial") ? 150000 : requestUrl.includes("/functions/v1/inquiry-qualification-ai") ? 60000 : requestUrl.includes("/functions/v1/email-intake-ai") ? 50000 : 20000;
+        const timeoutMs = retryable ? 12000 : /\/rpc\/company_export_workspace(?:\?|$)/.test(requestUrl) ? 90000 : /\/rpc\/(?:commit|preview)_customer_table_import(?:\?|$)/.test(requestUrl) ? 120000 : requestUrl.includes("/functions/v1/company-research-partial") ? 150000 : requestUrl.includes("/functions/v1/inquiry-qualification-ai") ? 60000 : requestUrl.includes("/functions/v1/email-intake-ai") ? 50000 : 20000;
         let lastError;
         for (let attempt = 1; attempt <= attempts; attempt += 1) {
           const controller = new AbortController();
@@ -3394,7 +3397,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         $("#app").classList.remove("hidden");
         $("#ai-assistant-open").classList.remove("hidden");
         $("#user-name").textContent = profile.full_name;
-        void import('./assets/company-export-ui.mjs?v=20261209-expiry1').then(({mountCompanyExportButton})=>mountCompanyExportButton({client:supabase,anchor:$('#customer-import'),openModal:openDashboardModal,escapeHtml:esc,saveFile:(filename,text)=>{const url=URL.createObjectURL(new Blob([text],{type:filename.endsWith('.xlsx')?'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet':'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}})).catch(()=>{});
+        void import('./assets/company-export-ui.mjs?v=20261209-dates1').then(({mountCompanyExportButton})=>mountCompanyExportButton({client:supabase,anchor:$('#customer-import'),openModal:openDashboardModal,escapeHtml:esc,saveFile:(filename,text)=>{const url=URL.createObjectURL(new Blob([text],{type:filename.endsWith('.xlsx')?'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet':'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}})).catch(()=>{});
         $("#user-role").textContent = (profile.job_title || roleNames[profile.role] || profile.role) + (crmReadOnly ? " · 市场部只读" : "");
         applyReadOnlyControls();
         setMemberAvatar($("#avatar"), profile, "王");

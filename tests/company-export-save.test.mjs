@@ -8,13 +8,15 @@ test('one authorized claim exposes an explicit local save link and keeps it when
  const make=()=>({appendChild(a){downloads.push(a);this.firstChild={textContent:this.textContent}},click(){saved.push(this);this.onclick?.()},remove(){},textContent:'',className:''});
  const downloadButton={dataset:{download:'request'},disabled:false};
  globalThis.document={body:{appendChild(){}},getElementById:id=>ids.get(id)||null,createElement:()=>make(),querySelectorAll:sel=>sel==='[data-download]'?[downloadButton]:[]};
- const data={enabled:true,requester:false,requests:[{id:'request',counts:{},status:'approved',can_download:true,events:[]}]};
+ const data={enabled:true,requester:false,requests:[{id:'request',counts:{},status:'approved',can_download:true,events:[]},{id:'expired',counts:{},status:'approved',can_download:true,download_expires_at:'2020-01-01T00:00:00Z',events:[]}]};
  try{
  await mountCompanyExportButton({client:{async rpc(_,args){if(args.action==='download'){claims++;if(failClaim)return {error:{message:'领取失败'}};return {data:{filename:'monthly.csv',csv:'类别,记录ID,字段,值,导出追踪标识\n'}}}return {data}}},anchor:{classList:{contains:()=>false},parentElement:{insertBefore:b=>{open=b}}},escapeHtml:String,saveFile:(...x)=>saved.push(x),openModal:(_,html)=>{markup=html;ids.set('company-export-refresh',make());ids.set('company-export-message',make())}});
  await open.onclick();
  assert.match(markup,/<article class="import-history-card">/);
  assert.match(markup,/<div class="import-history-actions">.*data-download="request"/);
  assert.doesNotMatch(markup,/<table/);
+ assert.match(markup,/已过期，请重新申请/);
+ assert.doesNotMatch(markup,/data-(?:download|revoke)="expired"/);
  await downloadButton.onclick();
  assert.equal(saved.length,0);assert.equal(pickerCalls,0);
  assert.match(ids.get('company-export-message').textContent,/下载未完成：领取失败/);

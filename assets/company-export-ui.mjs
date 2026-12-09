@@ -1,4 +1,4 @@
-import {companyExportXlsx} from './company-export-workbook.mjs?v=20261204-long1';
+import {companyExportXlsx} from './company-export-workbook.mjs?v=20261209-compact1';
 const exportErrorMessage=error=>/请求超时|statement timeout/i.test(error.message)
  ?'导出请求超时。请先刷新导出记录，确认是否已生成申请，再尝试提交。'
  :error.message;
@@ -28,8 +28,8 @@ export async function mountCompanyExportButton({client,anchor,openModal,escapeHt
  const button=document.createElement('button');button.id='company-export-open';button.type='button';button.className=anchor.classList.contains('hidden')?'ghost hidden':'ghost';button.textContent='全范围导出 / 审批';anchor.parentElement.insertBefore(button,anchor);
  let readyFile=null,downloadRequested=false;
  const saveWorkbook=file=>{
-  if(typeof file?.csv!=='string'||!file.csv.trim())throw Error('导出服务未返回数据，请联系管理员核对领取记录。');
-  const bytes=companyExportXlsx(file.csv);
+  if(!file?.records&&(typeof file?.csv!=='string'||!file.csv.trim()))throw Error('导出服务未返回数据，请联系管理员核对领取记录。');
+  const bytes=companyExportXlsx(file.records?file:file.csv);
   if(!bytes.byteLength)throw Error('Excel 生成失败，请联系管理员核对领取记录。');
   const blob=new Blob([bytes],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
   if(readyFile)URL.revokeObjectURL(readyFile.url);
@@ -144,7 +144,7 @@ export async function mountCompanyExportButton({client,anchor,openModal,escapeHt
     created=await call('request',{categories:fields.getAll('kind'),from:fields.get('from'),to:fields.get('to'),reason:purpose==='other'?fields.get('otherReason'):purpose});
     if(created.direct){
      status.textContent='申请已生成，正在生成 Excel，请稍候。';
-     const file=await call('download',{id:created.id});
+     const file=await call('download',{id:created.id,format:'xlsx_snapshot'});
      saveWorkbook(file);
      showReady();
     }
@@ -168,7 +168,7 @@ export async function mountCompanyExportButton({client,anchor,openModal,escapeHt
    const status=b.closest?.('article')?.querySelector('[data-claim-status]');
    if(status)status.textContent='正在生成 Excel，请稍候。';
    try{
-    const file=await call('download',{id:b.dataset.download});
+    const file=await call('download',{id:b.dataset.download,format:'xlsx_snapshot'});
     saveWorkbook(file);
     await show();
     document.querySelector?.('#company-export-message a[download]')?.focus();

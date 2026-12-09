@@ -16,9 +16,9 @@ test('all six categories use production-only snapshots, no raw mail, attachment 
  assert.match(sql,/attribution_correction_id is null/);assert.match(sql,/merged_into_id is null/);assert.match(sql,/is_test_data/);
  assert.match(sql,/20MB/);assert.match(sql,/private.crm_export_csv_cell/);assert.match(sql,/status='consumed'/);
 });
-test('UI only saves server approved CSV and escapes every preview',()=>{
+test('UI only saves server approved snapshot or CSV and escapes every preview',()=>{
  assert.match(ui,/client.rpc\('company_export_workspace'/);assert.match(ui,/if\(!initial\?\.enabled\)return/);
- assert.match(ui,/companyExportXlsx\(file.csv\)/);
+ assert.match(ui,/companyExportXlsx\(file.records\?file:file.csv\)/);
  assert.match(ui,/esc\(JSON.stringify\(rows,null,2\)\)/);
  assert.doesNotMatch(ui,/localStorage|signInWithPassword|service_role|\.from\(/);
 });

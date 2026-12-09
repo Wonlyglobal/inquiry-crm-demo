@@ -10,7 +10,7 @@ test('one authorized claim exposes an explicit local save link and keeps it when
  globalThis.document={body:{appendChild(){}},getElementById:id=>ids.get(id)||null,createElement:()=>make(),querySelectorAll:sel=>sel==='[data-download]'?[downloadButton]:[]};
  const data={enabled:true,requester:false,requests:[{id:'request',counts:{},status:'approved',can_download:true,events:[]},{id:'expired',counts:{},status:'approved',can_download:true,download_expires_at:'2020-01-01T00:00:00Z',events:[]}]};
  try{
- await mountCompanyExportButton({client:{async rpc(_,args){if(args.action==='download'){claims++;if(failClaim)return {error:{message:'领取失败'}};return {data:{filename:'monthly.csv',csv:'类别,记录ID,字段,值,导出追踪标识\n'}}}return {data}}},anchor:{classList:{contains:()=>false},parentElement:{insertBefore:b=>{open=b}}},escapeHtml:String,saveFile:(...x)=>saved.push(x),openModal:(_,html)=>{markup=html;ids.set('company-export-refresh',make());ids.set('company-export-message',make())}});
+ await mountCompanyExportButton({client:{async rpc(_,args){if(args.action==='download'){claims++;assert.equal(args.args.format,'xlsx_snapshot');if(failClaim)return {error:{message:'领取失败'}};return {data:{filename:'monthly.xlsx',records:{opportunities:[{id:'op',title:'测试工作簿',quantity:0}]},trace:'synthetic trace'}}}return {data}}},anchor:{classList:{contains:()=>false},parentElement:{insertBefore:b=>{open=b}}},escapeHtml:String,saveFile:(...x)=>saved.push(x),openModal:(_,html)=>{markup=html;ids.set('company-export-refresh',make());ids.set('company-export-message',make())}});
  await open.onclick();
  assert.match(markup,/<article class="import-history-card">/);
  assert.match(markup,/<div class="import-history-actions">.*data-download="request"/);

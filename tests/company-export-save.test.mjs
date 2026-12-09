@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mountCompanyExportButton} from '../assets/company-export-ui.mjs';
+import {exportDateRange,mountCompanyExportButton} from '../assets/company-export-ui.mjs';
 test('one authorized claim exposes an explicit local save link and keeps it when records refresh',async()=>{
  const old=globalThis.document,ids=new Map(),downloads=[],saved=[];let claims=0,open,markup,failClaim=true,pickerCalls=0;
  const oldPicker=globalThis.showSaveFilePicker;
@@ -42,4 +42,12 @@ test('long monthly followups split into lossless continuation rows without repea
  assert.ok(table.rows.length>1);assert.ok(table.rows.every(row=>row.every(v=>String(v).length<=32767)));assert.equal(table.rows.filter(r=>r[9]==='123').length,1);
  const joined=table.rows.map(r=>r[20]).join('');for(let i=0;i<5;i++)assert.ok(joined.includes('第'+i+'条'+('跟进😀'.repeat(2500))));
  assert.ok(companyExportXlsx(text).length>10000);
+});
+
+test('export presets follow the Beijing day and cross month and year boundaries',()=>{
+ const now=new Date('2026-12-08T16:00:00Z');
+ assert.deepEqual(exportDateRange('month',now),['2026-12-01','2026-12-09']);
+ assert.deepEqual(exportDateRange('week',now),['2026-12-03','2026-12-09']);
+ assert.deepEqual(exportDateRange('previous',new Date('2026-12-31T16:00:00Z')),['2026-12-01','2026-12-31']);
+ assert.deepEqual(exportDateRange('clear',now),['','']);
 });

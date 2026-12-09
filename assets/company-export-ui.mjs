@@ -1,10 +1,23 @@
 import {companyExportXlsx} from './company-export-workbook.mjs?v=20261204-long1';
+const exportErrorMessage=error=>/请求超时|statement timeout/i.test(error.message)
+ ?'导出请求超时。请先刷新导出记录，确认是否已生成申请，再尝试提交。'
+ :error.message;
 const labels={customers:'客户公司',contacts:'联系人',opportunities:'商机',followups:'跟进记录',quotations:'报价',leads:'客户线索'};
 const exportEventLabels={requested:'提交申请',auto_authorized:'按授权自动通过',direct_authorized:'直接导出授权',previewed:'核对快照',approve:'人工批准',reject:'驳回',revoke:'撤回',downloaded:'领取文件'};
 const states={pending:'待李铧燕审批',approved:'已批准',rejected:'已驳回',revoked:'已撤回',consumed:'已领取'};
 function exportExpired(request,now=Date.now()){
  const elapsed=value=>value!=null&&Date.parse(value)<=now;
  return elapsed(request.expires_at)||(request.status==='approved'&&elapsed(request.download_expires_at));
+}
+export function exportDateRange(period,now=new Date()){
+ const parts=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(now);
+ const dates=Object.fromEntries(parts.map(({type,value})=>[type,Number(value)]));
+ const {year,month,day}=dates;
+ const iso=(m,d)=>new Date(Date.UTC(year,m-1,d)).toISOString().slice(0,10);
+ if(period==='month')return [iso(month,1),iso(month,day)];
+ if(period==='previous')return [iso(month-1,1),iso(month,0)];
+ if(period==='week')return [iso(month,day-6),iso(month,day)];
+ return ['', ''];
 }
 export function exportDisplayTime(value){if(!value)return '时间待补充';const d=new Date(value);return Number.isFinite(+d)?new Intl.DateTimeFormat('zh-CN',{timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false}).format(d)+'（北京时间）':'时间待核对'}
 export async function mountCompanyExportButton({client,anchor,openModal,escapeHtml:esc,saveFile}){
@@ -69,11 +82,28 @@ export async function mountCompanyExportButton({client,anchor,openModal,escapeHt
      <form id="company-export-request" class="import-history-card">
       <p class="company-export-authorization">${authorization}</p>
       <fieldset><legend>导出类别</legend><div class="company-export-options">${Object.entries(labels).map(([key,name])=>`<label><input type="checkbox" name="kind" value="${key}" checked>${name}</label>`).join('')}</div></fieldset>
+      <div class="company-export-periods">
+       <span>日期范围（北京时间）</span>
+       <div class="import-history-actions">
+        <button type="button" class="ghost" data-export-period="month">本月截至今天</button>
+        <button type="button" class="ghost" data-export-period="previous">上月</button>
+        <button type="button" class="ghost" data-export-period="week">最近 7 天</button>
+        <button type="button" class="ghost" data-export-period="clear">清空日期</button>
+       </div>
+      </div>
       <div class="company-export-dates">
        <label>开始日期<input class="input" type="date" name="from"></label>
        <label>结束日期<input class="input" type="date" name="to"></label>
       </div>
-      <label>导出用途<textarea name="reason" class="input" maxlength="1000" required></textarea></label>
+      <label>导出用途<select name="reason" class="input" required>
+       <option value="">请选择用途</option>
+       <option>客户跟进核对</option>
+       <option>业务交接</option>
+       <option>经营分析</option>
+       <option>数据核对</option>
+       <option value="other">其他</option>
+      </select></label>
+      <label data-export-other hidden>具体用途<textarea name="otherReason" class="input" maxlength="1000" disabled></textarea></label>
       <details><summary>导出范围与权限</summary><p>Excel 含一张「国际工程管控表」，按项目或商机逐条展示，保留无商机的线索和客户。未知合同字段留空。</p><p>日期按北京时间。线索按录入日期，其余按创建日期。日期留空为全历史。不含测试、回收站、银行证件密钥专用字段、附件及原邮件。导出前请核对跟进文本中的敏感内容。</p></details>
       <button type="submit" class="primary">${data.direct?'直接导出':data.auto_approve?'申请导出（自动通过）':'申请导出'}</button><p role="status"></p>
      </form>`:''}
@@ -82,7 +112,50 @@ export async function mountCompanyExportButton({client,anchor,openModal,escapeHt
    </section>`);
   document.getElementById('company-export-refresh').onclick=()=>show();
   const form=document.getElementById('company-export-request');
-  if(form)form.onsubmit=async e=>{e.preventDefault();const b=form.querySelector('button');b.disabled=true;const status=form.querySelector('[role=status]');status.textContent='正在处理导出申请…';try{const f=new FormData(form);const created=await call('request',{categories:f.getAll('kind'),from:f.get('from'),to:f.get('to'),reason:f.get('reason')});if(created.direct){status.textContent='正在生成 Excel，请稍候。';const file=await call('download',{id:created.id});saveWorkbook(file);showReady()}await show()}catch(err){form.querySelector('[role=status]').textContent=err.message;b.disabled=false}};
+  if(form){
+   const purpose=form.elements.namedItem('reason');
+   const other=form.elements.namedItem('otherReason');
+   purpose.onchange=()=>{
+    const custom=purpose.value==='other';
+    other.closest('label').hidden=!custom;
+    other.disabled=!custom;
+    other.required=custom;
+    if(custom)other.focus();
+   };
+   const from=form.elements.namedItem('from');
+   const to=form.elements.namedItem('to');
+   const updateDateValidity=()=>to.setCustomValidity(from.value&&to.value&&from.value>to.value?'结束日期不能早于开始日期。':'');
+   from.oninput=to.oninput=updateDateValidity;
+   for(const preset of form.querySelectorAll('[data-export-period]'))preset.onclick=()=>{
+    [from.value,to.value]=exportDateRange(preset.dataset.exportPeriod);
+    updateDateValidity();
+   };
+  }
+  if(form)form.onsubmit=async event=>{
+   event.preventDefault();
+   const button=form.querySelector('button[type=submit]');
+   const status=form.querySelector('[role=status]');
+   button.disabled=true;
+   status.textContent='正在处理导出申请…';
+   let created;
+   try{
+    const fields=new FormData(form);
+    const purpose=fields.get('reason');
+    created=await call('request',{categories:fields.getAll('kind'),from:fields.get('from'),to:fields.get('to'),reason:purpose==='other'?fields.get('otherReason'):purpose});
+    if(created.direct){
+     status.textContent='申请已生成，正在生成 Excel，请稍候。';
+     const file=await call('download',{id:created.id});
+     saveWorkbook(file);
+     showReady();
+    }
+    await show();
+   }catch(error){
+    status.textContent=created?.direct
+     ?`申请 ${created.id.slice(0,8)} 已生成。Excel 生成或下载出错：${error.message}。请刷新导出记录后查看该申请。`
+     :exportErrorMessage(error);
+    button.disabled=false;
+   }
+  };
   for(const b of document.querySelectorAll('[data-preview]'))b.onclick=()=>preview(b.dataset.preview);
   for(const b of document.querySelectorAll('[data-download]'))b.onclick=async event=>{
    event?.preventDefault();
@@ -100,7 +173,7 @@ export async function mountCompanyExportButton({client,anchor,openModal,escapeHt
     await show();
     document.querySelector?.('#company-export-message a[download]')?.focus();
    }catch(error){
-    (status||document.getElementById('company-export-message')).textContent='下载未完成：'+error.message;
+    (status||document.getElementById('company-export-message')).textContent='下载未完成：'+exportErrorMessage(error);
     b.textContent=label;
     b.disabled=false;
    }

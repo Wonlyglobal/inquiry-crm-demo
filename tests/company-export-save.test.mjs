@@ -15,9 +15,15 @@ test('one authorized claim exposes an explicit local save link and keeps it when
  assert.equal(saved.length,0);assert.equal(pickerCalls,0);
  assert.match(ids.get('company-export-message').textContent,/领取失败/);
  failClaim=false;await downloadButton.onclick();
- assert.equal(claims,2);assert.equal(saved.length,1);assert.equal(saved[0].download,'monthly.xlsx');assert.match(saved[0].href,/^blob:/);assert.match(ids.get('company-export-message').textContent,/已发起Excel下载/);
- await ids.get('company-export-refresh').onclick();assert.equal(claims,2);assert.equal(downloads.at(-1).textContent,'重新保存Excel');
- URL.revokeObjectURL(saved[0].href);
+ assert.equal(claims,2);assert.equal(saved.length,0);assert.equal(pickerCalls,0);
+ const link=downloads.at(-1);
+ assert.equal(link.download,'monthly.xlsx');assert.match(link.href,/^blob:/);
+ const bytes=new Uint8Array(await (await fetch(link.href)).arrayBuffer());
+ assert.ok(bytes.length>4);assert.deepEqual([...bytes.slice(0,4)],[80,75,3,4]);
+ assert.match(ids.get('company-export-message').textContent,/Excel 已生成/);
+ await ids.get('company-export-refresh').onclick();assert.equal(claims,2);
+ assert.equal(downloads.at(-1).textContent,'下载 Excel');assert.equal(downloads.at(-1).href,link.href);
+ URL.revokeObjectURL(link.href);
  }finally{globalThis.document=old;globalThis.showSaveFilePicker=oldPicker}
 });
 import {companyExportXlsx,workbookTables} from '../assets/company-export-workbook.mjs';

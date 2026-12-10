@@ -2868,7 +2868,7 @@
     </script>
     <script type="module">
       import {inquiryOwnerName} from "./assets/inquiry-external-owner.mjs?v=20261207-external1";
-      import {mountCustomerTableImport,customerImportRequestAllowed} from "./assets/customer-table-import.mjs?v=20261208-dashboard-png1";
+      import {mountCustomerTableImport,customerImportRequestAllowed} from "./assets/customer-table-import.mjs?v=20261210-template1";
       import {emptyMemberWorkspace,allowedMemberRoles,memberCreateRequestAllowed,configureMemberRoles} from "./assets/member-account-access.mjs?v=20261203-members1";
 import {readAnswerStream} from './assets/grace-answer-stream.mjs';
 import {recoveryIntent,recoveryRedirect,cleanRecoveryUrl,observePasswordRecovery} from "./assets/password-recovery.mjs?v=20261116-recovery1";
@@ -4928,8 +4928,8 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         if(historyOnly){const tabs=document.createElement("div");tabs.className="customer-import-tabs";tabs.innerHTML='<button type="button" class="detail-tab active" id="customer-import-history-tab" aria-pressed="true">导入记录</button><button type="button" class="detail-tab" id="customer-export-history-tab" aria-pressed="false">导出记录</button>';root.before(tabs);$("#customer-import-history-tab").onclick=()=>openCustomerTableImporter(true);$("#customer-export-history-tab").onclick=()=>{const button=$("#company-export-open");if(button)button.click();else toast("当前账号无导出记录授权");};}
         await mountCustomerTableImport(root,{client:supabase,workspace:customerImportWorkspace,loadXlsx:loadCustomerImportXlsx,historyOnly,onOpen:id=>{$("#dashboard-modal").classList.add("hidden");openInquiryDetail(id)},afterImport:async()=>{await loadCustomerImportWorkspace();if(activeModuleView==="customers")await loadModule("customers");}});
       }
-      const customerImportColumns=["公司名称","联系人","客户邮箱","电话","WhatsApp","国家/地区","来源渠道","渠道明细","需求摘要","产品品类","数量","商机标题","预计金额","币种","预计采购日期"];
-      const customerImportKeys={"客户名称":"company","国家":"country","邮箱":"email","来源":"source","需求简述":"demand","获取日期":"acquired_on","acquired_on":"acquired_on","公司名称":"company","company":"company","客户类型":"company_type","公司类型":"company_type","company_type":"company_type","联系人":"contact","contact":"contact","客户邮箱":"email","email":"email","电话":"phone","phone":"phone","WhatsApp":"whatsapp","whatsapp":"whatsapp","国家/地区":"country","country":"country","来源渠道":"source","source":"source","渠道明细":"source_detail","source_detail":"source_detail","需求摘要":"demand","demand":"demand","产品品类":"product","product":"product","数量":"quantity","quantity":"quantity","商机标题":"title","title":"title","预计金额":"estimated_value","estimated_value":"estimated_value","币种":"currency","currency":"currency","预计采购日期":"expected_purchase_date","expected_purchase_date":"expected_purchase_date"};
+      const customerImportColumns=["公司名称","联系人","客户邮箱（选填）","电话","WhatsApp","国家/地区","来源渠道","渠道明细","需求摘要","产品品类","数量","工程 / 项目名称（商机标题）","预计金额","币种","预计采购日期"];
+      const customerImportKeys={"客户邮箱（选填）":"email","工程 / 项目名称（商机标题）":"title","工程名称":"title","项目名称":"title","工程项目名称":"title","合作方":"company","客户名称":"company","国家":"country","邮箱":"email","来源":"source","需求简述":"demand","获取日期":"acquired_on","acquired_on":"acquired_on","公司名称":"company","company":"company","客户类型":"company_type","公司类型":"company_type","company_type":"company_type","联系人":"contact","contact":"contact","客户邮箱":"email","email":"email","电话":"phone","phone":"phone","WhatsApp":"whatsapp","whatsapp":"whatsapp","国家/地区":"country","country":"country","来源渠道":"source","source":"source","渠道明细":"source_detail","source_detail":"source_detail","需求摘要":"demand","demand":"demand","产品品类":"product","product":"product","数量":"quantity","quantity":"quantity","商机标题":"title","title":"title","预计金额":"estimated_value","estimated_value":"estimated_value","币种":"currency","currency":"currency","预计采购日期":"expected_purchase_date","expected_purchase_date":"expected_purchase_date"};
       function parseCustomerCsv(text){
         const rows=[];let row=[],cell="",quoted=false;
         for(let i=0;i<text.length;i+=1){const char=text[i],next=text[i+1];if(char==='"'&&quoted&&next==='"'){cell+='"';i+=1}else if(char==='"'){quoted=!quoted}else if(char===','&&!quoted){row.push(cell.trim());cell=""}else if((char==='\n'||char==='\r')&&!quoted){if(char==='\r'&&next==='\n')i+=1;row.push(cell.trim());if(row.some(Boolean))rows.push(row);row=[];cell=""}else cell+=char}
@@ -4941,7 +4941,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         if(data.length>500)throw new Error("单次最多导入 500 行，请拆分文件");return data;
       }
       function downloadCustomerImportTemplate(){
-        const example=["示例酒店集团","Maria Garcia","maria@example.com","+34910000000","+34910000000","西班牙","exhibition","2026 Madrid 展会","酒店翻新项目，需要核对防火门五金配置","防火门五金","120 套","Madrid 酒店翻新项目","85000","USD","2026-12-15"];
+        const example=["示例客户公司（酒店集团）","Maria Garcia","maria@example.com","+34910000000","+34910000000","西班牙","exhibition","2026 Madrid 展会","酒店翻新项目，需要核对防火门五金配置","防火门五金","120 套","Madrid 酒店翻新项目","85000","USD","2026-12-15"];
         const csv=`\uFEFF${customerImportColumns.join(",")}\n${example.map(value=>`"${String(value).replaceAll('"','""')}"`).join(",")}\n`;const link=document.createElement("a");link.href=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"}));link.download="CRM客户导入模板.csv";link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000);
       }
       async function previewCustomerImport(file){

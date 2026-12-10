@@ -2017,6 +2017,7 @@
               <input id="legacy-project-import-file" class="hidden" type="file" accept=".xlsx,.xls,.csv" />
               <button id="customer-import-template" class="ghost hidden" type="button">下载客户模板</button>
               <button id="customer-import-history" class="ghost hidden" type="button">导入导出历史</button>
+              <button id="customer-import-batch-purge" class="ghost hidden" type="button">清理 12 月 8 日导入批次</button>
               <button id="customer-import" class="ghost hidden" type="button">导入现有客户</button>
               <input id="customer-import-file" class="hidden" type="file" accept=".csv,text/csv" />
               <button id="operations-settings" class="ghost hidden">区域与分配规则</button><button id="followup-settings" class="ghost hidden">我的跟进默认值</button>
@@ -4999,6 +5000,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         $("#customer-import-template").classList.toggle("hidden",view!=="customers");
         $("#company-export-open")?.classList.toggle("hidden",view!=="customers");
         $("#customer-import-history").classList.toggle("hidden",view!=="customers"||!customerImportWorkspace.can_import);
+        $("#customer-import-batch-purge").classList.toggle("hidden",view!=="customers"||profile?.role!=="owner");
         $("#customer-import").classList.toggle("hidden",view!=="customers"||!["owner","marketing","sales"].includes(profile.role));
         if(view === "legacy-projects" && profile?.role==="owner"){
           supabase.rpc("import_legacy_engineering_projects",{p_rows:[],p_source_file:"capability-check"}).then(({error})=>{
@@ -10180,6 +10182,57 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
       }
       $("#customer-import").onclick=()=>customerImportWorkspace.can_import?openCustomerTableImporter():chooseCustomerImportKind();
       $("#customer-import-history").onclick=()=>openCustomerTableImporter(true);
+      $("#customer-import-batch-purge").onclick=openDec08BatchPurge;
+
+      async function openDec08BatchPurge(){
+        if(profile?.role!=="owner")return;
+        openDashboardModal("清理 12 月 8 日导入批次",`
+          <p>仅处理 2026 年 12 月 8 日指定批次新增的 1,203 条商机。原商机编号、完整阶段历史及背调任务会留存。</p>
+          <p id="customer-batch-purge-status" role="status" aria-live="polite">正在核对生产批次…</p>
+          <form id="customer-batch-purge-form" class="hidden">
+            <label class="field" for="customer-batch-purge-confirm">永久删除后无法从回收站恢复。请输入「永久删除 1203」确认。</label>
+            <input id="customer-batch-purge-confirm" type="text" autocomplete="off" required>
+            <button type="submit" class="danger" disabled>永久删除这批商机</button>
+          </form>
+        `);
+        const status=$("#customer-batch-purge-status");
+        const form=$("#customer-batch-purge-form");
+        const input=$("#customer-batch-purge-confirm");
+        const button=form.querySelector("button");
+        let preview;
+        try{
+          const {data,error}=await supabase.rpc("purge_dec08_imported_opportunities");
+          if(error)throw error;
+          preview=data;
+        }catch(error){
+          status.textContent=`无法核对批次：${error.message||"请关闭窗口后重试"}`;
+          return;
+        }
+        if(preview?.count!==1203||!preview.preview_hash||preview.blocking_dependencies?.length!==0){
+          status.textContent=`当前匹配 ${preview?.count??0} 条，存在范围变化或未处理的关联，请核对审计和批次记录。`;
+          return;
+        }
+        status.textContent=`已核对 ${preview.count} 条商机，将归档 ${preview.stage_history_count} 条阶段历史，保留 ${preview.research_job_count} 条背调任务。`;
+        form.classList.remove("hidden");
+        const confirmation="永久删除 1203";
+        input.oninput=()=>{button.disabled=input.value.trim()!==confirmation;};
+        form.onsubmit=async event=>{
+          event.preventDefault();
+          if(button.disabled||input.value.trim()!==confirmation)return;
+          button.disabled=true;
+          input.disabled=true;
+          status.textContent="正在处理并保存审计…";
+          try{
+            const {data,error}=await supabase.rpc("purge_dec08_imported_opportunities",{expected_preview:preview.preview_hash});
+            if(error)throw error;
+            status.textContent=`实际删除 ${data.deleted} 条商机，归档 ${data.archived_stage_history} 条阶段历史，保留 ${data.retained_research_jobs} 条背调任务。`;
+          }catch(error){
+            status.textContent=`未能确认结果：${error.message||"请重试"}。请关闭窗口后重新核对批次。`;
+          }
+          form.classList.add("hidden");
+        };
+      }
+
       $("#customer-import-file").addEventListener("change",event=>previewCustomerImport(event.target.files?.[0]));
       $("#edit-followup-defaults").onclick=openFollowupPreferences;
       $("#apply-followup-defaults").onclick=applyFollowupPreferences;

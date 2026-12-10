@@ -893,9 +893,10 @@
       .customer-core-item.active { border-color:var(--green); background:var(--soft); box-shadow:inset 0 0 0 1px var(--green); }
       .customer-core-item b,.customer-core-item small { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
       .customer-core-item small { margin-top:3px; color:var(--muted); }
-      .customer-core-pagination { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-top:12px; padding-top:12px; border-top:1px solid var(--line); }
+      .customer-core-pagination { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; margin-top:12px; padding-top:12px; border-top:1px solid var(--line); }
       .customer-core-pagination small { color:var(--muted); }
-      .customer-core-pagination div { display:flex; gap:6px; }
+      .customer-core-pagination div { display:flex; flex-wrap:wrap; gap:6px; }
+      .customer-core-pagination button[hidden] { display:none; }
       .customer-core-pagination button { min-width:34px; min-height:34px; padding:6px 9px; }
       .customer-core-open { margin-top:12px; width:100%; }
       .customer-core-overflow { margin:10px 2px 0; color:var(--muted); font-size:11px; }
@@ -2934,7 +2935,7 @@ import {recoveryIntent,recoveryRedirect,cleanRecoveryUrl,observePasswordRecovery
       import {receiptIndex,ledgerItems} from './assets/dashboard-inquiry-ledger.mjs?v=20261202-coverage1-20261202-compact1';
       import {mountActionCharts,buildActionCharts} from "./assets/dashboard-action-charts.mjs?v=20261209-owner-dates1";
       import {officialInquiryRows,inquiryOrigins} from './assets/official-inquiries.mjs?v=20261104-directory1';
-      import {buildCustomerDirectory,mountCustomerDirectory,customerRecordTitle} from './assets/customer-directory.mjs?v=20261208-opportunity1';
+      import {buildCustomerDirectory,mountCustomerDirectory,customerRecordTitle} from './assets/customer-directory.mjs?v=20261210-pagination1';
       import {createRealtimeClient} from './assets/agent-realtime-client.mjs?v=20261019-connect3';
       import { mountConversation } from './assets/agent-conversation.mjs?v=20261203-quiz-retry';
       import { crmLiveAnswer } from './assets/agent-crm-live.mjs?v=20261203-question-scope1';

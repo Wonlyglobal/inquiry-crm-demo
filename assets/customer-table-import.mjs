@@ -5,8 +5,8 @@ export function readCustomerImportFile(file,{timeoutMs=20000,Reader=globalThis.F
  });
 }
 export const emptyImportWorkspace=()=>({can_import:false,batches:[]});
-export const importFields=[['company','公司名称'],['contact','联系人'],['email','客户邮箱'],['phone','电话'],['whatsapp','WhatsApp'],['country','国家/地区'],['source','来源渠道'],['source_detail','渠道明细'],['demand','需求摘要'],['product','产品品类'],['quantity','数量'],['title','商机标题'],['estimated_value','预计金额'],['currency','币种'],['expected_purchase_date','预计采购日期']];
-const aliases={客户名称:'company',公司:'company',姓名:'contact',联系人姓名:'contact',邮箱:'email',电子邮箱:'email',手机号:'phone',联系电话:'phone',国家:'country',地区:'country',来源:'source',需求:'demand',需求简述:'demand',产品:'product',金额:'estimated_value',货币:'currency',预计日期:'expected_purchase_date'};
+export const importFields=[['company','公司名称'],['contact','联系人'],['email','客户邮箱'],['phone','电话'],['whatsapp','WhatsApp'],['country','国家/地区'],['source','来源渠道'],['source_detail','渠道明细'],['demand','需求摘要'],['product','产品品类'],['quantity','数量'],['title','工程 / 项目名称（商机标题）'],['estimated_value','预计金额'],['currency','币种'],['expected_purchase_date','预计采购日期']];
+const aliases={'客户邮箱（选填）':'email',商机标题:'title',工程名称:'title',项目名称:'title',工程项目名称:'title',合作方:'company',客户名称:'company',公司:'company',姓名:'contact',联系人姓名:'contact',邮箱:'email',电子邮箱:'email',手机号:'phone',联系电话:'phone',国家:'country',地区:'country',来源:'source',需求:'demand',需求简述:'demand',产品:'product',金额:'estimated_value',货币:'currency',预计日期:'expected_purchase_date'};
 const fieldMap=new Map(importFields.flatMap(([k,v])=>[[k,k],[v,k]]));
 export function detectImportMapping(headers){return headers.map(h=>fieldMap.get(String(h).trim())||aliases[String(h).trim()]||'')}
 export function parseImportCsv(text){

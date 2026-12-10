@@ -533,6 +533,21 @@
       .money-pair { display:grid; gap:4px; margin-top:10px; }
       .money-pair b { font-size:21px; } .money-pair span { color:var(--muted); font-size:12px; }
       .danger-text { color:var(--danger); }
+      .batch-purge { display:grid; gap:16px; }
+      .batch-purge p, .batch-purge dl, .batch-purge dd { margin:0; }
+      .batch-purge-status { padding:14px 16px; border:1px solid var(--line); border-radius:14px; background:var(--soft); }
+      .batch-purge-status[data-state="success"] { color:#215844; background:#edf6ef; border-color:#b7d7c1; }
+      .batch-purge-status[data-state="error"] { color:#963d34; background:#fff4f1; border-color:#e5b2aa; }
+      .batch-purge-metrics { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,136px),1fr)); gap:10px; }
+      .batch-purge-metrics > div { min-width:0; padding:12px 14px; border:1px solid var(--line); border-radius:14px; background:#fff; }
+      .batch-purge-metrics dt { color:var(--muted); font-size:13px; }
+      .batch-purge-metrics dd { font-size:24px; font-weight:750; line-height:1.35; font-variant-numeric:tabular-nums; }
+      .batch-purge-form { display:grid; gap:10px; padding-top:16px; border-top:1px solid var(--line); }
+      .batch-purge-form input { width:100%; min-width:0; box-sizing:border-box; }
+      .batch-purge-actions { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:8px; }
+      .batch-purge-actions button { max-width:100%; white-space:normal; }
+      .batch-purge-submit:not(:disabled) { background:#9e3c32; border-color:#9e3c32; color:#fff; }
+      .batch-purge-submit:disabled { opacity:.5; cursor:not-allowed; }
       .leaderboards { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; margin-bottom:14px; }
       .leaderboard { min-width:0; background:#fff; border:1px solid var(--line); border-radius:17px; overflow:hidden; }
       .leaderboard-head,.panel-title { display:flex; justify-content:space-between; align-items:center; padding:14px 16px; border-bottom:1px solid var(--line); }
@@ -10195,32 +10210,51 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
       async function openDec08BatchPurge(){
         if(profile?.role!=="owner")return;
         openDashboardModal("清理 12 月 8 日导入批次",`
-          <p>仅处理 2026 年 12 月 8 日指定批次新增的 1,203 条商机。原商机编号、完整阶段历史及背调任务会留存。</p>
-          <p id="customer-batch-purge-status" role="status" aria-live="polite">正在核对生产批次…</p>
-          <form id="customer-batch-purge-form" class="hidden">
-            <label class="field" for="customer-batch-purge-confirm">永久删除后无法从回收站恢复。请输入「永久删除 1203」确认。</label>
-            <input id="customer-batch-purge-confirm" type="text" autocomplete="off" required>
-            <button type="submit" class="danger" disabled>永久删除这批商机</button>
-          </form>
+          <div class="batch-purge">
+            <p class="hint">2026 年 12 月 8 日导入批次 · 归档保留原商机编号</p>
+            <p class="batch-purge-status" id="customer-batch-purge-status" role="status" aria-live="polite">正在核对生产批次…</p>
+            <dl id="customer-batch-purge-metrics" class="batch-purge-metrics hidden"></dl>
+            <form id="customer-batch-purge-form" class="batch-purge-form hidden">
+              <p class="danger-text">商机永久删除后无法从回收站恢复。</p>
+              <label for="customer-batch-purge-confirm">输入「永久删除 1203」确认</label>
+              <input id="customer-batch-purge-confirm" class="input" type="text" autocomplete="off" required>
+              <div class="batch-purge-actions">
+                <button type="submit" class="primary batch-purge-submit" disabled>永久删除这批商机</button>
+              </div>
+            </form>
+          </div>
         `);
         const status=$("#customer-batch-purge-status");
+        const metrics=$("#customer-batch-purge-metrics");
         const form=$("#customer-batch-purge-form");
         const input=$("#customer-batch-purge-confirm");
         const button=form.querySelector("button");
+        function showCounts(entries){
+          metrics.innerHTML=entries.map(([label,count])=>`<div><dt>${label}</dt><dd>${Number(count).toLocaleString("zh-CN")}</dd></div>`).join("");
+          metrics.classList.remove("hidden");
+        }
         let preview;
         try{
           const {data,error}=await supabase.rpc("purge_dec08_imported_opportunities");
           if(error)throw error;
           preview=data;
         }catch(error){
-          status.textContent=`无法核对批次：${error.message||"请关闭窗口后重试"}`;
+          status.dataset.state="error";
+          status.textContent=`无法核对批次。请关闭窗口后重试。${error.message||""}`;
+          return;
+        }
+        if(preview?.count===0){
+          status.textContent="该批次已无待清理商机。";
+          showCounts([["待清理商机",0]]);
           return;
         }
         if(preview?.count!==1203||!preview.preview_hash||preview.blocking_dependencies?.length!==0){
-          status.textContent=`当前匹配 ${preview?.count??0} 条，存在范围变化或未处理的关联，请核对审计和批次记录。`;
+          status.dataset.state="error";
+          status.textContent=`当前匹配 ${preview?.count??0} 条，批次范围有变化或仍有关联记录。请核对批次和审计。`;
           return;
         }
-        status.textContent=`已核对 ${preview.count} 条商机，将归档 ${preview.stage_history_count} 条阶段历史，保留 ${preview.research_job_count} 条背调任务。`;
+        status.textContent="批次核对通过，等待确认。";
+        showCounts([["待删除商机",preview.count],["待归档阶段历史",preview.stage_history_count],["将保留背调任务",preview.research_job_count]]);
         form.classList.remove("hidden");
         const confirmation="永久删除 1203";
         input.oninput=()=>{button.disabled=input.value.trim()!==confirmation;};
@@ -10229,15 +10263,19 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
           if(button.disabled||input.value.trim()!==confirmation)return;
           button.disabled=true;
           input.disabled=true;
-          status.textContent="正在处理并保存审计…";
+          status.textContent="正在处理批次并保存审计，请勿重复提交。";
+          form.classList.add("hidden");
           try{
             const {data,error}=await supabase.rpc("purge_dec08_imported_opportunities",{expected_preview:preview.preview_hash});
             if(error)throw error;
-            status.textContent=`实际删除 ${data.deleted} 条商机，归档 ${data.archived_stage_history} 条阶段历史，保留 ${data.retained_research_jobs} 条背调任务。`;
+            showCounts([["已删除商机",data.deleted],["已归档阶段历史",data.archived_stage_history],["已保留背调任务",data.retained_research_jobs]]);
+            status.dataset.state="success";
+            status.textContent="批次清理完成，已保存审计记录。";
           }catch(error){
-            status.textContent=`未能确认结果：${error.message||"请重试"}。请关闭窗口后重新核对批次。`;
+            metrics.classList.add("hidden");
+            status.dataset.state="error";
+            status.textContent=`未能确认处理结果。请重新打开窗口核对。${error.message||""}`;
           }
-          form.classList.add("hidden");
         };
       }
 

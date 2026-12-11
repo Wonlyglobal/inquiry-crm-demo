@@ -1,15 +1,25 @@
+import {isVisitDate, mountVisitDatePicker} from './customer-visit-date-picker.mjs?v=20261211-1';
+
 const zone = 'Asia/Shanghai';
 const dayFormat = new Intl.DateTimeFormat('en-CA', {timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit'});
 const clockFormat = new Intl.DateTimeFormat('en-GB', {timeZone: zone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23'});
 const statuses = {tentative: '待确认', scheduled: '已预约', visited: '已到访', completed: '已完成', cancelled: '已取消'};
 const purposes = {samples: '看样选品', factory: '参观验厂', project: '项目洽谈', business: '商务拜访', other: '其他'};
 const gifts = {not_needed: '无需准备', pending: '待准备', preparing: '准备中', ready: '已准备'};
+const lodgingStatuses = {unknown: '待确认', not_needed: '无需住宿', self_arranged: '客户自理', pending: '待安排', arranged: '已安排'};
+const expenseTypes = {lodging: '住宿', meal: '餐饮', transport: '交通', gift: '礼品', other: '其他'};
+const defaultCurrencies = ['CNY', 'USD', 'EUR'];
+const currencies = [...new Set([...defaultCurrencies, ...(Intl.supportedValuesOf?.('currency') || [])])];
+const showLodging = status => ['self_arranged', 'pending', 'arranged'].includes(status);
 const dimensions = {country: '国家 / 地区', source: '来源', owner: '负责人'};
 const labels = {
   planned_at: '计划到访', actual_at: '实际到访', contact_name: '客户联系人', status: '来访状态',
   purpose: '来访目的', purpose_note: '目的说明', host_id: '我方接待人', gift_status: '礼物状态',
   gift_name: '礼物名称', gift_quantity: '礼物数量', gift_preparer_id: '准备人',
   result: '来访结果', minutes: '沟通纪要', next_action: '下一步', followup_on: '跟进日期',
+  lodging_status: '住宿状态', lodging_hotel: '酒店名称', lodging_check_in: '入住日期', lodging_check_out: '退房日期',
+  lodging_rooms: '房间数', lodging_coordinator_id: '对接人',
+  expense_category: '费用类别', expense_amount: '金额', expense_currency: '币种', expense_note: '备注',
 };
 const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
@@ -81,6 +91,19 @@ function input(name, value, attrs = '') {
   return `<label>${labels[name]}<input class="input" name="${name}" value="${escape(value)}" ${attrs}></label>`;
 }
 
+function dateField(name, label, value, {withTime = false, disabled = false, required = false} = {}) {
+  return `<div class="visit-date-field">
+    <span class="visit-date-label" id="visit-date-label-${name}">${escape(label)}</span>
+    <input type="hidden" name="${name}" value="${escape(value)}">
+    <button type="button" class="visit-date-trigger${value ? ' has-date' : ''}"
+      aria-haspopup="dialog" aria-expanded="false" aria-labelledby="visit-date-label-${name} visit-date-display-${name}"
+      data-visit-date-open${withTime ? ' data-visit-date-time' : ''}${disabled ? ' disabled' : ''}${required ? ' data-visit-date-required' : ''}>
+      <span id="visit-date-display-${name}" data-visit-date-display>${escape(value ? value.replace('T', ' ') : (withTime ? '选择日期和时间' : '选择日期'))}</span>
+      <i aria-hidden="true"></i>
+    </button>
+  </div>`;
+}
+
 function select(name, options, value, placeholder = '') {
   return `<label>${labels[name]}<select class="input" name="${name}">${placeholder ? `<option value="">${placeholder}</option>` : ''}
     ${options.map(([key, label]) => `<option value="${escape(key)}"${key === value ? ' selected' : ''}>${escape(label)}</option>`).join('')}
@@ -109,6 +132,46 @@ function attendeesLine(person = {}) {
   </div>`;
 }
 
+function lodgingDetails(item) {
+  return `<dl class="visit-metadata">
+    ${detail('住宿状态', lodgingStatuses[item.lodging_status] || lodgingStatuses.unknown)}
+    ${showLodging(item.lodging_status) ? [
+      detail('酒店名称', item.lodging_hotel),
+      detail('入住日期', item.lodging_check_in),
+      detail('退房日期', item.lodging_check_out),
+      detail('房间数', item.lodging_rooms),
+      detail('对接人', item.lodging_coordinator_name),
+    ].join('') : ''}
+  </dl>`;
+}
+
+function lodgingFields(item, people) {
+  const status = item.lodging_status || 'unknown';
+  return `<fieldset class="visit-fields">
+    <legend>住宿安排</legend>
+    ${select('lodging_status', Object.entries(lodgingStatuses), status)}
+    <div class="visit-fields visit-wide visit-lodging-fields"${showLodging(status) ? '' : ' hidden'}>
+      ${input('lodging_hotel', item.lodging_hotel, 'maxlength="200"')}
+      ${input('lodging_rooms', item.lodging_rooms, 'type="number" min="1" max="10000"')}
+      ${dateField('lodging_check_in', labels.lodging_check_in, item.lodging_check_in || '')}
+      ${dateField('lodging_check_out', labels.lodging_check_out, item.lodging_check_out || '')}
+      ${select('lodging_coordinator_id', staffOptions(people, item.lodging_coordinator_id, item.lodging_coordinator_name), item.lodging_coordinator_id, '未指定')}
+    </div>
+  </fieldset>`;
+}
+
+function expenseLine(expense = {}) {
+  const currency = expense.currency || 'CNY';
+  const choices = currencies.includes(currency) ? currencies : [...currencies, currency];
+  return `<div class="visit-expense">
+    ${select('expense_category', Object.entries(expenseTypes), expense.category || 'lodging')}
+    ${input('expense_amount', expense.amount, 'inputmode="decimal" maxlength="12" pattern="(0|[1-9][0-9]{0,8})([.][0-9]{1,2})?" placeholder="0.00" required')}
+    ${select('expense_currency', choices.map(code => [code, code]), currency)}
+    ${input('expense_note', expense.note, 'maxlength="180"')}
+    <button class="ghost" type="button" data-remove-expense>移除</button>
+  </div>`;
+}
+
 function formHTML(item, people, sourceLabel) {
   const isNew = !item.revision;
   const basics = `<dl class="visit-metadata">
@@ -124,7 +187,7 @@ function formHTML(item, people, sourceLabel) {
     ${detail('来访人员', item.visitors.map(person => [person.name, person.title].filter(Boolean).join(' / ')).join('、'))}
     ${detail('接待人', item.host_name)}${detail('礼物状态', gifts[item.gift_status])}
     ${detail('礼物', [item.gift_name, item.gift_quantity].filter(Boolean).join(' × '))}
-    ${detail('礼物准备人', item.gift_preparer_name)}</dl>`;
+    ${detail('礼物准备人', item.gift_preparer_name)}</dl>${lodgingDetails(item)}`;
   return `<form class="visit-editor">
     ${isNew ? `<fieldset><legend>关联客户商机</legend><div class="visit-target-search">
       <label class="visit-wide">搜索公司、商机或询盘编号<input class="input" type="search" maxlength="120" name="visit_search"></label>
@@ -132,8 +195,8 @@ function formHTML(item, people, sourceLabel) {
       <div class="visit-target-results" aria-live="polite"></div>
       <p class="visit-target-selection" hidden></p></fieldset>` : basics}
     ${item.can_edit ? `<fieldset class="visit-fields"><legend>到访安排（北京时间）</legend>
-      ${input('planned_at', local(item.planned_at), 'type="datetime-local"')}
-      ${input('actual_at', local(item.actual_at), 'type="datetime-local"' + (item.followup_id ? ' disabled' : ''))}
+      ${dateField('planned_at', labels.planned_at, local(item.planned_at), {withTime: true})}
+      ${dateField('actual_at', labels.actual_at, local(item.actual_at), {withTime: true, disabled: Boolean(item.followup_id)})}
       ${item.followup_id ? `<label>来访状态<input class="input" value="${escape(statuses[item.status])}" disabled></label>` : select('status', Object.entries(statuses), item.status || 'tentative')}
       ${input('contact_name', item.contact_name, 'maxlength="160"')}
       ${select('purpose', Object.entries(purposes), item.purpose, '请选择')}
@@ -155,11 +218,17 @@ function formHTML(item, people, sourceLabel) {
       ${input('gift_quantity', item.gift_quantity, 'type="number" min="1" max="10000"')}
       ${select('gift_preparer_id', staffOptions(people, item.gift_preparer_id, item.gift_preparer_name), item.gift_preparer_id, '未指定')}
     </fieldset>
+    ${lodgingFields(item, people)}
+    ${item.can_edit ? `<fieldset class="visit-expense-fields">
+      <legend>费用登记</legend>
+      <div class="visit-expense-lines">${(item.expenses || []).map(expenseLine).join('')}</div>
+      <button type="button" class="ghost" data-add-expense>添加费用</button>
+    </fieldset>` : ''}
     ${item.can_edit ? `<fieldset class="visit-fields"${item.followup_id ? ' disabled' : ''}><legend>来访结果</legend>
       ${textarea('result', item.result, 2000)}
       ${textarea('minutes', item.minutes, 4000)}
       ${textarea('next_action', item.next_action, 2000)}
-      ${input('followup_on', item.followup_on, 'type="date"')}
+      ${dateField('followup_on', labels.followup_on, item.followup_on || '')}
     </fieldset>` : ''}
     <div class="visit-editor-status" role="status"></div>
     <div class="visit-actions">
@@ -175,13 +244,20 @@ function editorFields(form, item, target) {
   const fields = {
     host_id: value('host_id') || null, gift_preparer_id: value('gift_preparer_id') || null,
     gift_name: value('gift_name'), gift_status: value('gift_status'), gift_quantity: Number(value('gift_quantity')) || null,
+    lodging_status: value('lodging_status'), lodging_hotel: value('lodging_hotel'),
+    lodging_check_in: value('lodging_check_in') || null, lodging_check_out: value('lodging_check_out') || null,
+    lodging_rooms: Number(value('lodging_rooms')) || null, lodging_coordinator_id: value('lodging_coordinator_id') || null,
   };
   if (!item.can_edit) return fields;
   const visitors = [...form.querySelectorAll('.visit-attendee')].map(row => ({
     name: row.querySelector('[name=visitor_name]').value.trim(),
     title: row.querySelector('[name=visitor_title]').value.trim(),
   }));
-  return {...fields, inquiry_id: target, planned_at: parseLocal(value('planned_at')),
+  const expenses = [...form.querySelectorAll('.visit-expense')].map(row => {
+    const read = name => row.querySelector('[name=expense_' + name + ']').value.trim();
+    return {category: read('category'), amount: read('amount'), currency: read('currency'), note: read('note')};
+  });
+  return {...fields, expenses, inquiry_id: target, planned_at: parseLocal(value('planned_at')),
     actual_at: item.followup_id ? item.actual_at : parseLocal(value('actual_at')),
     status: item.followup_id ? item.status : value('status'),
     purpose: value('purpose'), purpose_note: value('purpose_note'), contact_name: value('contact_name'), visitors,
@@ -208,8 +284,8 @@ export function mountCustomerVisits(host, {rpc, canCreate, sourceLabel}) {
       </div>
     </div>
     <form class="visit-custom" id="customer-visit-date-filter" hidden>
-      <label>开始日期<input type="date" class="input" name="from_day" value="${range.from_day}" required></label>
-      <label>结束日期<input type="date" class="input" name="to_day" value="${range.to_day}" required></label>
+      ${dateField('from_day', '开始日期', range.from_day, {required: true})}
+      ${dateField('to_day', '结束日期', range.to_day, {required: true})}
       <button class="ghost" type="submit">应用</button>
     </form>
     <div class="visit-feedback" role="status"></div>
@@ -221,6 +297,7 @@ export function mountCustomerVisits(host, {rpc, canCreate, sourceLabel}) {
     </div>
     <div class="visit-dialog-body"></div>
   </dialog>`;
+  const destroyPicker = mountVisitDatePicker(host, () => day(Date.now()));
   const find = selector => host.querySelector(selector);
   const custom = find('.visit-custom');
   const feedback = find('.visit-feedback');
@@ -353,6 +430,9 @@ export function mountCustomerVisits(host, {rpc, canCreate, sourceLabel}) {
         void searchTargets();
       }
     });
+    form.elements.lodging_status.addEventListener('change', event => {
+      form.querySelector('.visit-lodging-fields').hidden = !showLodging(event.target.value);
+    });
     form.addEventListener('click', async event => {
       const button = event.target.closest('button');
       if (!button || working) return;
@@ -376,6 +456,16 @@ export function mountCustomerVisits(host, {rpc, canCreate, sourceLabel}) {
         }
         container.insertAdjacentHTML('beforeend', attendeesLine());
         container.lastElementChild.querySelector('input').focus();
+      }
+      if (button.hasAttribute('data-remove-expense')) button.closest('.visit-expense').remove();
+      if (button.hasAttribute('data-add-expense')) {
+        const expenses = form.querySelector('.visit-expense-lines');
+        if (expenses.children.length >= 30) {
+          status.textContent = '每次来访最多登记 30 笔费用';
+          return;
+        }
+        expenses.insertAdjacentHTML('beforeend', expenseLine());
+        expenses.lastElementChild.querySelector('[name=expense_amount]').focus();
       }
       if (button.hasAttribute('data-sync-visit')) {
         if (baseline !== JSON.stringify(editorFields(form, item, target))) {
@@ -402,6 +492,15 @@ export function mountCustomerVisits(host, {rpc, canCreate, sourceLabel}) {
         return;
       }
       const fields = editorFields(form, item, target);
+      if (fields.lodging_check_in && fields.lodging_check_out && fields.lodging_check_out < fields.lodging_check_in) {
+        status.textContent = '退房日期不能早于入住日期';
+        form.querySelector('[aria-labelledby^="visit-date-label-lodging_check_out "]').focus();
+        return;
+      }
+      if (fields.expenses?.some(expense => Number(expense.amount) <= 0)) {
+        status.textContent = '费用金额应大于 0';
+        return;
+      }
       await write(event.submitter, '正在保存来访…', '保存未完成，请重试', () => rpc('save_customer_visit', {
         visit_id: item.id, expected_revision: item.revision || 0, fields,
       }));
@@ -459,7 +558,7 @@ export function mountCustomerVisits(host, {rpc, canCreate, sourceLabel}) {
   on(custom, 'submit', event => {
     event.preventDefault();
     const from = custom.elements.from_day.value, to = custom.elements.to_day.value;
-    if (to < from || Date.parse(to) - Date.parse(from) >= 366 * 86400000) {
+    if (!isVisitDate(from) || !isVisitDate(to) || to < from || Date.parse(to) - Date.parse(from) >= 366 * 86400000) {
       setFeedback('请选择有效日期范围，最多一年');
       return;
     }
@@ -485,5 +584,5 @@ export function mountCustomerVisits(host, {rpc, canCreate, sourceLabel}) {
     }
     if (button.hasAttribute('data-retry-visits')) void refresh();
   });
-  return {refresh, destroy() { abort.abort(); if (dialog.open) dialog.close(); host.replaceChildren(); }};
+  return {refresh, destroy() { abort.abort(); destroyPicker(); if (dialog.open) dialog.close(); host.replaceChildren(); }};
 }

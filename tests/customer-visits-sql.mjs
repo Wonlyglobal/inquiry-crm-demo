@@ -150,7 +150,48 @@ try {
   assert.deepEqual((await list()).items.map(row => row.id), [id(100), id(102)]);
   await setActor(6);
   await assert.rejects(list(), /不可查看/);
-  console.log('Customer visits SQL checks passed: date boundaries, role scoping, audit, concurrent revision guards and follow-up idempotence');
+  await db.exec('reset role');
+  await db.exec(await sqlFile('20261211184500_customer_visit_lodging_expenses.sql'));
+  await setActor(2);
+  const existing = await details(102);
+  assert.equal(existing.lodging_status, 'unknown');
+  assert.deepEqual(existing.expenses, []);
+  assert.equal(existing.revision, 1);
+
+  const expenses = [
+    {category: 'lodging', amount: '230.05', currency: 'CNY', note: '一晚'},
+    {category: 'transport', amount: '38.50', currency: 'USD', note: '机场接送'},
+  ];
+  const accommodation = {...fields, inquiry_id: id(12), lodging_status: 'arranged',
+    lodging_hotel: '测试酒店', lodging_check_in: '2020-12-01', lodging_check_out: '2020-12-03',
+    lodging_rooms: 2, lodging_coordinator_id: id(4), expenses};
+  await assert.rejects(save(102, 1, {...accommodation, lodging_check_out: '2020-11-30'}), /退房日期/);
+  for (const amount of [0, '-15', '12.345', '1e3', '1.20x']) {
+    await assert.rejects(save(102, 1, {...accommodation, expenses: [{...expenses[0], amount}]}), /费用类别/);
+  }
+  await assert.rejects(save(102, 1, {...accommodation, expenses: {amount: '20'}}), /逐项/);
+  assert.deepEqual((await save(102, 1, accommodation)).expenses, expenses);
+  assert.equal((await details(102)).lodging_coordinator_name, '运营');
+  const summaryRow = (await list()).items.find(item => item.id === id(102));
+  assert.equal('lodging_hotel' in summaryRow || 'expenses' in summaryRow, false);
+
+  await setActor(4);
+  assert.equal((await details(102)).lodging_hotel, '测试酒店');
+  assert.equal('expenses' in await details(102), false);
+  const operatorEdit = await save(102, 2, {gift_status: 'pending', lodging_status: 'arranged',
+    lodging_hotel: '另一个测试酒店', expenses: [{category: 'other', amount: '1', currency: 'CNY'}]});
+  assert.equal(operatorEdit.lodging_hotel, '另一个测试酒店');
+  assert.equal('expenses' in operatorEdit, false);
+  await setActor(4, 'crm_marketing_readonly', true);
+  assert.equal('expenses' in await details(102), false);
+  await assert.rejects(save(102, 3, accommodation), /permission denied/);
+
+  await setActor(2);
+  const cachedClient = await save(102, 3, {...fields, inquiry_id: id(12)});
+  assert.equal(cachedClient.lodging_hotel, '另一个测试酒店');
+  assert.deepEqual(cachedClient.expenses, expenses);
+
+  console.log('Customer visits SQL checks passed: role scoping, audit, date boundaries, follow-up idempotence, lodging and expense protection');
 } finally {
   await db.close();
 }

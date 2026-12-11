@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {productSellingPointPlan,sellingPointPage,sellingPointReply,loadSellingPointPages} from '../supabase/functions/agent-conversation/product-selling-points.mjs';
+import {productSellingPointPlan,sellingPointPage,sellingPointReply,loadSellingPointPages,loadSellingPointEvidence} from '../supabase/functions/agent-conversation/product-selling-points.mjs';
+import {normalizeDocument} from '../supabase/functions/agent-conversation/document-knowledge.mjs';
 import {knowledgeQuizRequest} from '../supabase/functions/agent-conversation/knowledge-quiz.mjs';
 
 const models='X70、S80 MAX、S60 MAX、S58 PRO、P10 PRO、P15 PRO、S922 MAX、S936、A5N';
@@ -56,4 +57,57 @@ test('source reads carry one exact spelling and stop on a validated page or a ha
  const unavailable=[];
  await loadSellingPointPages('S80 MAX',plan,request=>{unavailable.push(request);return {status:'unavailable',assets:[]}});
  assert.equal(unavailable.length,1);
+});
+
+test('batch evidence groups searches by catalogue and preserves the requested product order',async()=>{
+ const plan=productSellingPointPlan(batch),seen=[];
+ const locks='20260828 王力海外智能锁画册.pdf',doors='20260828 王力海外工程画册2.0.pdf';
+ const catalogue=(name,pages)=>({...asset(name,[]),name,document:{...asset(name,[]).document,pages}});
+ const one=(model,n)=>page(spec(model,'3D Face Recognition'),n);
+ const results=await loadSellingPointEvidence(plan,async request=>{
+  seen.push(request.sourceName);
+  const matches=plan.models.filter(model=>request.terms.includes(model));
+  const rows=request.sourceName===locks?matches.filter(model=>model!=='X70'):matches.filter(model=>model==='X70');
+  return {status:'available',assets:[catalogue(request.sourceName,rows.map(model=>one(model,plan.models.indexOf(model)+1)))]};
+ });
+ const reply=sellingPointReply(plan,results);
+ assert.equal(reply.verified,9);
+ assert.deepEqual(seen,[locks,locks,locks,doors]);
+ assert.deepEqual([...reply.answer.matchAll(/出处：(.+?) ·/gu)].map(match=>match[1]),plan.models);
+});
+
+test('a complete authorized page binds App claims to each column and normalizes compound model labels',async()=>{
+ const name='王力智能锁六折页-英语（高清印刷版）.pdf';
+ const row=(left,right)=>' '.repeat(15)+left.padEnd(90)+right;
+ const layout=[
+  row('S936-G','P10Pro-G'),
+  row('The model offers WeChat Mini Program','Tuya'),
+  row('offline codes for door entry.','app provides remote unlocking and video intercom.'),
+  row('UNLOCKING METHODS','UNLOCKING METHODS'),
+  row('Tuya remote unlocking', 'WeChat Mini Program offline codes'),
+ ].join('\n');
+ const pdf={...asset('print',[]),name,document:{...asset('print',[]).document,pages:[
+  {page:2,kind:'native_text',layout_complete:true,chunks:[layout.slice(0,150),layout.slice(150)],facts:[]},
+ ]}};
+ const scoped=async question=>{
+  const plan=productSellingPointPlan(question);
+  const responses=await loadSellingPointEvidence(plan,async request=>{
+   assert.equal(request.sourcePage,2);
+   const normalized={...pdf,document:normalizeDocument(pdf.document,question,{sourceLayout:true})};
+   return {status:'available',assets:[normalized]};
+  });
+  return sellingPointReply(plan,responses);
+ };
+ const wechat=await scoped('核实 S936-G 是否支持微信小程序生成访客临时密码，锁离线时能否使用？请给出适用版本和资料页码。');
+ assert.match(wechat.answer,/原页依据：The model offers WeChat Mini Program offline codes for door entry/);
+ assert.doesNotMatch(wechat.answer,/Tuya/);
+ const tuya=await scoped('核实 P10Pro-G 是否支持 Tuya App 视频查看、双向通话及远程解锁，给出适用版本和页码。');
+ assert.match(tuya.answer,/原页依据：Tuya app provides remote unlocking and video intercom/);
+ assert.match(tuya.answer,/实时视频查看、双向音频方向/);
+ assert.doesNotMatch(tuya.answer,/WeChat/);
+ assert.match(tuya.answer,/第 2 页，V1/);
+ assert.equal(normalizeDocument(pdf.document).pages[0].layoutText,undefined);
+ const strict=await scoped('请只查《'+name+'》第 2 页，找 S936-G 和 P10Pro-G 的产品功能原文，并保留出处。');
+ assert.equal(strict.verified,2);
+ assert.match(strict.answer,/原页功能摘录/);
 });

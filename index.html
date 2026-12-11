@@ -1696,6 +1696,7 @@
     <script>window.CRM_EMBED=(()=>{try{return new URLSearchParams(location.search).get('embed')==='1'&&window.top!==window.self&&window.top.location.origin===location.origin}catch{return false}})();if(window.CRM_EMBED)document.documentElement.classList.add('crm-embed');</script>
     <style>.crm-embed .rail,.crm-embed .top,.crm-embed #ai-assistant-open,.crm-embed #ai-assistant-panel,.crm-embed #world-switch{display:none!important}.crm-embed .app{display:block!important;padding:8px!important;min-height:0!important}.crm-embed .main{padding:0 4px 16px!important}</style>
     <link rel="stylesheet" href="./assets/customer-directory.css?v=20261202-simple2">
+    <link rel="stylesheet" href="./assets/customer-visits.css?v=20261211-1">
   <link rel="stylesheet" href="assets/dashboard-action-charts.css?v=compact1-20261201-zh3">
   <link rel="stylesheet" href="assets/inquiry-mail-conversation.css?v=20261202-workspace1">
 </head>
@@ -1762,6 +1763,8 @@
           <i data-lucide="contact-round"></i><span>官方询盘</span></button
         ><button class="nav" data-view="customers">
           <i data-lucide="building-2"></i><span>客户管理</span></button
+        ><button class="nav" data-view="visits">
+          <i data-lucide="calendar-check"></i><span>客户来访</span></button
         ><button class="nav" data-view="mailbox">
           <i data-lucide="mail"></i><span>我的邮箱</span></button
         ><button class="nav" data-view="whatsapp">
@@ -2076,6 +2079,7 @@
           </section>
           <section id="sales360-quarter-panel" class="card hidden" aria-label="季度业务员评价进度"></section>
           <section id="whatsapp-workspace" class="wa-workspace hidden" aria-label="WhatsApp Business 聊天工作台"></section>
+          <section id="customer-visits" class="hidden" aria-label="客户来访"></section>
           <section id="customer-core" class="customer-core hidden" aria-label="客户列表"></section>
           <section id="inquiry-command" class="inquiry-command hidden">
             <div class="inquiry-command-head"><div><h2>询盘状态总览</h2><p>先定位待处理环节，再进入具体询盘；数字随当前数据权限实时更新。</p></div><span class="tag">点击状态可快速筛选</span></div>
@@ -2936,6 +2940,7 @@ import {recoveryIntent,recoveryRedirect,cleanRecoveryUrl,observePasswordRecovery
       import {receiptIndex,ledgerItems} from './assets/dashboard-inquiry-ledger.mjs?v=20261202-coverage1-20261202-compact1';
       import {mountActionCharts,buildActionCharts} from "./assets/dashboard-action-charts.mjs?v=20261209-owner-dates1";
       import {officialInquiryRows,inquiryOrigins} from './assets/official-inquiries.mjs?v=20261104-directory1';
+      import {mountCustomerVisits} from "./assets/customer-visits.mjs?v=20261211-1";
       import {buildCustomerDirectory,mountCustomerDirectory,customerRecordTitle} from './assets/customer-directory.mjs?v=20261210-pagination1';
       import {createRealtimeClient} from './assets/agent-realtime-client.mjs?v=20261019-connect3';
       import { mountConversation } from './assets/agent-conversation.mjs?v=20261203-quiz-retry';
@@ -2993,13 +2998,13 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         if (url.pathname.startsWith("/functions/v1/")) return false;
         if (method === "POST" && /^\/storage\/v1\/object\/(sign|list)\//.test(url.pathname)) return true;
         if (["GET", "HEAD", "OPTIONS"].includes(method)) return true;
-        return method === "POST" && ["/rest/v1/rpc/member_account_creation_workspace", "/rest/v1/rpc/get_inquiry_channel_origins", "/rest/v1/rpc/company_export_workspace", "/rest/v1/rpc/get_shared_inquiry_mailbox_status", "/rest/v1/rpc/finish_initial_password_change", "/rest/v1/rpc/finish_readonly_initial_password_change", "/rest/v1/rpc/get_my_sales_360_workspace", "/rest/v1/rpc/submit_sales_360_evaluation"].includes(url.pathname);
+        return method === "POST" && ["/rest/v1/rpc/member_account_creation_workspace", "/rest/v1/rpc/get_inquiry_channel_origins", "/rest/v1/rpc/customer_visit_workspace", "/rest/v1/rpc/customer_visit_details", "/rest/v1/rpc/company_export_workspace", "/rest/v1/rpc/get_shared_inquiry_mailbox_status", "/rest/v1/rpc/finish_initial_password_change", "/rest/v1/rpc/finish_readonly_initial_password_change", "/rest/v1/rpc/get_my_sales_360_workspace", "/rest/v1/rpc/submit_sales_360_evaluation"].includes(url.pathname);
       }
       function readOnlyMutationControl(button) {
         if(customerImportWorkspace.can_import&&(button.matches("#customer-import,#customer-import-template,#customer-import-history")||button.closest("#customer-import-workbench"))){if(button.dataset.crmReadOnlyDisabled){button.disabled=false;delete button.dataset.crmReadOnlyDisabled;button.title=""}return false;}
         if(memberAccountWorkspace.can_create&&(button.id==="add-member"||button.closest("#member-modal"))){if(button.dataset.crmReadOnlyDisabled){button.disabled=false;delete button.dataset.crmReadOnlyDisabled;button.title=""}return false;}
         // Dedicated export RPC rechecks the exact per-user grant and approval state.
-        if (button.closest("#company-export-request,#company-export-review") || button.matches("[data-download],[data-preview],[data-revoke],#company-export-back")) return false;
+        if (button.closest("#company-export-request,#company-export-review") || button.matches("[data-download],[data-preview],[data-revoke],#company-export-back,.visit-link,[data-retry-visits]")) return false;
         if (button.matches("#customer-import-history-tab,#customer-export-history-tab,.nav,[data-view],.detail-tab,[data-detail-tab],[data-close]")) return false;
         if (button.closest("#login-form,#password-form,#forgot-password-form,#sales360-evaluation-form")) return false;
         const label = (button.textContent || "").trim();
@@ -3026,7 +3031,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         }
       }, true);
       document.addEventListener("submit", event => {
-        if (crmReadOnly && !(memberAccountWorkspace.can_create&&event.target.id==="member-form") && !["login-form","password-form","forgot-password-form","sales360-evaluation-form","company-export-request","company-export-review"].includes(event.target.id)) {
+        if (crmReadOnly && !(memberAccountWorkspace.can_create&&event.target.id==="member-form") && !["login-form","password-form","forgot-password-form","sales360-evaluation-form","company-export-request","company-export-review","customer-visit-date-filter"].includes(event.target.id)) {
           event.preventDefault(); event.stopImmediatePropagation(); toast("当前账号为市场部只读权限");
         }
       }, true);
@@ -3103,15 +3108,15 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         sales: "销售",
       };
       const roleViewAccess = {
-        owner: new Set(["company-candidates","sales-leads","dashboard","sales-today","follow-calendar","exhibition-calendar","marketing-center","ai-advisor","inquiries","customers","mailbox","whatsapp","templates","knowledge","sop","quotes","fulfillment","email","communications","assignment","nurture","public-pool","research","legacy-projects","daily","performance-360","risk-review","settings"]),
-        sales_manager: new Set(["company-candidates","sales-leads","dashboard","exhibition-calendar","ai-advisor","inquiries","customers","whatsapp","knowledge","sop","communications","assignment","public-pool","daily","performance-360","risk-review","settings"]),
-        marketing: new Set(["company-candidates","sales-leads","dashboard","exhibition-calendar","marketing-center","ai-advisor","inquiries","customers","knowledge","sop","email","nurture","research","performance-360","settings"]),
-        sales: new Set(["company-candidates","sales-leads","dashboard","sales-today","follow-calendar","exhibition-calendar","ai-advisor","inquiries","customers","mailbox","whatsapp","templates","knowledge","sop","quotes","fulfillment","public-pool","daily","performance-360"]),
+        owner: new Set(["company-candidates","sales-leads","dashboard","sales-today","follow-calendar","exhibition-calendar","marketing-center","ai-advisor","inquiries","customers","visits","mailbox","whatsapp","templates","knowledge","sop","quotes","fulfillment","email","communications","assignment","nurture","public-pool","research","legacy-projects","daily","performance-360","risk-review","settings"]),
+        sales_manager: new Set(["company-candidates","sales-leads","dashboard","exhibition-calendar","ai-advisor","inquiries","customers","visits","whatsapp","knowledge","sop","communications","assignment","public-pool","daily","performance-360","risk-review","settings"]),
+        marketing: new Set(["company-candidates","sales-leads","dashboard","exhibition-calendar","marketing-center","ai-advisor","inquiries","customers","visits","knowledge","sop","email","nurture","research","performance-360","settings"]),
+        sales: new Set(["company-candidates","sales-leads","dashboard","sales-today","follow-calendar","exhibition-calendar","ai-advisor","inquiries","customers","visits","mailbox","whatsapp","templates","knowledge","sop","quotes","fulfillment","public-pool","daily","performance-360"]),
       };
       const sidebarNavigationGroups = [
         {key:"work",label:"日常工作",icon:"layout-grid",views:["sales-today","sales-lead-entry","sales-lead-details","daily","follow-calendar","weekly-customers"]},
         {key:"acquisition",label:"线索与获客",icon:"sprout",views:["email","company-candidates","assignment","nurture","research","marketing-center","exhibition-calendar"]},
-        {key:"customers",label:"客户与商机",icon:"briefcase-business",views:["customers","inquiries","public-pool"]},
+        {key:"customers",label:"客户与商机",icon:"briefcase-business",views:["customers","visits","inquiries","public-pool"]},
         {key:"communication",label:"沟通协作",icon:"messages-square",views:["mailbox","whatsapp","communications"]},
         {key:"sales-support",label:"产品与成交支持",icon:"library-big",views:["knowledge","templates","ai-advisor","quotes","fulfillment","legacy-projects"]},
         {key:"management",label:"数据与管理",icon:"chart-no-axes-combined",views:["dashboard","sales-leads","performance-360","risk-review","settings"]},
@@ -3135,7 +3140,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         syncSidebarGroupBadges();
       }
       const roleGuideViewNames = {
-        "company-candidates":"待开发线索池","sales-leads":"线索看板","sales-lead-entry":"线索录入","sales-lead-details":"我的客户线索","weekly-customers":"每周客户核对",dashboard:"经营看板","ai-advisor":"AI 智能体","sales-today":"今日工作台","follow-calendar":"跟进日历","exhibition-calendar":"国际日历","marketing-center":"市场任务中心",inquiries:"官方询盘",customers:"客户管理",mailbox:"我的邮箱",whatsapp:"WhatsApp Business",templates:"我的模板",knowledge:"销售知识库",quotes:"报价管理",fulfillment:"履约跟踪",email:"邮件分拣",communications:"客户沟通记录",assignment:"待分配池",nurture:"市场培育池","public-pool":"客户公海",research:"客户背调","legacy-projects":"历史工程",daily:"销售日报","performance-360":"360 评分中心","risk-review":"风险审查中心",settings:"系统设置",sop:"角色操作指南"
+        "company-candidates":"待开发线索池","sales-leads":"线索看板","sales-lead-entry":"线索录入","sales-lead-details":"我的客户线索","weekly-customers":"每周客户核对",dashboard:"经营看板","ai-advisor":"AI 智能体","sales-today":"今日工作台","follow-calendar":"跟进日历","exhibition-calendar":"国际日历","marketing-center":"市场任务中心",inquiries:"官方询盘",customers:"客户管理",visits:"客户来访",mailbox:"我的邮箱",whatsapp:"WhatsApp Business",templates:"我的模板",knowledge:"销售知识库",quotes:"报价管理",fulfillment:"履约跟踪",email:"邮件分拣",communications:"客户沟通记录",assignment:"待分配池",nurture:"市场培育池","public-pool":"客户公海",research:"客户背调","legacy-projects":"历史工程",daily:"销售日报","performance-360":"360 评分中心","risk-review":"风险审查中心",settings:"系统设置",sop:"角色操作指南"
       };
       const roleGuideUpdates = [
         {at:"2026-09-20 10:15",title:"新增风险审查中心第一阶段",detail:"老板可查看全公司、主管可查看本团队业务风险；确定性规则识别无人负责、首响逾期和跟进逾期，处置、解除和关闭均留不可删除事件记录。",roles:["owner","sales_manager"]},
@@ -4922,6 +4927,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         if(connection?.status==="disabled")return "我的邮箱 · 已停用";
         return "连接我的邮箱";
       }
+      let customerVisitsController = null;
       let customerDirectoryController=null,customerDirectoryRefreshPending=false;
       const customerDirectoryStates=new Map();
       function renderCustomerCore(companies=[],contacts=[],inquiries=[],people=[],origins=new Map(),followups=[]){
@@ -4975,6 +4981,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         if (view === "inquiries" && Object.prototype.hasOwnProperty.call(options, "inquiryArchive")) activeInquiryArchive = Boolean(options.inquiryArchive);
         const config = {
           inquiries: ["官方询盘", "官方渠道进入、由市场部整理并提交分配的询盘；业务员导入请到客户管理或个人商机查看", "官方渠道询盘"],
+          visits: ["客户来访", "查看到访安排、接待准备和来访结果", "客户来访"],
           customers: profile.role === "sales"
             ? ["客户管理", "本人客户档案按来源区分；日常客户线索单独录入与统计", "本人客户"]
             : ["客户管理", "按业务员查看权限范围内的客户，区分自主开发、官方分配和转介绍", "可见客户"],
@@ -5006,6 +5013,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         const preserveEmailSearch = view === "email" && activeModuleView === "email";
         const preserveMemberFilters = view === "settings" && activeModuleView === "settings";
         customerDirectoryController?.destroy();customerDirectoryController=null;
+        customerVisitsController?.destroy();customerVisitsController=null;
         activeModuleView = view;
         $("#personal-mailbox-filter").classList.toggle("hidden",view!=="mailbox");
         if(view!=="whatsapp"&&whatsappRealtimeChannel){supabase.removeChannel(whatsappRealtimeChannel);whatsappRealtimeChannel=null;clearTimeout(whatsappRealtimeTimer)}
@@ -5095,11 +5103,12 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         if(view==="sop")renderRoleGuideLive();
         $("#whatsapp-workspace").classList.toggle("hidden",view!=="whatsapp");
         $("#customer-core").classList.toggle("hidden",view!=="customers");
+        $("#customer-visits").classList.toggle("hidden",view!=="visits");
         const websiteMonitorVisible=view==="settings"&&["owner","marketing"].includes(profile.role)&&!delegatedMemberSettings;
         $("#website-intake-panel").classList.toggle("hidden",!websiteMonitorVisible);
         if(websiteMonitorVisible)loadWebsiteIntakeMonitor();
         if(view==="customers")$("#customer-core").innerHTML='<article class="customer-core-card"><h3>正在加载客户主档…</h3><p>按当前账号权限读取公司、联系人和商机。</p></article>';
-        $("#module-table-wrap").classList.toggle("hidden",view==="whatsapp"||view==="customers");
+        $("#module-table-wrap").classList.toggle("hidden",["whatsapp","customers","visits"].includes(view));
         $("#inquiry-command").classList.toggle("hidden", view !== "inquiries");
         $("#email-triage-actions").classList.toggle("hidden",view!=="email");
         $("#email-class-tabs").classList.toggle("hidden",view!=="email");
@@ -5166,6 +5175,24 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
           refreshButton.classList.remove("loading");
           refreshButton.disabled = false;
           icons();
+          return;
+        }
+        if (view === "visits") {
+          customerVisitsController = mountCustomerVisits($("#customer-visits"), {
+            canCreate: !crmReadOnly && ["owner","sales_manager","sales"].includes(profile.role),
+            sourceLabel: value => Object.hasOwn(sourceNames, value) ? sourceNames[value] : value,
+            rpc: async (name, args) => {
+              const {data, error} = await supabase.rpc(name, args);
+              if (error) throw error;
+              return data;
+            }
+          });
+          await customerVisitsController.refresh();
+          if (loadVersion === moduleLoadVersion) {
+            refreshButton.classList.remove("loading");
+            refreshButton.disabled = false;
+            icons();
+          }
           return;
         }
         if(view==="whatsapp"){
@@ -6161,6 +6188,10 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
       }
       $('#world-switch').onclick=()=>{if(!canUseAgentWorld(profile,currentAuthUser))return;switchView($('#app').classList.contains('agent-world-active')?'dashboard':'agent-world')};
       async function switchView(view, options = {}) {
+        if (view !== "visits" && customerVisitsController) {
+          customerVisitsController.destroy();
+          customerVisitsController = null;
+        }
         if(isGraceApp()&&view!=='agent-world'){toast('请直接向 Grace 提问，当前 App 保持在对话界面');return;}
         if (!canAccessView(view)) {
           toast("当前角色无权进入该功能");

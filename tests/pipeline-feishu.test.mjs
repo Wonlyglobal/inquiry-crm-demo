@@ -22,6 +22,16 @@ test('Feishu notices always display a controlled acquisition source',()=>{
  }
  assert.match(pipelineMessage({...item,payload:{kind:'intake'}}).content.text,/来源：企业邮箱/);
 });
+test('proven self-owned WhatsApp registration keeps the channel and displays sales development',()=>{
+ const payload={...item.payload,created:true,source_channel:'whatsapp',status:'received',sales_developed_whatsapp:true};
+ const render=(fields={})=>pipelineMessage({...item,payload:{...payload,...fields}}).content.text;
+ for(const label of ['主动开发商机已登记','商机：#000042','类型：业务员主动开发','来源：WhatsApp','当前进度：待首次跟进'])assert.ok(render().includes(label));
+ assert.match(render({first_contact_done:true}),/当前进度：已完成首次跟进/);
+ assert.match(render({status:'quoted'}),/当前进度：已报价/);
+ for(const fields of [{sales_developed_whatsapp:undefined},{sales_developed_whatsapp:false},{source_channel:'website'},{sales_developed_whatsapp:'true'}]){
+  assert.match(render(fields),/新询盘已登记[\s\S]*当前进度：收到询盘/);
+ }
+});
 test('synthetic connection message is fixed and does not echo supplied fields',()=>{const text=pipelineMessage({...item,payload:{kind:'connection_test',text:'SECRET'}}).content.text;assert.match(text,/合成示例/);assert.ok(!text.includes('SECRET'))});
 test('worker authentication and configuration run before DB or external access',async()=>{for(const spec of [{token:'wrong',status:401},{method:'GET',status:405},{env:{CRM_PIPELINE_FEISHU_ENABLED:'false'},status:503},{env:{CRM_PIPELINE_FEISHU_WEBHOOK_URL:'https://evil.invalid'},status:503}]){const s=setup(spec);const response=await s.handler(request(spec.token,spec.method));assert.equal(response.status,spec.status);assert.equal(s.creates(),0);assert.equal(s.posts.length,0)}});
 test('worker binds destination hash, ignores browser payload, paces posts and acknowledges leases',async()=>{const s=setup({items:[item,{...item,id:'second'}]});const response=await s.handler(request());assert.equal(response.status,200);assert.equal(s.posts.length,2);assert.deepEqual(s.waits,[500]);assert.deepEqual(s.calls[0],{name:'claim_pipeline_feishu',args:{destination_hash:'a'.repeat(64)}});assert.ok(!JSON.stringify(s.posts).includes('attacker'));assert.equal(s.calls[1].args.lease,'lease');assert.equal(s.calls[1].args.succeeded,true)});

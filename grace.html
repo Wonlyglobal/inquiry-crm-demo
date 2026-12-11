@@ -2440,7 +2440,7 @@
           <h3 id="detail-title">询盘详情</h3>
           <div class="heading-actions detail-heading-actions"><button id="detail-review-quotes" class="ghost hidden" type="button">报价审核</button><button id="detail-direct-assignment" class="primary hidden" type="button">分配业务员</button><button id="detail-tabs-order-toggle" class="ghost" type="button">调整页签</button><button id="detail-tabs-order-reset" class="ghost hidden" type="button">恢复默认</button><button id="close-detail" class="ghost">← 返回询盘</button></div>
         </div>
-        <section class="form-body inquiry-glance" aria-label="客户概览"><div class="inquiry-conversation-tools"><h4>客户概览</h4><div class="pipeline-inline-actions"><button id="detail-quick-followup" class="primary" type="button">记录跟进</button><button id="detail-quick-stage" class="ghost" type="button">更新阶段</button><button id="detail-quick-edit" class="ghost" type="button">编辑资料</button></div></div><div class="detail-grid"><div><small>客户公司</small><p id="detail-glance-company">正在读取…</p></div><div><small>产品 / 数量</small><p id="detail-glance-demand">正在读取…</p></div></div><small>最近手动跟进</small><p id="detail-glance-followup" role="status">正在读取…</p><div id="detail-inactivity" class="hint"></div></section>
+        <section class="form-body inquiry-glance" aria-label="客户概览"><div class="inquiry-conversation-tools"><h4>客户概览</h4><div class="pipeline-inline-actions"><button id="detail-quick-followup" class="primary" type="button">记录跟进</button><button id="detail-quick-stage" class="ghost" type="button">更新阶段</button><button id="detail-quick-edit" class="ghost" type="button">编辑资料</button></div></div><div class="detail-grid"><div><small>客户公司</small><p id="detail-glance-company">正在读取…</p></div><div><small>产品 / 数量</small><p id="detail-glance-demand">正在读取…</p></div><div id="detail-sales-development-channel" class="hidden"><small>来源</small><p>WhatsApp</p></div></div><small>最近手动跟进</small><p id="detail-glance-followup" role="status">正在读取…</p><div id="detail-inactivity" class="hint"></div></section>
         <div class="detail-kpis">
           <div class="detail-kpi"><span>当前阶段</span><b id="detail-kpi-stage">—</b></div>
           <div class="detail-kpi"><span>负责人</span><b id="detail-kpi-owner">—</b></div>
@@ -2928,7 +2928,7 @@ import {recoveryIntent,recoveryRedirect,cleanRecoveryUrl,observePasswordRecovery
       import {receiptIndex,ledgerItems} from './assets/dashboard-inquiry-ledger.mjs?v=20261202-coverage1-20261202-compact1';
       import {mountActionCharts,buildActionCharts} from "./assets/dashboard-action-charts.mjs?v=20261209-owner-dates1";
       import {officialInquiryRows,inquiryOrigins} from './assets/official-inquiries.mjs?v=20261104-directory1';
-      import {buildCustomerDirectory,mountCustomerDirectory,customerRecordTitle} from './assets/customer-directory.mjs?v=20261210-pagination1';
+      import {buildCustomerDirectory,mountCustomerDirectory,customerRecordTitle,isSalesDevelopedWhatsApp,salesDevelopmentStage} from './assets/customer-directory.mjs?v=20261211-development1';
       import {createRealtimeClient} from './assets/agent-realtime-client.mjs?v=20261019-connect3';
       import { mountConversation } from './assets/agent-conversation.mjs?v=20261203-quiz-retry';
       import { crmLiveAnswer } from './assets/agent-crm-live.mjs?v=20261203-question-scope1';
@@ -3166,12 +3166,12 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         won: "成交",
         lost: "丢单",
       };
-      function displayInquiryStage(inquiry={}){
+      function displayInquiryStage(inquiry={},origin){
         if(inquiry.validity==="invalid")return "已关闭（无效）";
         if(inquiry.invalid_review_status==="pending")return "无效申请审核中";
         if(inquiry.validity==="pending")return "待确认有效性";
         if(inquiry.validity==="valid"&&!inquiry.owner_id&&!inquiry.external_owner_name&&!['won','lost'].includes(inquiry.status))return "待主管分配";
-        return statusNames[inquiry.status]||inquiry.status||"—";
+        return salesDevelopmentStage(inquiry,origin)||statusNames[inquiry.status]||inquiry.status||"—";
       }
       const sourceNames = { email:"企业邮箱",manual:"手工录入（待补充渠道）",website:"官网表单",whatsapp:"WhatsApp",wechat:"微信",phone:"电话",social_media:"社媒",offline_visit:"线下拜访",dealer_referral:"经销商转介绍",customer_referral:"客户转介绍",internal_referral:"部门 / 团队转介绍",google_ads:"Google Ads",meta_ads:"Meta Ads",linkedin:"LinkedIn",exhibition:"展会",outbound:"销售自主开发",referral:"经销商/客户转介绍",other:"其他" };
       const countryBilingualNames = {
@@ -5257,7 +5257,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
           const inquiryResult=await loadModuleRowsPaged(inquiryQuery);if(inquiryResult.error)query=Promise.resolve(inquiryResult);else{const inquiries=inquiryResult.data||[],ids=inquiries.map(item=>item.id),[samplesResult,ordersResult]=ids.length?await Promise.all([loadModuleRowsPaged((from,to)=>supabase.from("sample_shipments").select("id,inquiry_id,status,updated_at").in("inquiry_id",ids).range(from,to)),loadModuleRowsPaged((from,to)=>supabase.from("sales_orders").select("id,inquiry_id,status,total_amount,currency,expected_delivery_at,updated_at").in("inquiry_id",ids).range(from,to))]):[{data:[],error:null},{data:[],error:null}];const relatedError=samplesResult.error||ordersResult.error;if(relatedError)query=Promise.resolve({data:null,error:relatedError});else{const samples=samplesResult.data||[],orders=ordersResult.data||[];query=Promise.resolve({data:inquiries.map(item=>({...item,samples:samples.filter(row=>row.inquiry_id===item.id),orders:orders.filter(row=>row.inquiry_id===item.id)})),error:null});columns=["询盘","客户","国家/地区","商机阶段","样品","订单","当前履约状态","预计交付","操作"];mapper=item=>{const company=Array.isArray(item.companies)?item.companies[0]:item.companies,activeOrder=item.orders.find(order=>!["completed","cancelled"].includes(order.status))||item.orders[0],sampleStatus=item.samples[0]?.status,fulfillmentStatus=activeOrder?orderStatusNames[activeOrder.status]||activeOrder.status:sampleStatus?sampleStatusNames[sampleStatus]||sampleStatus:"待登记";return{id:item.id,fulfillmentInquiry:item,meta:{risk:activeOrder?.expected_delivery_at&&new Date(activeOrder.expected_delivery_at)<new Date()&&!['delivered','completed'].includes(activeOrder.status)},cells:[`#${String(item.inquiry_no||"").padStart(6,"0")} · ${item.title}`,company?.name||"—",displayCountry(item.target_country),displayInquiryStage(item),`${item.samples.length} 条`,`${item.orders.length} 条`,fulfillmentStatus,activeOrder?.expected_delivery_at?fmtDate(activeOrder.expected_delivery_at):"—"],actions:[{label:"管理履约",onClick:()=>openFulfillmentManager(item)}]}};clickable=true;}}
         } else if(view==="customers"){
           try{
-            const inquiryResult=await loadModuleRowsPaged((from,to)=>supabase.from("inquiries").select("id,inquiry_no,title,status,validity,source,owner_id,external_owner_name,company_id,contact_id,target_country,product_category,created_at,updated_at,next_follow_up_at,archived_at,merged_into_id,excluded_from_dashboard,companies(id,name,domain,country,company_type)").not("company_id","is",null).is("archived_at",null).eq("excluded_from_dashboard",false).order("updated_at",{ascending:false}).order("id",{ascending:true}).range(from,to));
+            const inquiryResult=await loadModuleRowsPaged((from,to)=>supabase.from("inquiries").select("id,inquiry_no,title,status,validity,source,owner_id,created_by,first_valid_contact_at,external_owner_name,company_id,contact_id,target_country,product_category,created_at,updated_at,next_follow_up_at,archived_at,merged_into_id,excluded_from_dashboard,companies(id,name,domain,country,company_type)").not("company_id","is",null).is("archived_at",null).eq("excluded_from_dashboard",false).order("updated_at",{ascending:false}).order("id",{ascending:true}).range(from,to));
             if(inquiryResult.error)throw inquiryResult.error;
             const inquiries=inquiryResult.data||[],owned=inquiries.filter(i=>!i.merged_into_id),contactIds=[...new Set(owned.map(i=>i.contact_id).filter(Boolean))],ownerIds=[...new Set(owned.map(i=>i.owner_id).filter(Boolean))],inquiryIds=owned.map(i=>i.id);
             const chunks=async(ids,factory)=>{const all=[];for(let start=0;start<ids.length;start+=200){const result=await loadModuleRowsPaged((from,to)=>factory(ids.slice(start,start+200),from,to));if(result.error)throw result.error;all.push(...(result.data||[]))}return all};
@@ -7403,7 +7403,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
           supabase
             .from("inquiries")
             .select(
-              "id,inquiry_no,title,status,source,owner_id,external_owner_name,external_assigned_at,validity,invalid_reason,invalid_review_status,invalid_requested_by,invalid_requested_at,invalid_request_reason,lost_reason,estimated_amount,currency,won_amount,won_currency,won_exchange_rate,won_at,probability,expected_close_date,deal_type,primary_source,risk_flag,created_at,updated_at,assigned_at,first_valid_contact_at,first_contact_due_at,quoted_at,next_follow_up_at,retained_until,public_pool_entered_at,original_message,product_category,quantity,target_country,contact_name,contact_job_title,demand_summary,project_name,company_id,qualification_identity,qualification_need,qualification_role,qualification_value,qualification_timing,qualification_fit,qualification_next_step,qualification_score,lead_priority,qualification_manager_confirmed_at,qualification_manager_confirmed_by,sales_disposition,sales_disposition_at,sales_disposition_by,recycle_reason,nurture_status,nurture_next_at,nurture_note,nurture_updated_at,nurture_updated_by,companies(id,name,domain,updated_at,country,company_type,main_business,risk_level,ai_summary,value_score,value_grade,purchase_likelihood,recommended_strategy,risk_forced_downgrade,research_status,match_method,match_confidence,confirmed_facts,demand_signals,likely_needs,risks_counterevidence,research_contacts,research_sales_brief,research_evidence_sources,researched_at,source_updated_at,research_health,research_checked_at,research_refresh_due_at,news_signals,seo_focus_categories,project_category_signals,map_address,google_maps_url,openstreetmap_url,map_provider,map_place_id,map_verified_at,company_photo_sources)",
+              "id,inquiry_no,title,status,source,owner_id,created_by,external_owner_name,external_assigned_at,validity,invalid_reason,invalid_review_status,invalid_requested_by,invalid_requested_at,invalid_request_reason,lost_reason,estimated_amount,currency,won_amount,won_currency,won_exchange_rate,won_at,probability,expected_close_date,deal_type,primary_source,risk_flag,created_at,updated_at,assigned_at,first_valid_contact_at,first_contact_due_at,quoted_at,next_follow_up_at,retained_until,public_pool_entered_at,original_message,product_category,quantity,target_country,contact_name,contact_job_title,demand_summary,project_name,company_id,qualification_identity,qualification_need,qualification_role,qualification_value,qualification_timing,qualification_fit,qualification_next_step,qualification_score,lead_priority,qualification_manager_confirmed_at,qualification_manager_confirmed_by,sales_disposition,sales_disposition_at,sales_disposition_by,recycle_reason,nurture_status,nurture_next_at,nurture_note,nurture_updated_at,nurture_updated_by,companies(id,name,domain,updated_at,country,company_type,main_business,risk_level,ai_summary,value_score,value_grade,purchase_likelihood,recommended_strategy,risk_forced_downgrade,research_status,match_method,match_confidence,confirmed_facts,demand_signals,likely_needs,risks_counterevidence,research_contacts,research_sales_brief,research_evidence_sources,researched_at,source_updated_at,research_health,research_checked_at,research_refresh_due_at,news_signals,seo_focus_categories,project_category_signals,map_address,google_maps_url,openstreetmap_url,map_provider,map_place_id,map_verified_at,company_photo_sources)",
             )
             .eq("id", id)
             .single(),
@@ -7461,7 +7461,12 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         currentInquiry.journeyEvents = journeyEvents || [];
         currentInquiry.lostRequest = lostRequest || null;
         currentInquiry.wonRequest = wonRequest || null;
-        $("#detail-title").textContent = customerRecordTitle(inquiry,recordOrigins.get(id));
+        const recordOrigin=recordOrigins.get(id);
+        currentInquiry.recordOrigin=recordOrigin;
+        const selfDeveloped=isSalesDevelopedWhatsApp(inquiry,recordOrigin);
+        $("#detail-title").textContent = customerRecordTitle(inquiry,recordOrigin);
+        $("#detail-sales-development-channel").classList.toggle("hidden",!selfDeveloped);
+        $("#detail-status").querySelector('option[value="received"]').textContent=salesDevelopmentStage({...inquiry,status:"received"},recordOrigin)||statusNames.received;
         $("#detail-status").value = inquiry.status;
         const owner = $("#detail-owner");
         owner.replaceChildren(new Option("暂未分配", ""));
@@ -7471,7 +7476,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         owner.value = inquiry.owner_id || "";
         const ownerProfile = (owners || []).find((x) => x.id === inquiry.owner_id);
         currentInquiry.ownerProfile = ownerProfile || null;
-        $("#detail-kpi-stage").textContent = displayInquiryStage(inquiry);
+        $("#detail-kpi-stage").textContent = displayInquiryStage(inquiry,recordOrigin);
         $("#detail-glance-company").textContent=inquiry.companies?.name||inquiry.contact_name||"公司名称未填写";
         $("#detail-glance-demand").textContent=[inquiry.product_category||"产品未明确",inquiry.quantity||"数量未明确"].join(" · ");
         $("#detail-glance-followup").textContent="正在读取当前询盘的手动纪要…";
@@ -7941,6 +7946,10 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         pipeline.replaceChildren();
         const detailStageLimits={pending_assignment:.5,received:4,qualified:24,contacted:72,quoted:168,sample_sent:336,negotiating:336};
         const currentPipelineIndex=pipelineStatuses.indexOf(currentInquiry?.status);
+        const selfDeveloped=isSalesDevelopedWhatsApp(currentInquiry,currentInquiry.recordOrigin);
+        const pipelineStageName=status=>status==="received"&&selfDeveloped
+          ?(currentInquiry.status==="received"?displayInquiryStage(currentInquiry,currentInquiry.recordOrigin):"已登记")
+          :statusNames[status]||status;
         pipelineStatuses.forEach((status,index) => {
           const step = document.createElement("div");
           step.className = `pipeline-step status-${status}`;
@@ -7950,7 +7959,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
           if (inferredPassed) step.classList.add("completed");
           if (currentInquiry?.status === status) step.classList.add("active");
           const name = document.createElement("b");
-          name.textContent = statusNames[status] || status;
+          name.textContent = pipelineStageName(status);
           const time = document.createElement("small");
           time.textContent = stageTimes.has(status) ? `进入：${fmtDate(stageTimes.get(status))}` : inferredPassed ? "流程已通过" : "尚未进入";
           step.append(name, time);

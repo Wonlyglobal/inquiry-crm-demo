@@ -1,5 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {buildCustomerDirectory,filterCustomerDirectory,customerOrigin} from '../assets/customer-directory.mjs';
+import {buildCustomerDirectory,filterCustomerDirectory,customerOrigin,customerRecordTitle,salesDevelopmentStage} from '../assets/customer-directory.mjs';
 import {inquiryOrigins} from '../assets/official-inquiries.mjs';
 const company={id:'c',name:'Example Doors',country:'Ghana'};
 const make=(id,owner_id='a',rest={})=>({id,owner_id,company_id:'c',companies:company,status:'received',created_at:'2026-11-01',updated_at:'2026-11-02',...rest});
@@ -100,11 +100,22 @@ test('registration trend deduplicates companies across owners and uses Beijing d
 });
 
 test('customer follow-up uses writable records and titles use verified origin', async()=>{
- const {customerFollowupTargets,customerRecordTitle}=await import('../assets/customer-directory.mjs');
+ const {customerFollowupTargets}=await import('../assets/customer-directory.mjs');
  const own={id:'own',owner_id:'me',inquiry_no:311,title:'Quality Door',source:'website'};
  const other={id:'other',owner_id:'other',inquiry_no:312,title:'Company'};
  assert.deepEqual(customerFollowupTargets({inquiries:[other,own]},row=>row.owner_id==='me'),[own]);
  assert.equal(customerRecordTitle(own,'personal'),'商机 #000311 · Quality Door');
  assert.equal(customerRecordTitle(own,'official'),'官方询盘 #000311 · Quality Door');
  assert.match(customerRecordTitle(own),/^客户记录 /);
+});
+test('only verified self-owned WhatsApp opportunities use the sales development title and initial stage',()=>{
+ const entry={source:'whatsapp',owner_id:'sales',created_by:'sales',status:'received',inquiry_no:42,title:'Sample'};
+ assert.equal(customerRecordTitle(entry,'personal'),'业务员主动开发 · 商机 #000042 · Sample');
+ assert.equal(salesDevelopmentStage(entry,'personal'),'待首次跟进');
+ assert.equal(salesDevelopmentStage({...entry,first_valid_contact_at:'2026-12-11T07:49:23Z'},'personal'),'已完成首次跟进');
+ assert.equal(salesDevelopmentStage({...entry,status:'quoted'},'personal'),'');
+ assert.equal(salesDevelopmentStage({...entry,created_by:'marketing'},'personal'),'');
+ assert.equal(salesDevelopmentStage(entry,'official'),'');
+ assert.equal(salesDevelopmentStage(entry,undefined),'');
+ assert.equal(salesDevelopmentStage({...entry,owner_id:null,created_by:null},'personal'),'');
 });

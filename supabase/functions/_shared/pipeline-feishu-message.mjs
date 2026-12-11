@@ -39,6 +39,9 @@ const sourceLabels=new Map(Object.entries({
  google_ads:'Google Ads',meta_ads:'Meta Ads',manual:'手工录入（渠道待补充）',other:'其他'
 }));
 const stage=value=>STAGES[value]||'待核对';
+const salesDevelopedWhatsApp=p=>p.kind==='inquiry'&&p.sales_developed_whatsapp===true&&p.source_channel==='whatsapp';
+const developmentStage=(p,status)=>status==='received'&&salesDevelopedWhatsApp(p)
+ ?(p.first_contact_done?'已完成首次跟进':'待首次跟进'):stage(status);
 const time=value=>{const d=new Date(value);return Number.isNaN(d.getTime())?'待核对':new Intl.DateTimeFormat('zh-CN',{timeZone:'Asia/Shanghai',dateStyle:'short',timeStyle:'short',hour12:false}).format(d)};
 export function nextStep(p){
  const market=person(p.market_name)||'市场部（待指定）',manager=person(p.manager_name)||'销售主管（待指定）',owner=person(p.owner_name)||(p.owner_set?'已指定业务员（姓名待核对）':'业务员（待分配）');
@@ -54,10 +57,10 @@ export function nextStep(p){
 }
 function eventTitle(p){
  if(p.kind==='intake'){if(p.trashed)return '邮件已移至回收站';if(p.inquiry_id)return '分拣邮件已登记为询盘';if(p.triage_label==='real')return '询盘邮件已分拣：真实询盘';if(p.triage_label==='warmup')return '邮件已分拣：预热/非询盘';return p.created?'收到待分拣邮件':'邮件处理进度已更新'}
- if(p.created)return '新询盘已登记';
+ if(p.created)return salesDevelopedWhatsApp(p)?'主动开发商机已登记':'新询盘已登记';
  const fields=p.changed_fields||[];
  if(fields.includes('owner_id'))return p.owner_set?'询盘已分配/转派':'询盘归属已调整：待分配';
- if(fields.includes('status'))return `阶段更新：${stage(p.from_status)} → ${stage(p.status)}`;
+ if(fields.includes('status'))return `阶段更新：${salesDevelopedWhatsApp(p)&&p.from_status==='received'?'已登记':stage(p.from_status)} → ${developmentStage(p,p.status)}`;
  if(fields.includes('validity'))return '询盘有效性已更新';
  if(fields.includes('invalid_review_status'))return '无效申请审核进度已更新';
  if(fields.some(f=>['product_category','target_country','quantity','demand_summary'].includes(f)))return '基本需求已更新';
@@ -71,11 +74,13 @@ export function pipelineMessage(item){
  if(!['inquiry','intake'].includes(p.kind))throw new Error('invalid_event_kind');
  const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
  const no=/^\d{1,12}$/.test(String(p.inquiry_no??''))?`#${String(p.inquiry_no).padStart(6,'0')}`:'待登记';
- const lines=[`【WONLY CRM】${eventTitle(p)}`,`询盘：${no}`];
+ const developed=salesDevelopedWhatsApp(p);
+ const lines=[`【WONLY CRM】${eventTitle(p)}`,`${developed?'商机':'询盘'}：${no}`];
+ if(developed)lines.push('类型：业务员主动开发');
  const source=sourceLabels.get(p.source_channel)||(p.kind==='intake'&&!p.inquiry_id?'企业邮箱':'来源待核实');
  lines.push(`来源：${source}`);
  if(item.mode==='basic_demand'){lines.push(`基本需求：${safeProduct(p.raw_product)} / ${safeCountry(p.raw_country)} / ${safeQuantity(p.raw_quantity)}`);const summary=emailNeedsSummary(p);if(summary)lines.push(`需求摘要：${summary}`)}
- lines.push(`当前进度：${p.kind==='intake'&&!p.inquiry_id?'邮件分拣/登记':p.validity==='invalid'?'已关闭（无效）':p.validity!=='valid'?'待确认有效性':stage(p.status)}`,`下一步：${nextStep(p)}`);
+ lines.push(`当前进度：${p.kind==='intake'&&!p.inquiry_id?'邮件分拣/登记':p.validity==='invalid'?'已关闭（无效）':p.validity!=='valid'?'待确认有效性':developmentStage(p,p.status)}`,`下一步：${nextStep(p)}`);
  if(p.nurture_status==='nurturing'&&p.nurture_next_at)lines.push(`计划培育：${time(p.nurture_next_at)}`);
  if(p.next_follow_up_at)lines.push(`计划跟进：${time(p.next_follow_up_at)}`);
  lines.push(`更新人：${person(p.actor_name)||'系统或后台任务'}`,`事件时间：${time(item.occurred_at)}（北京时间）`, `CRM详情：https://crm.foreverdoodle.com/${uuid.test(p.inquiry_id||'')?'#inquiry/'+p.inquiry_id:'#view=email'}`,'以上为事件发生时的记录；当前进度与权限以 CRM 为准。');

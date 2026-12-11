@@ -95,12 +95,15 @@ test('same source projections and V9 aliases deduplicate keys while retaining th
  assert.equal(store.calls.length,1);assert.equal(result.source_key_count,1);assert.equal(result.source_metadata_conflict,false);assert.equal(result.facts[0].analysis_eligible,true);assert.equal(result.facts[0].source_page,2);
 });
 
-test('at most five exact keys are read serially and an unexamined sixth source disables every candidate',async()=>{
+test('at most five exact keys are read serially and exact page evidence is prioritized and validated rows remain eligible despite a sixth unexamined source',async()=>{
  const rows=Array.from({length:6},(_,i)=>syntheticRow({sha:(i+1).toString(16).repeat(64)})),calls=[];let active=0,maxActive=0;
  const client={rpc:async(name,args)=>{active++;maxActive=Math.max(maxActive,active);calls.push(args);await Promise.resolve();active--;return {data:{documents:rows.filter(r=>r.document.key===args.p_key)}}}};
- const result=await loadPrivateProductEvidence(client,{model:'TEST80 PRO',materials:{assets:rows.map(r=>sourceFor(r))}});
+ const assets=rows.map(r=>sourceFor(r));
+ assets[5].document.pages[0].chunks=['Model TEST80 PRO'];
+ const result=await loadPrivateProductEvidence(client,{model:'TEST80 PRO',materials:{assets}});
+ assert.equal(calls[0].p_key,rows[5].document.key);
  assert.equal(calls.length,5);assert.equal(maxActive,1);assert.ok(calls.every(a=>a.p_limit===1&&a.p_key!==null));assert.equal(new Set(calls.map(a=>a.p_key)).size,5);
- assert.equal(result.source_key_count,6);assert.equal(result.attempted_keys,5);assert.equal(result.read_count,5);assert.equal(result.has_unexamined,true);assert.equal(result.retrieval_incomplete,true);assert.equal(result.status,'partial');assert.equal(result.facts.length,5);assert.ok(result.facts.every(f=>f.analysis_eligible===false));
+ assert.equal(result.source_key_count,6);assert.equal(result.attempted_keys,5);assert.equal(result.read_count,5);assert.equal(result.has_unexamined,true);assert.equal(result.retrieval_incomplete,true);assert.equal(result.status,'partial');assert.equal(result.facts.length,5);assert.equal(result.verified_subset,true);assert.ok(result.facts.every(f=>f.analysis_eligible===true));
  assert.ok(result.gaps.includes('private_product_source_limit'));assert.match(nativeLookupText(result),/已查5\/6/);
 });
 

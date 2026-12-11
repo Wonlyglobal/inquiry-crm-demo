@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {pathToFileURL} from 'node:url';
-const {appendQuestionMessage,currentQuestionWindow,openQuestionWindow,restoreHistoryQuestion}=await import(process.env.QUESTION_WINDOWS_BASELINE?pathToFileURL(process.env.QUESTION_WINDOWS_BASELINE):new URL('../assets/agent-question-windows.mjs',import.meta.url));
+const {appendQuestionMessage,currentQuestionWindow,openQuestionWindow,restoreHistoryQuestion,startNewQuestion}=await import(process.env.QUESTION_WINDOWS_BASELINE?pathToFileURL(process.env.QUESTION_WINDOWS_BASELINE):new URL('../assets/agent-question-windows.mjs',import.meta.url));
 
 // Only the DOM operations used by the real question-window module; no network/storage.
 class Element {
@@ -83,4 +83,23 @@ test('mobile keeps both turns readable without changing the active reply destina
  openQuestionWindow(host,first,{viewOnly:true});
  assert.equal(currentQuestionWindow(host),second);
  assert.equal(second.open,true);
+});
+
+
+test('new demand archives restored writing and keeps it out of the active mobile view',t=>{
+ const host=fixture(t);
+ host.closest=()=>host;
+ const draft=assistant(host,'合成恢复旧稿').closest('.question-window');
+ startNewQuestion(host);
+ assert.equal(host.dataset.newQuestion,'true');
+ assert.equal(draft.hidden,true);
+ assert.equal(currentQuestionWindow(host),null);
+ const task=user(host,'合成产品查询');
+ assistant(host,'合成产品答复');
+ assert.equal(draft.hidden,true);
+ assert.equal(task.open,true);
+ assert.equal(task.querySelector('.ai-message.assistant').textContent,'合成产品答复');
+ openQuestionWindow(host,draft,{viewOnly:true});
+ assert.equal(draft.hidden,false);
+ assert.equal(currentQuestionWindow(host),task);
 });

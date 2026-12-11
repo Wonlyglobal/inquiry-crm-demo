@@ -54,7 +54,7 @@ export function productParameterAnswer(data,question,native=null){
  }
  // Only accept native facts already matched to the current authorized source.
  // An unrelated native field must not suppress a document's requested answer.
- if(!native?.retrieval_incomplete)for(const f of native?.facts||[]){
+ if(!native?.retrieval_incomplete||native.verified_subset===true)for(const f of native?.facts||[]){
   if(f.analysis_eligible!==true||canonical(f.model)!==canonical(model))continue;
   if(version&&canonical(materialVersion(f.edition))!==canonical(version))continue;
   for(const field of wanted){
@@ -79,7 +79,7 @@ export function productParameterAnswer(data,question,native=null){
   lines.push(`${field}${conflict?'（来源表述不同，分别列出，不能认定为同一配置）':''}：`);
   for(const [value,refs] of grouped)lines.push(`- ${displayValue(field,value)}\n  来源：${refs.map(r=>`${r.source}${r.native?'':`，第 ${r.page} 页`}，${r.version}${r.cells?'，单元格 '+r.cells:''}`).join('；')}`);
  }
- if(data.has_more)lines.push('仍有后续资料未读取，不代表完整参数清单。');
+ if(data.has_more||native?.verified_subset)lines.push('仍有后续资料未读取，不代表完整参数清单。');
  lines.push('需要我打开对应画册给你核对吗？');
  return lines.join('\n');
 }

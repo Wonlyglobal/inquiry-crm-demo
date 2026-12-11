@@ -7,7 +7,7 @@ import {materialHistoryAfterFailure} from './agent-material-retry.mjs?v=20261203
 import {createPhoneSession} from './agent-phone.mjs?v=20261015-stable-call1';
 import {preparePhoneInput,capturePhoneTurn} from './agent-phone-input.mjs?v=20261015-stable-call1';
 import {modelChoiceButtons,clarificationButtons,clarificationChoices} from './agent-model-choices.mjs?v=20261012-feedback';
-import {currentQuestionWindow,foldQuestionSources} from './agent-question-windows.mjs?v=20261123-source-fold1';
+import {currentQuestionWindow,foldQuestionSources} from './agent-question-windows.mjs?v=20261211-new-demand';
 // Keeps the latest turns within the server limits (20 messages, 40,000 characters; each message ≤6,000).
 export function fitHistory(list,maxChars=38000){const out=[];let n=0;for(const m of [...list].reverse().slice(0,20)){const c=String(m.content).slice(0,6000);if(n+c.length>maxChars)break;n+=c.length;out.unshift({role:m.role,content:c})}if(out[0]?.role==='assistant')out.shift();return out}
 // "Open it for me" actions from the agent: CRM pages, competitors' official pages, keyword searches.
@@ -122,15 +122,23 @@ export function mountConversation(host,{invoke,getPersona,onMessage,onMode,onTra
   if(!ticket||version!==epoch)return;controller=new AbortController();busy=true;state(phone?.isActive()?'正在准备语音回复…':'','thinking');
   try{const blob=await call({action:'speech',persona,ticket},controller.signal);await playBlob(blob,epoch,controller.signal,onStart)}catch(e){if(version===epoch){busy=false;state(e.message)}if(wake?.isActive()||phone?.isActive())throw e}
  }
+ const isNewQuestion=()=>host.querySelector('#ai-assistant-messages')?.dataset?.newQuestion==='true';
  const writingRecovery=createWritingRecovery({load:()=>call({action:'writing-session',persona:getPersona()}),apply:draft=>{materialHistories.set(getPersona(),[draft.context.material_question]);onMessage('assistant',draft.answer)}});
- async function restoreWriting(epoch=version){if(getPersona()==='Grace')try{await writingRecovery.restore(()=>epoch===version&&getPersona()==='Grace')}catch(e){if(e?.status===403){writingRecovery.skip();return}throw e}}
+ async function restoreWriting(epoch=version){if(getPersona()==='Grace'&&!isNewQuestion())try{await writingRecovery.restore(()=>epoch===version&&getPersona()==='Grace'&&!isNewQuestion())}catch(e){if(e?.status===403){writingRecovery.skip();return}throw e}}
+ function clearCurrentDemand(){
+  writingRecovery.skip();pending=null;reveal.hidden=true;feedback.hidden=true;lastAnswer=null;
+  histories.delete(getPersona());materialHistories.delete(getPersona());privateReports.delete(getPersona());
+  delete host.dataset.graceEvidenceCheck;delete host.dataset.gracePrivateKnowledgeCheck;
+  stopAll();lastTicket=null;lastGreeting=null;sync();
+ }
+ host.addEventListener?.('grace:new-question',clearCurrentDemand);
  async function ask(question,{voice=false,emotion=null,voiceProof=null,phoneSignal=null}={}){
   if(mode.value!=='bailian')return false;
   if(busy||recorder||player){state(recorder?'正在录音，请先结束录音':player?'正在播报，请先点击停止再提问':'正在处理上一条问题，请稍候或点击停止',recorder?'listening':player?'speaking':'thinking');return true}
   if(!ready){const epoch=version;state('正在重新连接…','thinking');await checkConnection({textOnly:true});if(epoch!==version||!ready)return true}
-  if(restoreWritingDrafts&&host.querySelector('#ai-assistant-messages')?.dataset?.newQuestion!=='true'){const resumeEpoch=version;try{await restoreWriting(resumeEpoch)}catch{state('稿件恢复未完成，请稍后重试');return true}if(resumeEpoch!==version)return true;if(busy||recorder||player){state('正在处理上一条问题，请稍候或点击停止','thinking');return true}}
+  if(restoreWritingDrafts&&!isNewQuestion()){const resumeEpoch=version;try{await restoreWriting(resumeEpoch)}catch{state('稿件恢复未完成，请稍后重试');return true}if(resumeEpoch!==version)return true;if(busy||recorder||player){state('正在处理上一条问题，请稍候或点击停止','thinking');return true}}
+  if(isNewQuestion())clearCurrentDemand();
   if(pending&&/^(?:好的?|可以|需要|打开|看看|看数据|看数据看板|查看详细回答|展开方案)[。！!\s]*$/.test(question.trim())){onMessage('user',question,{card:currentQuestionWindow(host.querySelector('#ai-assistant-messages'))});showPending();return true}
-  if(host.querySelector('#ai-assistant-messages')?.dataset?.newQuestion==='true'){writingRecovery.skip();histories.delete(getPersona());materialHistories.delete(getPersona());privateReports.delete(getPersona())}
   pending=null;reveal.hidden=true;delete host.dataset.graceEvidenceCheck;delete host.dataset.gracePrivateKnowledgeCheck;
   stopAll({keepWake:voice,keepPhone:!!phoneSignal});
   const epoch=version,persona=getPersona(),askedAt=performance.now();
@@ -261,5 +269,5 @@ export function mountConversation(host,{invoke,getPersona,onMessage,onMode,onTra
  // An explicitly started conversation continues across browser tab switches.
  for(const [node,name] of [[mode,'mode'],[status,'status'],[note,'privacy'],[startWake,'start-wake'],[installWake,'install'],[wakeButton,'wake'],[mic,'mic'],[stop,'stop'],[replay,'replay'],[check,'check'],[enroll,'enroll'],[forget,'forget'],[enrollmentStatus,'enrollment-status'],[vpNote,'voiceprint-status'],[reveal,'reveal'],[realtimeCheck,'realtime-check'],[phoneToggle,'phone'],[phoneInterrupt,'interrupt'],[phoneMute,'mute']])node.dataset.voiceTool=name;
  window.addEventListener('pagehide',stopConversation);if(!autoVoice)document.addEventListener('visibilitychange',()=>{if(document.hidden)stopConversation()});sync();
- return {ask,enter,record,phone,stop:stopConversation,checkConnection,loadTimeline:()=>timeline?.load(),beginTimeline:question=>timeline?.begin(question)||null,isModel:()=>mode.value==='bailian',busy:()=>busy||!!recorder,reset(){writingRecovery.reset();histories.clear();materialHistories.clear();privateReports.clear();pending=null;reveal.hidden=true;feedback.hidden=true;stopAll({keepWake:wakeTransition});lastTicket=null;lastGreeting=null;sync()},clear(){writingRecovery.skip();pending=null;reveal.hidden=true;histories.delete(getPersona());materialHistories.delete(getPersona());privateReports.delete(getPersona());stopAll();lastTicket=null;lastGreeting=null;sync()}};
+ return {ask,enter,record,phone,stop:stopConversation,checkConnection,loadTimeline:()=>timeline?.load(),beginTimeline:question=>timeline?.begin(question)||null,isModel:()=>mode.value==='bailian',busy:()=>busy||!!recorder,reset(){writingRecovery.reset();histories.clear();materialHistories.clear();privateReports.clear();pending=null;reveal.hidden=true;feedback.hidden=true;stopAll({keepWake:wakeTransition});lastTicket=null;lastGreeting=null;sync()},clear:clearCurrentDemand};
 }

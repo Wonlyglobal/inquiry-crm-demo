@@ -53,7 +53,7 @@ function evidenceChunks(chunks,quotes){
  for(let index=0;index<chunks.length&&windows.length<3;index++)if(!windows.some(w=>w.index===index))windows.push({index,start:0,text:chunks[index].slice(0,850)});
  return {chunks:windows.map(w=>w.text),omitted:Math.max(0,chunks.length-new Set(windows.map(w=>w.index)).size),repositioned:windows.filter(w=>w.start>0).length};
 }
-export function normalizeDocument(d,question=''){
+export function normalizeDocument(d,question='',{sourceLayout=false}={}){
  if(!d||typeof d!=='object')return null;
  const models=materialModelCodes(question),wanted=materialFields(question).filter(f=>!['来源','页码','版本','参数'].includes(f));
  const inputPages=Array.isArray(d.pages)?d.pages:[];
@@ -91,7 +91,10 @@ export function normalizeDocument(d,question=''){
   const topic=models.length?{score:0,quote:''}:documentTopicMatch(p.chunks,question);
   if(topic.score)anchors.unshift({quote:topic.quote,rank:topic.score*20});
   const score=Math.max(0,...semantic.filter(supports).map(rank),...facts.map(nativeRank))+topic.score*20;
-  return {page:p.page,location:String(p.location||'第'+p.page+'页').slice(0,140),kind:['sheet_cells','ocr','native_and_ocr','native_text'].includes(p.kind)?p.kind:'source_text',...(p.truncated===true?{truncated:true}:{}),facts,rawChunks:p.chunks,anchors,score};
+  return {page:p.page,location:String(p.location||'第'+p.page+'页').slice(0,140),kind:['sheet_cells','ocr','native_and_ocr','native_text'].includes(p.kind)?p.kind:'source_text',...(p.truncated===true?{truncated:true}:{}),facts,rawChunks:p.chunks,anchors,score,
+   ...(sourceLayout&&p.layout_complete===true&&['native_text','native_and_ocr'].includes(p.kind)&&!p.truncated&&p.chunks.length<=36&&
+    p.chunks.every(chunk=>chunk.length<=850)&&p.chunks.reduce((size,chunk)=>size+chunk.length,0)<=28000?
+    {layoutText:p.chunks.join('')}:{})};
  });
  const chosen=prepared.sort((a,b)=>b.score-a.score).slice(0,6);
  selection.pages_omitted=Math.max(0,prepared.length-chosen.length);

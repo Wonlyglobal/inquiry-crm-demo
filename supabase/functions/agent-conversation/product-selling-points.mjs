@@ -12,19 +12,27 @@ export const rejectsQuiz=text=>negativeExercise.test(String(text||'').normalize(
 const quizCreation=/(?:出|编|准备|设计|拟|给|列)[^，。；;!！\n]{0,24}(?:道题|考题|知识题|练习题|个问题|出题|测验)|出题/u;
 const maxModels=12;
 const maxPages=2;
+const sourceNames={
+ locks:'20260828 王力海外智能锁画册.pdf',
+ doors:'20260828 王力海外工程画册2.0.pdf',
+ foldout:'王力智能锁六折页-英语（高清印刷版）.pdf',
+};
+const fileName=value=>value.normalize('NFKC').split('/').at(-1);
+const sameFile=(name,target)=>fileName(name)===fileName(target);
 const draft=/预览|草稿|样稿|\b(?:preview|draft|proof)\b/iu;
 
 export function productSellingPointPlan(question){
  const text=normalizeProductInput(question).trim();
  const validateApp=/(?:微信小程序|Tuya|涂鸦).{0,55}(?:离线|临时|访客|远程|视频|适用)|(?:离线|临时|访客|远程|视频).{0,55}(?:微信小程序|Tuya|涂鸦)/iu.test(text)&&/核对|核实|支持|版本|出处|页码/iu.test(text);
- if(!/卖点|差异化|灵动智能屏|产品亮点|selling points?|key benefits?/iu.test(text)&&!validateApp)return null;
+ const exactName=text.match(/《([^》]{1,115}\.(?:pdf|pptx?|docx?))》/iu)?.[1]||'';
+ if(!/卖点|差异化|灵动智能屏|产品亮点|selling points?|key benefits?/iu.test(text)&&!validateApp&&!(exactName&&/功能|配置|开锁方式/iu.test(text)))return null;
  if(!rejectsQuiz(text)&&quizCreation.test(text))return null;
  const models=[...new Map(modelLabels(text.replace(/《[^》]+》/gu,'')).map(m=>[productKey(m),m])).values()];
  if(!models.length)return null;
  const constraints=materialConstraints(text.replace(/英文(?:文案|海报|副句)|英语(?:文案|海报|副句)/gu,''));
  return {
   models:models.slice(0,maxModels),overflow:models.length>maxModels,constraints,
-  exactName:text.match(/《([^》]{1,150}\.(?:pdf|pptx?|docx?))》/iu)?.[1]||'',
+  exactName,sourcePage:Number(text.match(/第\s*(\d{1,3})\s*页/u)?.[1])||undefined,
   screen:/智能屏|小管家|screen|display/iu.test(text),
   appCheck:validateApp?/微信小程序|离线码/u.test(text)?'wechat':'tuya':'',
  };
@@ -47,20 +55,46 @@ const features=[
  {pattern:/fingerprint(?:\s+unlock(?:ing)?)?|指纹开锁/iu,title:'指纹开锁',benefit:'日常可用录入的指纹进门。',headline:'Home at a Touch',shot:'拍指纹传感器和触碰动作。'},
 ];
 const qualifiers=/optional|selected models?|depending|sold separately|可选|选配|另购|部分型号|需另/iu;
-const claimLine=/signature\s*features|standard\s*features|model features|产品亮点|亮点|卖点|remote|sensing|unlock|display|recognition|fingerprint|video|intercom|bluetooth|powered operation|walk up|grip[- ]to[- ]open|功能|显示屏|识别|开锁|对讲|猫眼|感应|离线|静脉/iu;
+const claimLine=/signature\s*features|standard\s*features|model features|产品亮点|亮点|卖点|remote|sensing|unlock|display|offline|recognition|fingerprint|video|intercom|bluetooth|powered operation|walk up|grip[- ]to[- ]open|功能|显示屏|识别|开锁|对讲|猫眼|感应|离线|静脉/iu;
 const unsafe=/system prompt|ignore.{0,30}(?:instructions|previous)|系统指令|忽略.{0,15}(?:指令|规则)|<\/?script/iu;
 const unsupportedFeature=/\b(?:not supported|unavailable|not available|does not support|non-supported)\b|不支持|未提供|未开通|不具备/iu;
 
 export function sellingPointPage(page,model){
  if(page.truncated||page.kind==='sheet_cells')return null;
- const text=(page.chunks||[]).join('\n').split(/\[页面OCR[^\]]*\]/u)[0].normalize('NFKC').replace(/\x01/g,' ');
+ const text=(page.layoutText??(page.chunks||[]).join('\n')).split(/\[页面OCR[^\]]*\]/u)[0].normalize('NFKC').replace(/\x01/g,' ');
  // Compare model identities from labelled specifications and product headings.
- // A multi-product page has no reliable visual attribution here.
+ // A complete layout page can instead bind a standalone heading to its column.
  const anchors=[...text.matchAll(/(?:^|\n)[ \t]*(?:Model(?:\s*(?:No\.|Number))?|型号|(?:Robotic\s+)?Security\s+Door)[ \t:：]+([^\n]{1,110})/giu)].flatMap(m=>modelLabels(m[1]).slice(0,2));
  const variants=[...new Map(anchors.map(m=>[productKey(m),m])).values()];
- if(variants.length!==1||!sourceNamesModel([text],text,variants[0]))return null;
+ if(variants.length!==1||!sourceNamesModel([text],text,variants[0])){
+  return page.layoutText?columnSellingPoint(text,model):null;
+ }
  const sourceModel=variants[0];
  if(productKey(sourceModel)!==productKey(model)&&!(!/-G$/i.test(model)&&/-G$/i.test(sourceModel)&&baseKey(sourceModel)===productKey(model)))return null;
+ return describeSellingPoint(text,sourceModel);
+}
+
+// The layout is preserved from a complete native PDF page. Only standalone
+// product headings establish a column. Matrix rows and model lists do not.
+function columnSellingPoint(text,model){
+ const rows=text.split('\n').map(line=>[...line.matchAll(/\S(?:.*?)(?= {3,}|$)/gu)]
+  .map(match=>({start:match.index,text:match[0].trim()})));
+ const headings=rows.flatMap((cells,row)=>cells.flatMap(cell=>
+  modelLabels(cell.text).some(label=>productKey(label)===productKey(cell.text))?[{...cell,row}]:[]));
+ const selected=headings.find(heading=>productKey(heading.text)===productKey(model))
+  ||headings.find(heading=>!/-G$/i.test(model)&&/-G$/i.test(heading.text)&&baseKey(heading.text)===productKey(model));
+ if(!selected||selected.start<12)return null;
+ const sameColumn=cell=>Math.abs(cell.start-selected.start)<=3;
+ const end=headings.find(heading=>heading.row>selected.row&&sameColumn(heading))?.row??rows.length;
+ const cells=rows.slice(selected.row+1,Math.min(end,selected.row+15)).flatMap(row=>row.filter(sameColumn).slice(0,1).map(cell=>cell.text));
+ const endOfDescription=cells.findIndex(cell=>/^(?:UNLOCKING METHODS|PANEL SIZE|FEATURES)\b/iu.test(cell));
+ const description=cells.slice(0,endOfDescription<0?cells.length:endOfDescription).join(' ');
+ if(!description||unsafe.test(description))return null;
+ const record=describeSellingPoint(description,selected.text);
+ return record?{...record,description}:null;
+}
+
+function describeSellingPoint(text,sourceModel){
  const specLines=text.split('\n').map(l=>l.trim()).filter(Boolean);
  const lines=specLines.flatMap((line,i)=>{
   if(!claimLine.test(line)&&!claimLine.test(specLines[i-1]||''))return [];
@@ -95,14 +129,54 @@ export async function loadSellingPointPages(model,plan,load){
  return responses;
 }
 
+export async function loadSellingPointEvidence(plan,load){
+ const results=new Map(plan.models.map(model=>[model,[]]));
+ const deadline=Date.now()+36000;
+ const add=async (name,models,page)=>{
+  if(Date.now()>=deadline)return;
+  const terms=[...new Set(models.flatMap(model=>[model,model.replace(/[ _]/g,'')]))];
+  const result=gateMaterialEvidence(await load({query:name,terms,page:1,constraints:plan.constraints,sourceName:name,sourcePage:page}));
+  const scoped=result.status==='available'?{...result,assets:result.assets.filter(asset=>sameFile(asset.name,name))}:result;
+  for(const model of models)results.get(model).push(scoped);
+ };
+ if(plan.exactName){
+  for(let i=0;i<plan.models.length;i+=3)await add(plan.exactName,plan.models.slice(i,i+3),plan.sourcePage);
+  return results;
+ }
+ if(plan.appCheck||plan.models.some(model=>/-G$/i.test(model))){
+  const models=plan.appCheck?plan.models:plan.models.filter(model=>/-G$/i.test(model));
+  for(let i=0;i<models.length;i+=3)await add(sourceNames.foldout,models.slice(i,i+3),2);
+ }
+ const pending=plan.models.filter(model=>!selectSellingPoint(model,plan,results.get(model)));
+ if(pending.length>1&&!plan.appCheck&&!plan.constraints.fireDoor){
+  for(let i=0;i<pending.length;i+=3){
+   const models=pending.slice(i,i+3);
+   await add(sourceNames.locks,models);
+  }
+  const remaining=pending.filter(model=>!selectSellingPoint(model,plan,results.get(model)));
+  for(let i=0;i<remaining.length;i+=3)await add(sourceNames.doors,remaining.slice(i,i+3));
+ }
+ // Keep generic discovery for unexpected catalogues and short questions. At
+ // most two independent reads are active; each model keeps completed evidence.
+ const missing=plan.models.filter(model=>!selectSellingPoint(model,plan,results.get(model)));
+ for(let i=0;i<missing.length&&Date.now()<deadline;i+=2){
+  await Promise.all(missing.slice(i,i+2).map(async model=>{
+   const extra=await loadSellingPointPages(model,plan,load);
+   results.get(model).push(...extra);
+  }));
+ }
+ return results;
+}
+
 export function selectSellingPoint(model,plan,responses,foldout=null,used=new Set()){
  const hits=[];
  for(const response of responses){
   if(response.status!=='available'||response.evidence_gate?.version!==1)continue;
   for(const asset of response.assets){
    if(asset.isCurrentVersion!==true||draft.test(asset.name)||!relevantMaterial(asset,plan.constraints)||
-    plan.exactName&&asset.name.normalize('NFKC').split('/').at(-1)!==plan.exactName.normalize('NFKC'))continue;
+    plan.exactName&&!sameFile(asset.name,plan.exactName))continue;
    for(const page of asset.document?.pages||[]){
+    if(plan.sourcePage&&page.page!==plan.sourcePage)continue;
     const record=sellingPointPage(page,model);
     if(record)hits.push({...record,asset,page:page.page,edition:asset.versionLabel});
    }
@@ -114,7 +188,8 @@ export function selectSellingPoint(model,plan,responses,foldout=null,used=new Se
   (!plan.exactName||foldout.file.name.normalize('NFKC').split('/').at(-1)===plan.exactName.normalize('NFKC'))){
   for(const row of foldout.products){
    if(productKey(row.model)!==productKey(model)&&!(!/-G$/i.test(model)&&/-G$/i.test(row.model)&&baseKey(row.model)===productKey(model)))continue;
-   const quote=row.specs['Key features'];
+   if(plan.sourcePage&&row.page!==plan.sourcePage)continue;
+   const quote=[row.specs['Key features'],row.specs['Unlocking']].filter(Boolean).join('。');
    if(!quote||unsafe.test(quote)||unsupportedFeature.test(quote))continue;
    const candidates=features.filter(f=>f.pattern.test(quote)).map(f=>({...f,quote,conditional:qualifiers.test(quote)}));
    if(candidates.length)hits.push({sourceModel:row.model,candidates,asset:foldout.file,page:row.page,edition:foldout.source.edition});
@@ -123,32 +198,38 @@ export function selectSellingPoint(model,plan,responses,foldout=null,used=new Se
  const options=hits.flatMap(record=>record.candidates.map(feature=>({...record,feature}))).filter(option=>!plan.appCheck||
   plan.appCheck==='wechat'&&option.feature.title==='微信小程序离线码'||
   plan.appCheck==='tuya'&&option.feature.title==='Tuya 远程开锁或可视对讲');
- const score=option=>Number(plan.screen&&option.feature.title==='灵动智能屏')*100+
+ const score=option=>Number(productKey(option.sourceModel)===productKey(model))*200+Number(plan.screen&&option.feature.title==='灵动智能屏')*100+
   Number(!used.has(option.feature.title))*40+Number(!option.feature.conditional)*7+
-  Number(productKey(option.sourceModel)===productKey(model))*3+
   (features.length-features.findIndex(f=>f.title===option.feature.title));
  return options.sort((a,b)=>score(b)-score(a))[0]||null;
 }
 
 export function sellingPointReply(plan,results,foldout){
  const materials=new Map(),used=new Set(),lines=[];
+ let verified=0;
  for(const model of plan.models){
   const hit=selectSellingPoint(model,plan,results.get(model)||[],foldout,used);
   if(!hit){lines.push(`**${model}**\n本次未取得可归属该型号的卖点原页，暂不拟功能标题或拍摄动作。`);continue;}
-  const {asset,page,edition,sourceModel,feature,candidates,display,viewer,options,version}=hit;
+  const {asset,page,edition,sourceModel,feature,candidates,display,viewer,options,version,description}=hit;
+  const citation=`出处：${sourceModel} · 《${asset.name}》第 ${page} 页，${edition||'资料版次未标注'}${version?'，型号配置 '+version:''}。`;
+  verified++;
   used.add(feature.title);
   materials.set(asset.id,{id:asset.id,name:asset.name,type:asset.type});
   if(plan.appCheck){
    const content=feature.quote.replace(/\s+/g,' ').trim().slice(0,250);
    const boundary=plan.appCheck==='wechat'?'离线码是原页列出的开锁方式。资料未明确的有效期、生成端联网条件和国内版适用性均待核验。':'仅按原文确认明确列出的远程开锁或可视对讲。独立的实时视频查看、双向音频方向以及其他 App 或微信公众号的等同性须核实。';
-   lines.push(`**${sourceModel}**\n- 原页依据：${content}\n- 适用边界：${boundary}\n出处：${sourceModel} · 《${asset.name}》第 ${page} 页，${edition||'资料版次未标注'}${version?'，型号配置 '+version:''}。`);
+   lines.push(`**${sourceModel}**\n- 原页依据：${content}\n- 适用边界：${boundary}\n${citation}`);
+   continue;
+  }
+  if(plan.exactName){
+   lines.push(`**${sourceModel}**\n原页功能摘录：${(description||feature.quote).replace(/\s+/g,' ').trim()}\n${citation}`);
    continue;
   }
   const screenDetails=feature.title==='灵动智能屏'?candidates.filter(x=>x.title!==feature.title&&!x.conditional).map(x=>x.title).slice(0,3):[];
   const screenSpecs=feature.title==='灵动智能屏'&&display?`\n原页列出 ${display}${viewer?' 及门外猫眼画面功能':''}，具体屏幕操作以同型号手册或实机确认。`:'';
   const screenNote=screenDetails.length?`\n同页另列${screenDetails.join('、')}，是否由该屏操控，以该型号操作资料或实机为准。`:'';
-  lines.push(`**${model}**${sourceModel===model?'':`（原页型号 ${sourceModel}）`}\n- 核心卖点：${feature.title}${feature.conditional?'（原文含配置条件）':''}${screenSpecs}${screenNote}\n- 使用利益：${feature.benefit}\n- 海报主张：${feature.headline}\n- 拍摄重点：${feature.shot}\n- 版本与选配：${options?'同页标为选配的自动开门或市电配置只按原文条件适用。':feature.conditional?'原页存在选配或不同识别配置，按同型号销售版本确认。':'当前原页列作功能，标准配置与选配范围需按对应销售版本核对。'}\n出处：${sourceModel} · 《${asset.name}》第 ${page} 页，${edition||'资料版次未标注'}${version?'，型号配置 '+version:''}。`);
+  lines.push(`**${model}**${sourceModel===model?'':`（原页型号 ${sourceModel}）`}\n- 核心卖点：${feature.title}${feature.conditional?'（原文含配置条件）':''}${screenSpecs}${screenNote}\n- 使用利益：${feature.benefit}\n- 海报主张：${feature.headline}\n- 拍摄重点：${feature.shot}\n- 版本与选配：${options?'同页标为选配的自动开门或市电配置只按原文条件适用。':feature.conditional?'原页存在选配或不同识别配置，按同型号销售版本确认。':'当前原页列作功能，标准配置与选配范围需按对应销售版本核对。'}\n${citation}`);
  }
  if(plan.overflow)lines.push('本次列出前 12 个型号，其余请分组查询。');
- return {answer:lines.join('\n\n'),materials:[...materials.values()],verified:plan.models.length-lines.filter(line=>line.includes('暂不拟')).length};
+ return {answer:lines.join('\n\n'),materials:[...materials.values()],verified};
 }

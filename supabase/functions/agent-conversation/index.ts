@@ -1,4 +1,4 @@
-import {productSellingPointPlan,loadSellingPointPages,sellingPointReply} from './product-selling-points.mjs';
+import {productSellingPointPlan,loadSellingPointEvidence,selectSellingPoint,sellingPointReply} from './product-selling-points.mjs';
 import {productFieldQuestion,productCatalogueFieldAnswer} from './product-field-answers.mjs';
 import {trainingAnswer} from './training-answer.mjs';
 import {STEEL_TRAINING_QUERIES} from './steel-quiz.mjs';
@@ -408,11 +408,10 @@ async function handleAgent(req:Request,nested=false,onDelta?:(text:string)=>void
      reason:'以本轮完整型号在现有签名物料入口读取卖点原页'});
     if(audited.error)return json({error:'调用审计失败'},503);
     const read=(retrieval:any)=>loadFullMaterials({...materialConfig,question:retrieval.query,retrieval});
-    const foldoutWork=sellingPoints.constraints.fireDoor?null:
-     loadCatalogFoldout(admin,exactName=>loadFullMaterials({...materialConfig,question:exactName,exactName}),{currentOnly:true,exactName:sellingPoints.exactName||undefined}).catch(()=>null);
-    const scopedWork=sellingPoints.exactName?loadFullMaterials({...materialConfig,question:sellingPoints.exactName,exactName:sellingPoints.exactName}).then(gateMaterialEvidence):null;
-    const rows=await Promise.all(sellingPoints.models.map(async (target:string)=>[target,scopedWork?[await scopedWork]:await loadSellingPointPages(target,sellingPoints,read)] as const));
-    const reply=sellingPointReply(sellingPoints,new Map(rows),await foldoutWork);
+    const rows=await loadSellingPointEvidence(sellingPoints,read);
+    const foldout=!sellingPoints.constraints.fireDoor&&sellingPoints.models.some((model:string)=>(sellingPoints.appCheck||/-G$/i.test(model))&&!selectSellingPoint(model,sellingPoints,rows.get(model)||[]))?
+     await loadCatalogFoldout(admin,exactName=>loadFullMaterials({...materialConfig,question:exactName,exactName}),{currentOnly:true,exactName:sellingPoints.exactName||undefined}).catch(()=>null):null;
+    const reply=sellingPointReply(sellingPoints,rows,foldout);
     return json({...reply,provider:'internal',model:'product-selling-points',context:{route:'materials',verified_models:reply.verified}});
    }
    const staleDays=!guest&&input.persona==='Grace'&&!input.privateReportKey?staleInquiryDays(input.question):null;

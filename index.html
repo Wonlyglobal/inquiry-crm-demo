@@ -6573,11 +6573,9 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         else if(selectedSales)visible=people.filter(x=>x.profile_id===selectedSales);
         const activeTargetIds=new Set((dashboardState.profiles||[]).filter(p=>p.active!==false).map(p=>p.id));
         visible=visible.filter(p=>activeTargetIds.has(p.profile_id));
-        if(planYear>=2027){
-          const metricPeople=new Set(items.filter(x=>x.metric===metric).map(x=>x.person_id));
-          if(profile?.role==="owner"&&!selectedSales)visible=visible.concat(people.filter(p=>!p.profile_id));
-          visible=visible.filter(p=>metricPeople.has(p.id));
-        }
+        if(planYear>=2027&&profile?.role==="owner"&&!selectedSales)visible=visible.concat(people.filter(p=>!p.profile_id));
+        const metricPeople=new Set(items.filter(x=>x.metric===metric).map(x=>x.person_id));
+        visible=visible.filter(p=>metricPeople.has(p.id));
         const visibleIds=new Set(visible.map(x=>x.id)),metricItems=items.filter(x=>x.metric===metric&&visibleIds.has(x.person_id)),annual=metricItems.reduce((s,x)=>s+Number(x.target_value||0),0),current=metricItems.filter(x=>x.target_month===month).reduce((s,x)=>s+Number(x.target_value||0),0);
         $("#target-plan-scope").textContent=profile?.role==="sales"?"仅显示本人目标":selectedSales?"当前成员目标":"可见成员及大区汇总";
         $("#target-plan-summary").innerHTML=[[`年度目标${isAmount?'（万元）':''}`,formatPlan(annual)],[`${month} 月目标${isAmount?'（万元）':''}`,formatPlan(current)],["目标成员",`${visible.length} 人`]].map(([l,v])=>`<div class="card"><span class="kpi-label">${l}</span><b>${v}</b></div>`).join("");

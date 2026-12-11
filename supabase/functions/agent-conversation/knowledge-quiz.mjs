@@ -1,3 +1,4 @@
+import {rejectsQuiz} from './product-selling-points.mjs';
 import {companyListingAnswer} from './company-listing-turn.mjs';
 import {foldoutFactReply,foldoutModelKey} from './catalog-foldout.mjs';
 import {trainingAnswer} from './training-answer.mjs';
@@ -78,7 +79,7 @@ export function knowledgeQuizFollowup(value,history){
 
 export function knowledgeQuizRequest(value){
  const q=String(value||'').normalize('NFKC').trim();
- if(/别出题|不要出题|根据我(?:上传|发)|《[^》]+》|题库第|客户问了|我要回复|竞品|其他公司/u.test(q))return null;
+ if(rejectsQuiz(q)||/根据我(?:上传|发)|《[^》]+》|题库第|客户问了|我要回复|竞品|其他公司/u.test(q))return null;
  const english=q.match(ENGLISH_COUNT);
  const categories=english?q.replace(english[0],' '):q;
  const grouped=new Map();

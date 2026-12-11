@@ -4,8 +4,15 @@ export const customerOrigins={official:'官方分配',personal:'自主开发 / �
 const referralSources=new Set(['dealer_referral','customer_referral','internal_referral']);
 const progressedStages=new Set(['contacted','qualified','quoted','sample_sent','negotiating','won','lost']);
 const stamp=value=>Number.isFinite(Date.parse(value||''))?Date.parse(value):0;
+export function isSalesDevelopedWhatsApp(record,origin){
+ return origin==='personal'&&record.source==='whatsapp'&&Boolean(record.owner_id)&&record.created_by===record.owner_id;
+}
+export function salesDevelopmentStage(record,origin){
+ if(record.status!=='received'||!isSalesDevelopedWhatsApp(record,origin))return '';
+ return record.first_valid_contact_at?'已完成首次跟进':'待首次跟进';
+}
 export function customerRecordTitle(record,origin){
- const kind=origin==='personal'?'商机':origin==='official'?'官方询盘':'客户记录';
+ const kind=isSalesDevelopedWhatsApp(record,origin)?'业务员主动开发 · 商机':origin==='personal'?'商机':origin==='official'?'官方询盘':'客户记录';
  const number=record.inquiry_no==null?'':' #'+String(record.inquiry_no).padStart(6,'0');
  return kind+number+' · '+(record.title||'未命名记录');
 }
@@ -179,7 +186,11 @@ export function mountCustomerDirectory(box,{rows,unassigned=0,state={},formatDat
  function open(key,button,chooseFollowup=false){
   const r=rows.find(r=>r.key===key);if(!r)return;selected=r;opener=button;
   const records=chooseFollowup?customerFollowupTargets(r,canFollowup):r.inquiries;
-  drawer.innerHTML=`<header><div><h3>${esc(r.company.name||'客户详情')}</h3><p>${esc([r.ownerName,countryView(r.company.country).label].filter(Boolean).join(' · '))}</p></div><button type="button" class="ghost" data-directory-close aria-label="关闭客户快速查看">×</button></header><div class="customer-directory-drawer-body"><div class="customer-directory-facts"><span>客户来源</span><b>${esc(originText(r))}</b><span>最近记录</span><b>${esc(r.lastFollow?formatDate(r.lastFollow):'暂无跟进记录')}</b><span>下次行动</span><b>${esc(r.nextFollow?formatDate(r.nextFollow):'待安排')}</b></div><h3>${chooseFollowup?'选择要跟进的记录':'关联记录'}</h3>${records.map(i=>`<article><b>${esc(customerRecordTitle(i,r.recordOrigins?.get(i.id)))}</b><p>${esc(stageLabel(i.status))}</p><div class="customer-directory-links">${canFollowup(i)?`<button type="button" class="primary" data-directory-followup="${esc(i.id)}">记录跟进</button>`:''}<button type="button" class="ghost" data-directory-inquiry="${esc(i.id)}">查看沟通与记录</button></div></article>`).join('')}<h3>联系人</h3>${r.contacts.map(c=>`<article><b>${esc(c.full_name||'姓名待补充')}</b><p>${esc([c.email,c.phone,c.whatsapp].filter(Boolean).join(' · ')||'联系方式待补充')}</p></article>`).join('')||'<p class="hint">当前关联记录未指定联系人，请进入客户完整档案核对。</p>'}</div><footer><button class="ghost" type="button" data-directory-close>返回列表</button><button class="primary" type="button" data-directory-customer>打开完整客户档案</button></footer>`;
+  const recordStage=record=>{
+   const origin=r.recordOrigins?.get(record.id),stage=salesDevelopmentStage(record,origin)||stageLabel(record.status);
+   return isSalesDevelopedWhatsApp(record,origin)?[channelLabel(record.source),stage].join(' · '):stage;
+  };
+  drawer.innerHTML=`<header><div><h3>${esc(r.company.name||'客户详情')}</h3><p>${esc([r.ownerName,countryView(r.company.country).label].filter(Boolean).join(' · '))}</p></div><button type="button" class="ghost" data-directory-close aria-label="关闭客户快速查看">×</button></header><div class="customer-directory-drawer-body"><div class="customer-directory-facts"><span>客户来源</span><b>${esc(originText(r))}</b><span>最近记录</span><b>${esc(r.lastFollow?formatDate(r.lastFollow):'暂无跟进记录')}</b><span>下次行动</span><b>${esc(r.nextFollow?formatDate(r.nextFollow):'待安排')}</b></div><h3>${chooseFollowup?'选择要跟进的记录':'关联记录'}</h3>${records.map(i=>`<article><b>${esc(customerRecordTitle(i,r.recordOrigins?.get(i.id)))}</b><p>${esc(recordStage(i))}</p><div class="customer-directory-links">${canFollowup(i)?`<button type="button" class="primary" data-directory-followup="${esc(i.id)}">记录跟进</button>`:''}<button type="button" class="ghost" data-directory-inquiry="${esc(i.id)}">查看沟通与记录</button></div></article>`).join('')}<h3>联系人</h3>${r.contacts.map(c=>`<article><b>${esc(c.full_name||'姓名待补充')}</b><p>${esc([c.email,c.phone,c.whatsapp].filter(Boolean).join(' · ')||'联系方式待补充')}</p></article>`).join('')||'<p class="hint">当前关联记录未指定联系人，请进入客户完整档案核对。</p>'}</div><footer><button class="ghost" type="button" data-directory-close>返回列表</button><button class="primary" type="button" data-directory-customer>打开完整客户档案</button></footer>`;
   drawer.hidden=false;get('.customer-directory-backdrop').hidden=false;drawer.focus();
  }
  const click=event=>{

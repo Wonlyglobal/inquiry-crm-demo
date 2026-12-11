@@ -1945,7 +1945,7 @@
             <section class="dashboard-panel"><div class="panel-title"><b>跟进任务</b><button class="metric-help" data-metric="followup_completion">?</button></div><div id="dashboard-followups" class="mini-metrics"></div></section>
           </div>
           <section class="dashboard-panel current-dashboard-block" data-dashboard-widget="outcomes" style="margin-bottom:14px"><div class="panel-title"><div><b>无效与丢单原因分析</b><div class="dashboard-scope-note">随当前筛选周期同步；点击原因查看对应询盘</div></div><button class="metric-help" data-metric="outcome_reasons">?</button></div><div id="dashboard-outcome-reasons" class="dashboard-table-scroll"></div></section>
-          <section id="annual-target-plan" class="dashboard-panel current-dashboard-block" data-dashboard-widget="annual-plan" style="margin-bottom:14px"><div class="panel-title"><b>2026 海外事业部目标</b><button class="metric-help" data-metric="annual_target_plan">?</button></div><div class="target-plan-toolbar"><div class="target-plan-tabs"><button class="target-plan-tab active" data-target-plan-metric="contract_count">签约额（万元）</button><button class="target-plan-tab" data-target-plan-metric="customer_development">客户开发</button><button class="target-plan-tab" data-target-plan-metric="crm_collection">CRM 信息收集</button></div><span id="target-plan-scope" class="dashboard-scope-note"></span></div><div id="target-plan-summary" class="target-plan-summary"></div><div id="target-progress-wall" class="target-progress-wall hidden" aria-hidden="true"></div><details class="target-plan-collapsed"><summary>查看年度目标计划明细</summary><div id="target-plan-table" class="dashboard-table-scroll"></div></details></section>
+          <section id="annual-target-plan" class="dashboard-panel current-dashboard-block" data-dashboard-widget="annual-plan" style="margin-bottom:14px"><div class="panel-title"><b id="target-plan-heading">年度业务员目标</b><button class="metric-help" data-metric="annual_target_plan">?</button></div><div class="target-plan-toolbar"><label>目标年份 <select class="input" id="target-plan-year" aria-label="目标年份"></select></label><div class="target-plan-tabs"><button class="target-plan-tab active" data-target-plan-metric="contract_count">签约额（万元）</button><button class="target-plan-tab" data-target-plan-metric="shipment_amount">发货额（万元）</button><button class="target-plan-tab" data-target-plan-metric="customer_development">客户开发</button><button class="target-plan-tab" data-target-plan-metric="crm_collection">CRM 信息收集</button></div><span id="target-plan-scope" class="dashboard-scope-note"></span></div><div id="target-plan-summary" class="target-plan-summary"></div><div id="target-progress-wall" class="target-progress-wall hidden" aria-hidden="true"></div><details class="target-plan-collapsed"><summary>查看年度目标计划明细</summary><div id="target-plan-table" class="dashboard-table-scroll"></div></details></section>
           <section class="dashboard-panel current-dashboard-block" data-dashboard-widget="target-progress" style="margin-bottom:14px"><div class="panel-title"><b>经营指标完成进度</b><button class="metric-help" data-metric="sales_targets">?</button></div><div id="dashboard-target-progress" class="dashboard-table-scroll"></div></section>
           <div class="table-wrap current-dashboard-block" data-dashboard-widget="latest-inquiries">
             <div class="table-head">
@@ -6300,7 +6300,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         company_event_impact:["对门锁业务的影响","说明该事件可能如何影响门、锁、五金或项目合作机会。","必须区分事实与推断，写清涉及品类、项目阶段和仍需向客户确认的条件。"]
         ,company_verified_address:["公司地址","与公司名称、官网域名和国家交叉匹配的办公、工厂或注册地址。","优先采用官网结构化数据、联系页或页脚地址；其次采用地图和公开商业资料。无法唯一匹配时标记待人工核验，不允许编造地址，也不能通过背调完成校验。"]
         ,sales_targets:["目标完成进度","当前筛选周期内实际值 ÷ 已设置目标值。","支持个人、团队和全公司目标；目标由老板或销售主管设置。"],
-        annual_target_plan:["年度目标计划","用户提供的 2026 海外事业部月度目标；签约额统一以人民币万元计，客户开发和 CRM 信息收集以条数计。","签约额实际完成值=成交额人民币折算值÷10,000。个人只看本人；主管、市场和老板可看全部。源表中的大区合计由个人目标动态汇总。"],
+        annual_target_plan:["年度目标计划","年度月度目标，签约额和发货额以人民币万元计，客户开发和 CRM 信息收集按条数统计。","年度合计按每位成员的月度明细自动汇总。发货额仅显示目标，实际发货数据待接入。"],
         legacy_amount:["历史工程合同额","旧 CRM 原表合同总金额汇总，单位为人民币万元。","仅用于历史工程分析，不等同于新 CRM 的已确认成交额。"],
         legacy_distribution:["历史工程分布","按旧 CRM 的国家/地区与产品类型统计项目数。","空值保留为未填写；历史项目不参与当前询盘转化指标。"]
         ,historical_order_amount:["历史订单金额","发货汇总源文件中订单明细金额的合计，单位为人民币万元。","同一订单号的多行物料明细只计一个订单，但金额按所有明细行累计；与当前 CRM 审批成交额分开留痕。"]
@@ -6542,24 +6542,58 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         bindMetricHelp();
       }
       function renderAnnualTargetPlan(){
-        const selectedDate=dashboardRange().end,planYear=Number(new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Shanghai",year:"numeric"}).format(selectedDate)),month=Number(new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Shanghai",month:"numeric"}).format(selectedDate)),people=dashboardState.targetPeople||[],items=(dashboardState.targetPlanItems||[]).filter(x=>x.is_current!==false&&x.target_year===planYear),metric=dashboardState.targetPlanMetric||"contract_count",selectedSales=$("#dashboard-sales")?.value||"";
-        const isAmount=metric==="contract_count",unit=isAmount?"万元":"项",formatPlan=value=>`${Number(value||0).toLocaleString("zh-CN",{maximumFractionDigits:2})} ${unit}`;
+        const rangeEnd=dashboardRange().end;
+        const beijingDate=new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Shanghai",year:"numeric",month:"2-digit",day:"2-digit"});
+        const rangeYear=Number(beijingDate.format(rangeEnd).slice(0,4));
+        const allItems=(dashboardState.targetPlanItems||[]).filter(x=>x.is_current!==false);
+        const years=[...new Set([rangeYear,...allItems.map(x=>x.target_year)])].sort((a,b)=>a-b);
+        const planYear=years.includes(dashboardState.targetPlanYear)?dashboardState.targetPlanYear:rangeYear;
+        const selectedDate=planYear===rangeYear?rangeEnd:planYear>rangeYear
+          ?new Date(planYear+"-01-01T00:00:00+08:00")
+          :new Date(planYear+"-12-31T23:59:59+08:00");
+        const month=Number(beijingDate.format(selectedDate).slice(5,7));
+        const yearPicker=$("#target-plan-year");
+        yearPicker.innerHTML=years.map(year=>`<option value="${year}">${year} 年</option>`).join("");
+        yearPicker.value=planYear;
+        $("#target-plan-heading").textContent=`${planYear} 年业务员目标`;
+        const people=dashboardState.targetPeople||[],items=allItems.filter(x=>x.target_year===planYear);
+        const metric=dashboardState.targetPlanMetric||"contract_count",selectedSales=$("#dashboard-sales")?.value||"";
+        const isAmount=["contract_count","shipment_amount"].includes(metric),unit=isAmount?"万元":"项";
+        const formatPlan=value=>`${Number(value||0).toLocaleString("zh-CN",{maximumFractionDigits:2})} ${unit}`;
         let visible=people.filter(x=>x.profile_id);
         if(profile?.role==="sales")visible=people.filter(x=>x.profile_id===profile.id);
         else if(selectedSales)visible=people.filter(x=>x.profile_id===selectedSales);
-        const activeTargetIds=new Set((dashboardState.profiles||[]).filter(p=>p.active!==false).map(p=>p.id));visible=visible.filter(p=>activeTargetIds.has(p.profile_id));
-        const visibleIds=new Set(visible.map(x=>x.id)),metricItems=items.filter(x=>x.metric===metric&&visibleIds.has(x.person_id)),annual=metricItems.reduce((s,x)=>s+Number(x.target_value||0),0),current=metricItems.filter(x=>x.target_month===month).reduce((s,x)=>s+Number(x.target_value||0),0),regions=new Set(visible.map(x=>x.sales_region)).size;
-        $("#target-plan-scope").textContent=profile?.role==="sales"?"仅显示本人目标":selectedSales?"当前成员目标":"全部成员及大区汇总";
+        const activeTargetIds=new Set((dashboardState.profiles||[]).filter(p=>p.active!==false).map(p=>p.id));
+        visible=visible.filter(p=>activeTargetIds.has(p.profile_id));
+        if(planYear>=2027){
+          const metricPeople=new Set(items.filter(x=>x.metric===metric).map(x=>x.person_id));
+          if(profile?.role==="owner"&&!selectedSales)visible=visible.concat(people.filter(p=>!p.profile_id));
+          visible=visible.filter(p=>metricPeople.has(p.id));
+        }
+        const visibleIds=new Set(visible.map(x=>x.id)),metricItems=items.filter(x=>x.metric===metric&&visibleIds.has(x.person_id)),annual=metricItems.reduce((s,x)=>s+Number(x.target_value||0),0),current=metricItems.filter(x=>x.target_month===month).reduce((s,x)=>s+Number(x.target_value||0),0);
+        $("#target-plan-scope").textContent=profile?.role==="sales"?"仅显示本人目标":selectedSales?"当前成员目标":"可见成员及大区汇总";
         $("#target-plan-summary").innerHTML=[[`年度目标${isAmount?'（万元）':''}`,formatPlan(annual)],[`${month} 月目标${isAmount?'（万元）':''}`,formatPlan(current)],["目标成员",`${visible.length} 人`]].map(([l,v])=>`<div class="card"><span class="kpi-label">${l}</span><b>${v}</b></div>`).join("");
-        const yearStart=new Date(planYear+"-01-01T00:00:00+08:00"),now=selectedDate,crmRows=dashboardState.rows||[],actualFor=p=>{if(!p.profile_id)return null;const allOwn=crmRows.filter(x=>x.owner_id===p.profile_id&&!x.excluded_from_dashboard);if(metric==="contract_count")return sumWonCny(allOwn.filter(x=>x.status==="won"&&new Date(x.won_at||x.created_at)>=yearStart&&new Date(x.won_at||x.created_at)<=now))/10000;const own=allOwn.filter(x=>new Date(x.created_at)>=yearStart&&new Date(x.created_at)<=now);if(metric==="customer_development")return own.filter(x=>x.validity==="valid").length;return own.filter(x=>x.target_country||x.product_category||x.contacts?.email).length;};
+        const yearStart=new Date(planYear+"-01-01T00:00:00+08:00"),now=selectedDate,crmRows=dashboardState.rows||[],actualFor=p=>{if(!p.profile_id||metric==="shipment_amount")return null;const allOwn=crmRows.filter(x=>x.owner_id===p.profile_id&&!x.excluded_from_dashboard);if(metric==="contract_count")return sumWonCny(allOwn.filter(x=>x.status==="won"&&new Date(x.won_at||x.created_at)>=yearStart&&new Date(x.won_at||x.created_at)<=now))/10000;const own=allOwn.filter(x=>new Date(x.created_at)>=yearStart&&new Date(x.created_at)<=now);if(metric==="customer_development")return own.filter(x=>x.validity==="valid").length;return own.filter(x=>x.target_country||x.product_category||x.contacts?.email).length;};
         const cards=visible.map(p=>{const ownItems=metricItems.filter(x=>x.person_id===p.id),ytdTarget=ownItems.filter(x=>x.target_month<=month).reduce((s,x)=>s+Number(x.target_value||0),0),monthTarget=ownItems.filter(x=>x.target_month===month).reduce((s,x)=>s+Number(x.target_value||0),0),actual=actualFor(p),ratio=actual===null?0:ytdTarget?actual/ytdTarget*100:0,gap=actual===null?null:actual-ytdTarget,level=ratio>=100?"ahead":ratio>=70?"watch":"risk",status=ytdTarget<=0?"目标未设置":ratio>=100?"已达成":ratio>=70?"冲刺中":"需关注";return{p,ytdTarget,monthTarget,actual,ratio,gap,level,status};});
-        dashboardState.targetProgressCards=cards.map(c=>({...c,unit,metricLabel:isAmount?"签约额":"当前目标指标",periodLabel:planYear+"年截至"+month+"月"}));
-        $("#target-progress-wall").innerHTML=cards.map(c=>{const gapLabel=c.gap===null?"完成数据":c.gap>0?"超额完成":c.gap<0?"距目标还差":"目标状态",gapValue=c.gap===null?"待同步":c.ytdTarget<=0?"目标未设置":c.gap===0?"已完成目标":formatPlan(Math.abs(c.gap));return `<article class="target-person-card" data-level="${c.level}" ${c.p.profile_id?`data-target-person="${c.p.profile_id}" title="打开 ${esc(c.p.display_name)} 的个人业务主页"`:''}><div class="target-person-head"><div class="target-person-avatar">${esc(c.p.display_name.slice(0,1))}</div><div class="target-person-title"><b>${esc(c.p.display_name)}</b><small>${esc(c.p.sales_region)} · ${esc(c.p.job_title||"")}</small></div><span class="target-status-badge">${c.status}</span></div><div class="target-ring-row"><div class="target-ring" style="--pct:${Math.max(0,Math.min(c.ratio,100))}"><b>${c.actual===null||c.ytdTarget<=0?"—":`${c.ratio.toFixed(0)}%`}</b></div><div class="target-numbers"><div><span>累计完成</span><b>${c.actual===null?"待同步":formatPlan(c.actual)}</b></div><div><span>累计目标</span><b>${formatPlan(c.ytdTarget)}</b></div><div><span>${gapLabel}</span><b>${gapValue}</b></div><div><span>${month} 月目标</span><b>${formatPlan(c.monthTarget)}</b></div></div></div><div class="target-progress-track"><div class="target-progress-fill" style="width:${Math.max(0,Math.min(c.ratio,100))}%"></div></div><div class="target-person-foot"><span>${esc(c.p.note||"按年度节奏推进")}</span><span>${c.actual===null?"完成账号映射后自动计算":isAmount?"成交额按人民币折算":"数据实时更新"}</span></div></article>`}).join("")||'<div class="empty">暂无个人目标</div>';
+        dashboardState.targetProgressCards=cards.map(c=>({...c,unit,metricLabel:metric==="shipment_amount"?"发货额":isAmount?"签约额":"当前目标指标",periodLabel:planYear+"年截至"+month+"月"}));
+        $("#target-progress-wall").innerHTML=cards.map(c=>{const gapLabel=c.gap===null?"完成数据":c.gap>0?"超额完成":c.gap<0?"距目标还差":"目标状态",gapValue=c.gap===null?"待同步":c.ytdTarget<=0?"目标未设置":c.gap===0?"已完成目标":formatPlan(Math.abs(c.gap));return `<article class="target-person-card" data-level="${c.level}" ${c.p.profile_id?`data-target-person="${c.p.profile_id}" title="打开 ${esc(c.p.display_name)} 的个人业务主页"`:''}><div class="target-person-head"><div class="target-person-avatar">${esc(c.p.display_name.slice(0,1))}</div><div class="target-person-title"><b>${esc(c.p.display_name)}</b><small>${esc(c.p.sales_region)} · ${esc(c.p.job_title||"")}</small></div><span class="target-status-badge">${c.status}</span></div><div class="target-ring-row"><div class="target-ring" style="--pct:${Math.max(0,Math.min(c.ratio,100))}"><b>${c.actual===null||c.ytdTarget<=0?"—":`${c.ratio.toFixed(0)}%`}</b></div><div class="target-numbers"><div><span>累计完成</span><b>${c.actual===null?"待同步":formatPlan(c.actual)}</b></div><div><span>累计目标</span><b>${formatPlan(c.ytdTarget)}</b></div><div><span>${gapLabel}</span><b>${gapValue}</b></div><div><span>${month} 月目标</span><b>${formatPlan(c.monthTarget)}</b></div></div></div><div class="target-progress-track"><div class="target-progress-fill" style="width:${Math.max(0,Math.min(c.ratio,100))}%"></div></div><div class="target-person-foot"><span>${esc(c.p.note||"按年度节奏推进")}</span><span>${metric==="shipment_amount"?"待接入实际发货数据":c.actual===null?"完成账号映射后自动计算":isAmount?"成交额按人民币折算":"数据实时更新"}</span></div></article>`}).join("")||'<div class="empty">暂无个人目标</div>';
         $$("[data-target-person]").forEach(card=>card.addEventListener("click",()=>openSalesProfilePage(card.dataset.targetPerson)));
-        const regionRows=[...new Set(visible.map(x=>x.sales_region))].sort().map(region=>{const ids=new Set(visible.filter(p=>p.sales_region===region).map(p=>p.id));const vals=Array.from({length:12},(_,i)=>metricItems.filter(x=>ids.has(x.person_id)&&x.target_month===i+1).reduce((s,x)=>s+Number(x.target_value||0),0));return {name:region,sub:"大区汇总",vals,total:vals.reduce((a,b)=>a+b,0),group:true};});
-        const personRows=visible.map(p=>{const vals=Array.from({length:12},(_,i)=>metricItems.filter(x=>x.person_id===p.id&&x.target_month===i+1).reduce((s,x)=>s+Number(x.target_value||0),0));return{name:p.display_name,sub:[p.sales_region,p.job_title,p.note].filter(Boolean).join(" · "),vals,total:vals.reduce((a,b)=>a+b,0)};});
+        const monthlyTotals=records=>Array.from({length:12},(_,index)=>{
+          const monthly=records.filter(item=>item.target_month===index+1);
+          return monthly.length?monthly.reduce((sum,item)=>sum+Number(item.target_value||0),0):null;
+        });
+        const total=values=>values.reduce((sum,value)=>sum+(value??0),0);
+        const regionRows=[...new Set(visible.map(person=>person.sales_region))].sort().map(region=>{
+          const ids=new Set(visible.filter(person=>person.sales_region===region).map(person=>person.id));
+          const vals=monthlyTotals(metricItems.filter(item=>ids.has(item.person_id)));
+          return {name:region,sub:"大区汇总",vals,total:total(vals)};
+        });
+        const personRows=visible.map(person=>{
+          const vals=monthlyTotals(metricItems.filter(item=>item.person_id===person.id));
+          return {name:person.display_name,sub:[person.sales_region,person.job_title,person.note].filter(Boolean).join(" · "),vals,total:total(vals)};
+        });
         const rows=[...regionRows,...personRows];
-        $("#target-plan-table").innerHTML=`<table><thead><tr><th>人员/大区</th>${Array.from({length:12},(_,i)=>`<th class="${i+1===month?'target-month-current':''}">${i+1}月${isAmount?'（万元）':''}</th>`).join("")}<th>合计${isAmount?'（万元）':''}</th></tr></thead><tbody>${rows.length?rows.map(r=>`<tr><td><span class="target-plan-name"><b>${esc(r.name)}</b><small>${esc(r.sub)}</small></span></td>${r.vals.map((v,i)=>`<td class="${i+1===month?'target-month-current':''}">${v?(isAmount?formatPlan(v):v):"—"}</td>`).join("")}<td class="target-total">${isAmount?formatPlan(r.total):r.total}</td></tr>`).join(""):'<tr><td colspan="14">暂无目标数据</td></tr>'}</tbody></table>`;
+        $("#target-plan-table").innerHTML=`<table><thead><tr><th>人员/大区</th>${Array.from({length:12},(_,i)=>`<th class="${i+1===month?'target-month-current':''}">${i+1}月${isAmount?'（万元）':''}</th>`).join("")}<th>合计${isAmount?'（万元）':''}</th></tr></thead><tbody>${rows.length?rows.map(r=>`<tr><td><span class="target-plan-name"><b>${esc(r.name)}</b><small>${esc(r.sub)}</small></span></td>${r.vals.map((v,i)=>`<td class="${i+1===month?'target-month-current':''}">${v===null?"—":isAmount?formatPlan(v):v}</td>`).join("")}<td class="target-total">${isAmount?formatPlan(r.total):r.total}</td></tr>`).join(""):'<tr><td colspan="14">暂无目标数据</td></tr>'}</tbody></table>`;
         $$("[data-target-plan-metric]").forEach(btn=>btn.classList.toggle("active",btn.dataset.targetPlanMetric===metric));
       }
       let dashboardMergeSequence=0;
@@ -7188,7 +7222,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
           loadModuleRowsPaged((from,to)=>supabase.from("channel_costs").select("*").range(from,to)),
           loadModuleRowsPaged((from,to)=>supabase.from("sales_targets").select("*").range(from,to)),
           Promise.resolve(targetPeopleResult),
-          loadModuleRowsPaged((from,to)=>supabase.from("sales_target_plan_items").select("*").eq("target_year",2026).eq("is_current",true).range(from,to)),
+          loadModuleRowsPaged((from,to)=>supabase.from("sales_target_plan_items").select("*").eq("is_current",true).order("id").range(from,to)),
           loadModuleRowsPaged((from,to)=>supabase.from("audit_logs").select("id,entity_id,actor_id,action,reason,before_data,after_data,created_at").eq("entity_type","inquiry").order("created_at",{ascending:false}).range(from,to)),
           Promise.resolve(exchangeRatesResult),
           loadModuleRowsPaged((from,to)=>supabase.from("legacy_engineering_projects").select("legacy_project_id,country,partner_name,product_type,project_status,next_milestone_at,contract_amount_wan,legacy_owner_name,owner_id,source_created_at").range(from,to)),
@@ -10497,6 +10531,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
       $("#detail-tabs-order-toggle").addEventListener("click",()=>setDetailTabsEditing(!detailTabsEditing));
       $("#detail-tabs-order-reset").addEventListener("click",async()=>{if(!await appConfirm("确认恢复当前账号的默认页签顺序？",{title:"恢复默认页签",confirmText:"确认恢复"}))return;applyDetailTabsOrder(detailTabsInitialOrder);try{localStorage.removeItem(detailTabsStorageKey())}catch{}if(currentAuthUser)currentAuthUser.user_metadata={...(currentAuthUser.user_metadata||{}),detail_tabs_order:null};const {error}=await supabase.auth.updateUser({data:{detail_tabs_order:null}});if(error)return toast("云端页签顺序恢复失败："+error.message);setDetailTabsEditing(false);toast("已恢复默认页签顺序")});
       $$(".trend-tab").forEach(button=>button.addEventListener("click",()=>{dashboardState.trendGrain=button.dataset.trendGrain;renderDashboard(dashboardState.rows,dashboardState.profiles,dashboardState.history,dashboardState.followups)}));
+      $("#target-plan-year").onchange=event=>{dashboardState.targetPlanYear=Number(event.target.value);renderAnnualTargetPlan();};
       $$("[data-target-plan-metric]").forEach(button=>button.addEventListener("click",()=>{dashboardState.targetPlanMetric=button.dataset.targetPlanMetric;renderAnnualTargetPlan()}));
       $("#sales-view-inquiries").addEventListener("click",()=>switchView("inquiries"));
       $("#sales-open-profile").addEventListener("click",()=>openSalesProfilePage(profile.id));

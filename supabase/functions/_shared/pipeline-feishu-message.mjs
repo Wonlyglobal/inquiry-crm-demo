@@ -31,6 +31,13 @@ export function emailNeedsSummary(p){
 }
 // Employee display names only; never allow markup, mention syntax, URLs or multiline instructions.
 const person=value=>typeof value==='string'&&/^[\p{L}\p{M} .·'-]{1,60}$/u.test(value.trim())?value.trim():null;
+const sourceLabels=new Map(Object.entries({
+ email:'企业邮箱',website:'官网表单',whatsapp:'WhatsApp',wechat:'微信',phone:'电话',
+ social_media:'社媒',instagram_dm:'社媒 · Instagram 私信',exhibition:'展会',offline_visit:'线下拜访',
+ dealer_referral:'经销商转介绍',customer_referral:'客户转介绍',internal_referral:'部门 / 团队转介绍',
+ referral:'转介绍',outbound:'销售自主开发',linkedin:'LinkedIn',organic_search:'自然搜索',
+ google_ads:'Google Ads',meta_ads:'Meta Ads',manual:'手工录入（渠道待补充）',other:'其他'
+}));
 const stage=value=>STAGES[value]||'待核对';
 const time=value=>{const d=new Date(value);return Number.isNaN(d.getTime())?'待核对':new Intl.DateTimeFormat('zh-CN',{timeZone:'Asia/Shanghai',dateStyle:'short',timeStyle:'short',hour12:false}).format(d)};
 export function nextStep(p){
@@ -65,6 +72,8 @@ export function pipelineMessage(item){
  const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
  const no=/^\d{1,12}$/.test(String(p.inquiry_no??''))?`#${String(p.inquiry_no).padStart(6,'0')}`:'待登记';
  const lines=[`【WONLY CRM】${eventTitle(p)}`,`询盘：${no}`];
+ const source=sourceLabels.get(p.source_channel)||(p.kind==='intake'&&!p.inquiry_id?'企业邮箱':'来源待核实');
+ lines.push(`来源：${source}`);
  if(item.mode==='basic_demand'){lines.push(`基本需求：${safeProduct(p.raw_product)} / ${safeCountry(p.raw_country)} / ${safeQuantity(p.raw_quantity)}`);const summary=emailNeedsSummary(p);if(summary)lines.push(`需求摘要：${summary}`)}
  lines.push(`当前进度：${p.kind==='intake'&&!p.inquiry_id?'邮件分拣/登记':p.validity==='invalid'?'已关闭（无效）':p.validity!=='valid'?'待确认有效性':stage(p.status)}`,`下一步：${nextStep(p)}`);
  if(p.nurture_status==='nurturing'&&p.nurture_next_at)lines.push(`计划培育：${time(p.nurture_next_at)}`);

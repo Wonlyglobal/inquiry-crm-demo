@@ -1,3 +1,4 @@
+import {productSellingPointPlan,loadSellingPointPages,sellingPointReply} from './product-selling-points.mjs';
 import {productFieldQuestion,productCatalogueFieldAnswer} from './product-field-answers.mjs';
 import {trainingAnswer} from './training-answer.mjs';
 import {STEEL_TRAINING_QUERIES} from './steel-quiz.mjs';
@@ -360,10 +361,11 @@ async function handleAgent(req:Request,nested=false,onDelta?:(text:string)=>void
   const doorWindowDirectory=input.action==='chat'&&input.persona==='Grace'&&!input.privateReportKey?doorWindowCatalogueRequest(input.question,input.materialHistory?.at(-1)):null;
   const catalogueReference=input.action==='chat'&&input.persona==='Grace'&&!input.privateReportKey?catalogueReferenceRequest(input.question):null;
   const salesWork=input.action==='chat'&&input.persona==='Grace'&&!input.privateReportKey&&!input.voice?salesWorkflow(input.question):null;
-  const knowledgeQuiz=input.action==='chat'&&input.persona==='Grace'&&!input.privateReportKey?knowledgeQuizRequest(input.question):null;
-  const quizFollowup=input.action==='chat'&&input.persona==='Grace'&&!input.privateReportKey?knowledgeQuizFollowup(input.question,input.materialHistory):null;
-  const exercise=input.action==='chat'&&input.persona==='Grace'?learningQuestion(input.question):null;
-  if(!namedFile&&!catalogueReference&&!salesWork&&!enterpriseFacts&&!directProductField&&!preciseProductIntent&&!directoryIntent&&!doorWindowDirectory&&!knowledgeQuiz&&!quizFollowup&&!exercise&&!standaloneCopy(input.question)&&!staleInquiryDays(input.question)&&!inquiryBacklogQuestion(input.question)&&input.action==='chat'&&input.voice!==true&&!socialWeekPeriod(dataQuestion)&&!crmStatisticQuestion(dataQuestion)&&!workScenarioIntent({...input,question:dataQuestion})&&privateIntelligenceIntent(privateReportQuestion(input.question,input.privateReportKey))&&(!questionPlan(input.question).parts.length||socialAnalysisCoversParts(input.question,questionPlan(input.question).parts))){
+  const sellingPoints=input.action==='chat'&&input.persona==='Grace'&&!input.privateReportKey?productSellingPointPlan(input.question):null;
+  const knowledgeQuiz=!sellingPoints&&input.action==='chat'&&input.persona==='Grace'&&!input.privateReportKey?knowledgeQuizRequest(input.question):null;
+  const quizFollowup=!sellingPoints&&input.action==='chat'&&input.persona==='Grace'&&!input.privateReportKey?knowledgeQuizFollowup(input.question,input.materialHistory):null;
+  const exercise=!sellingPoints&&input.action==='chat'&&input.persona==='Grace'?learningQuestion(input.question):null;
+  if(!namedFile&&!catalogueReference&&!sellingPoints&&!salesWork&&!enterpriseFacts&&!directProductField&&!preciseProductIntent&&!directoryIntent&&!doorWindowDirectory&&!knowledgeQuiz&&!quizFollowup&&!exercise&&!standaloneCopy(input.question)&&!staleInquiryDays(input.question)&&!inquiryBacklogQuestion(input.question)&&input.action==='chat'&&input.voice!==true&&!socialWeekPeriod(dataQuestion)&&!crmStatisticQuestion(dataQuestion)&&!workScenarioIntent({...input,question:dataQuestion})&&privateIntelligenceIntent(privateReportQuestion(input.question,input.privateReportKey))&&(!questionPlan(input.question).parts.length||socialAnalysisCoversParts(input.question,questionPlan(input.question).parts))){
    validateDialogue(input);return await privateReply();
   }
   if(input.action==='status')return json({configured:!!key,enabled,policy:POLICY,model:Deno.env.get('BAILIAN_AGENT_MODEL')||'qwen-plus'});
@@ -400,6 +402,19 @@ async function handleAgent(req:Request,nested=false,onDelta?:(text:string)=>void
    validateDialogue(input);
    const speaker=input.voice===true?await readVoiceProof(input.voiceProof,{user:user.id,question:input.question},t=>mac(t,key)):null;guest=speaker==='other';
    if(input.voice===true&&Deno.env.get('VOICEPRINT_ENABLED')==='1'&&(speaker===null||ignoredSpeaker(speaker)))return json({ignored:speaker||'unverified',answer:'',provider:'internal',model:'voiceprint-gate',context:{route:'ignored'}});
+   if(!guest&&sellingPoints){
+    const audited=await admin.from('audit_logs').insert({actor_id:user.id,entity_type:'profile',entity_id:user.id,action,
+     after_data:{operation:'product_selling_points',model_count:sellingPoints.models.length,external_model_called:false},
+     reason:'以本轮完整型号在现有签名物料入口读取卖点原页'});
+    if(audited.error)return json({error:'调用审计失败'},503);
+    const read=(retrieval:any)=>loadFullMaterials({...materialConfig,question:retrieval.query,retrieval});
+    const foldoutWork=sellingPoints.constraints.fireDoor?null:
+     loadCatalogFoldout(admin,exactName=>loadFullMaterials({...materialConfig,question:exactName,exactName}),{currentOnly:true,exactName:sellingPoints.exactName||undefined}).catch(()=>null);
+    const scopedWork=sellingPoints.exactName?loadFullMaterials({...materialConfig,question:sellingPoints.exactName,exactName:sellingPoints.exactName}).then(gateMaterialEvidence):null;
+    const rows=await Promise.all(sellingPoints.models.map(async (target:string)=>[target,scopedWork?[await scopedWork]:await loadSellingPointPages(target,sellingPoints,read)] as const));
+    const reply=sellingPointReply(sellingPoints,new Map(rows),await foldoutWork);
+    return json({...reply,provider:'internal',model:'product-selling-points',context:{route:'materials',verified_models:reply.verified}});
+   }
    const staleDays=!guest&&input.persona==='Grace'&&!input.privateReportKey?staleInquiryDays(input.question):null;
    const backlog=!guest&&input.persona==='Grace'&&!input.privateReportKey&&inquiryBacklogQuestion(input.question);
    if(staleDays||backlog){

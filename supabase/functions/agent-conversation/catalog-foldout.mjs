@@ -121,7 +121,7 @@ export function foldoutFactReply(foldout,request){
  return '正式折页中暂未找到 '+request.model+' 的可核对系列标注。';
 }
 
-export async function loadCatalogFoldout(admin,loadAuthorized,{exactName,featureModel}={}){
+export async function loadCatalogFoldout(admin,loadAuthorized,{exactName,featureModel,currentOnly=false}={}){
  const {data,error}=await admin.storage.from(INDEX.bucket).download(INDEX.path);
  if(error||!data||data.size>24000)return null;
  const record=JSON.parse(await data.text());
@@ -131,7 +131,7 @@ export async function loadCatalogFoldout(admin,loadAuthorized,{exactName,feature
  if(featureModel&&!matchFoldoutFeatures(record,featureModel))return null;
  const authorized=await loadAuthorized(record.name);
  if(authorized.status!=='available')return null;
- const asset=matchingNamedMaterials(authorized,{name:record.name}).find(item=>item.document?.sha256===record.sha256);
+ const asset=matchingNamedMaterials(authorized,{name:record.name}).find(item=>item.document?.sha256===record.sha256&&(!currentOnly||item.isCurrentVersion===true));
  if(!asset||asset.document.status!=='ready')return null;
  const products=record.products.flatMap(row=>{
   if(typeof row?.model!=='string'||!MODEL.test(row.model)||!Number.isInteger(row.page)||row.page<1||row.page>asset.document.pages_total)return [];

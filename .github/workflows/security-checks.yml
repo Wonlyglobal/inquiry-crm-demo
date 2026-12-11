@@ -40,6 +40,7 @@ jobs:
           node tests/customer-table-import-sql.mjs "$RUNNER_TEMP/company-export-test/node_modules/@electric-sql/pglite/dist/index.js"
           node tests/inquiry-external-owner-sql.mjs "$RUNNER_TEMP/company-export-test/node_modules/@electric-sql/pglite/dist/index.js"
           node tests/inquiry-plain-notes-sql.mjs "$RUNNER_TEMP/company-export-test/node_modules/@electric-sql/pglite/dist/index.js"
+          node tests/customer-visits-sql.mjs "$RUNNER_TEMP/company-export-test/node_modules/@electric-sql/pglite/dist/index.js"
           node tests/sales-lead-progress-sql.mjs "$RUNNER_TEMP/company-export-test/node_modules/@electric-sql/pglite/dist/index.js"
           PGLITE_MODULE="$RUNNER_TEMP/company-export-test/node_modules/@electric-sql/pglite/dist/index.js" node tests/inquiry-merge-behavior.mjs
       - name: Verify locked mail dependencies

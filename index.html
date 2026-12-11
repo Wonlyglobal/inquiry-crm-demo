@@ -2042,6 +2042,7 @@
               <button id="customer-import-template" class="ghost hidden" type="button">下载客户模板</button>
               <button id="customer-import-history" class="ghost hidden" type="button">导入导出历史</button>
               <button id="customer-import-batch-purge" class="ghost hidden" type="button">清理 12 月 8 日导入批次</button>
+              <button id="customer-company-batch-purge" class="ghost hidden" type="button">清理 12 月 8 日公司与联系人</button>
               <button id="customer-import" class="ghost hidden" type="button">导入现有客户</button>
               <input id="customer-import-file" class="hidden" type="file" accept=".csv,text/csv" />
               <button id="operations-settings" class="ghost hidden">区域与分配规则</button><button id="followup-settings" class="ghost hidden">我的跟进默认值</button>
@@ -5025,6 +5026,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         $("#company-export-open")?.classList.toggle("hidden",view!=="customers");
         $("#customer-import-history").classList.toggle("hidden",view!=="customers"||!customerImportWorkspace.can_import);
         $("#customer-import-batch-purge").classList.toggle("hidden",view!=="customers"||profile?.role!=="owner");
+        $("#customer-company-batch-purge").classList.toggle("hidden",view!=="customers"||profile?.role!=="owner");
         $("#customer-import").classList.toggle("hidden",view!=="customers"||!["owner","marketing","sales"].includes(profile.role));
         if(view === "legacy-projects" && profile?.role==="owner"){
           supabase.rpc("import_legacy_engineering_projects",{p_rows:[],p_source_file:"capability-check"}).then(({error})=>{
@@ -10206,21 +10208,25 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
       }
       $("#customer-import").onclick=()=>customerImportWorkspace.can_import?openCustomerTableImporter():chooseCustomerImportKind();
       $("#customer-import-history").onclick=()=>openCustomerTableImporter(true);
-      $("#customer-import-batch-purge").onclick=openDec08BatchPurge;
+      $("#customer-import-batch-purge").onclick=()=>openDec08BatchPurge(false);
+      $("#customer-company-batch-purge").onclick=()=>openDec08BatchPurge(true);
 
-      async function openDec08BatchPurge(){
+      async function openDec08BatchPurge(customers=false){
         if(profile?.role!=="owner")return;
-        openDashboardModal("清理 12 月 8 日导入批次",`
+        const rpc=customers?"purge_dec08_retained_customers":"purge_dec08_imported_opportunities";
+        const target=customers?"公司与联系人":"商机";
+        const confirmation=customers?"永久删除公司和联系人 1203":"永久删除 1203";
+        openDashboardModal(customers?"清理 12 月 8 日公司与联系人":"清理 12 月 8 日导入批次",`
           <div class="batch-purge">
-            <p class="hint">2026 年 12 月 8 日导入批次 · 归档保留原商机编号</p>
+            <p class="hint">2026 年 12 月 8 日导入批次 · ${customers?"背调任务转入归档":"归档保留原商机编号"}</p>
             <p class="batch-purge-status" id="customer-batch-purge-status" role="status" aria-live="polite">正在核对生产批次…</p>
             <dl id="customer-batch-purge-metrics" class="batch-purge-metrics hidden"></dl>
             <form id="customer-batch-purge-form" class="batch-purge-form hidden">
-              <p class="danger-text">商机永久删除后无法从回收站恢复。</p>
-              <label for="customer-batch-purge-confirm">输入「永久删除 1203」确认</label>
+              <p class="danger-text">${target}永久删除后无法从回收站恢复。</p>
+              <label for="customer-batch-purge-confirm">输入「${confirmation}」确认</label>
               <input id="customer-batch-purge-confirm" class="input" type="text" autocomplete="off" required>
               <div class="batch-purge-actions">
-                <button type="submit" class="primary batch-purge-submit" disabled>永久删除这批商机</button>
+                <button type="submit" class="primary batch-purge-submit" disabled>永久删除这批${target}</button>
               </div>
             </form>
           </div>
@@ -10236,7 +10242,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         }
         let preview;
         try{
-          const {data,error}=await supabase.rpc("purge_dec08_imported_opportunities");
+          const {data,error}=await supabase.rpc(rpc);
           if(error)throw error;
           preview=data;
         }catch(error){
@@ -10244,20 +10250,20 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
           status.textContent=`无法核对批次。请关闭窗口后重试。${error.message||""}`;
           return;
         }
-        if(preview?.count===0){
-          status.textContent="该批次已无待清理商机。";
-          showCounts([["待清理商机",0]]);
+        const count=customers?preview?.company_count:preview?.count;
+        if(count===0){
+          status.textContent=`该批次已无待清理${target}。`;
+          showCounts([[`待清理${target}`,0]]);
           return;
         }
-        if(preview?.count!==1203||!preview.preview_hash||preview.blocking_dependencies?.length!==0){
+        if(count!==1203||!preview.preview_hash||preview.blocking_dependencies?.length!==0||(customers&&(preview.contact_count!==1203||preview.job_count!==1203))){
           status.dataset.state="error";
-          status.textContent=`当前匹配 ${preview?.count??0} 条，批次范围有变化或仍有关联记录。请核对批次和审计。`;
+          status.textContent=`当前匹配 ${count??0} 条，${customers&&preview?.blocking_dependencies?.length?preview.blocking_dependencies.join("、"):"批次范围有变化或仍有关联记录"}。请核对批次和审计。`;
           return;
         }
         status.textContent="批次核对通过，等待确认。";
-        showCounts([["待删除商机",preview.count],["待归档阶段历史",preview.stage_history_count],["将保留背调任务",preview.research_job_count]]);
+        showCounts(customers?[["待删除公司",count],["待删除联系人",preview.contact_count],["待归档背调任务",preview.job_count]]:[["待删除商机",preview.count],["待归档阶段历史",preview.stage_history_count],["将保留背调任务",preview.research_job_count]]);
         form.classList.remove("hidden");
-        const confirmation="永久删除 1203";
         input.oninput=()=>{button.disabled=input.value.trim()!==confirmation;};
         form.onsubmit=async event=>{
           event.preventDefault();
@@ -10267,9 +10273,9 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
           status.textContent="正在处理批次并保存审计，请勿重复提交。";
           form.classList.add("hidden");
           try{
-            const {data,error}=await supabase.rpc("purge_dec08_imported_opportunities",{expected_preview:preview.preview_hash});
+            const {data,error}=await supabase.rpc(rpc,{expected_preview:preview.preview_hash});
             if(error)throw error;
-            showCounts([["已删除商机",data.deleted],["已归档阶段历史",data.archived_stage_history],["已保留背调任务",data.retained_research_jobs]]);
+            showCounts(customers?[["已删除公司",data.companies_deleted],["已删除联系人",data.contacts_deleted],["已归档背调任务",data.research_jobs_archived]]:[["已删除商机",data.deleted],["已归档阶段历史",data.archived_stage_history],["已保留背调任务",data.retained_research_jobs]]);
             status.dataset.state="success";
             status.textContent="批次清理完成，已保存审计记录。";
           }catch(error){

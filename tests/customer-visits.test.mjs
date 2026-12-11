@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {readFile} from 'node:fs/promises';
 import {upcomingVisits, visitGroups, visitPeriod} from '../assets/customer-visits.mjs';
+import {calendarDays, isVisitDate, visitDateValue} from '../assets/customer-visit-date-picker.mjs';
 
 test('visit periods use Beijing days, week starts Monday and future range includes 30 dates', () => {
   assert.deepEqual(visitPeriod('month', '2026-12-31T16:00:00Z'), {from_day: '2027-01-01', to_day: '2027-01-30'});
@@ -37,5 +38,26 @@ test('both CRM entries expose the visit tab and only allow scoped visit reads fo
     assert.match(page, /"\/rest\/v1\/rpc\/customer_visit_workspace", "\/rest\/v1\/rpc\/customer_visit_details"/);
     assert.doesNotMatch(page, /\/rest\/v1\/rpc\/(save_customer_visit|sync_customer_visit_followup)/);
     assert.match(page, /"company-export-review","customer-visit-date-filter"\]\.includes\(event.target.id\)/);
+  }
+});
+
+test('visit calendar keeps Monday alignment across leap months and year boundaries', () => {
+  const leapDays = calendarDays('2028-02-29');
+  assert.equal(leapDays[0], '2028-01-31');
+  assert.equal(leapDays.at(-1), '2028-03-12');
+  assert.equal(leapDays.length, 42);
+  assert.equal(calendarDays('2027-01-01')[0], '2026-12-28');
+  assert.equal(isVisitDate('2028-02-29'), true);
+  for (const invalid of ['', '2027-02-29', '2028-02-30', '2028-2-9', '0000-01-01']) {
+    assert.equal(isVisitDate(invalid), false);
+  }
+});
+
+test('visit date-time input retains minutes and rejects incomplete or out-of-range times', () => {
+  assert.equal(visitDateValue('2026-12-09', '9', '5'), '2026-12-09T09:05');
+  assert.equal(visitDateValue('2026-12-09', '23', '59'), '2026-12-09T23:59');
+  assert.equal(visitDateValue('2026-12-09', '00', '00'), '2026-12-09T00:00');
+  for (const [hours, minutes] of [['24', '00'], ['00', '60'], ['', '05'], ['9', ''], ['-1', '05']]) {
+    assert.equal(visitDateValue('2026-12-09', hours, minutes), '');
   }
 });

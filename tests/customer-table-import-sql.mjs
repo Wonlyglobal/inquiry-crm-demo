@@ -53,6 +53,13 @@ plan=await preview([row('Rollback Synthetic')]);await assert.rejects(commit([row
 // Integration fixture for delegated recycling, using the unchanged customer import workflow.
 await db.exec(`alter table public.inquiries add column updated_at timestamptz default now(),add column archived_at timestamptz,add column archive_reason text,add column archived_by uuid,add column merged_into_id uuid,add column excluded_from_dashboard boolean;`);
 await db.exec(fs.readFileSync(new URL('../supabase/migrations/20261215122000_import_recycle.sql',import.meta.url),'utf8'));
+const guard=fs.readFileSync(new URL('../supabase/migrations/20260921200000_unified_manager_scope.sql',import.meta.url),'utf8').match(/CREATE OR REPLACE FUNCTION private\.enforce_role_overlap_scope\(\)[\s\S]*?\$function\$;/)[0];
+await db.exec(`alter table public.inquiries add column invalid_review_status text;
+create function private.current_crm_role() returns text language sql as $$select role from public.profiles where id=auth.uid()$$;
+create function private.crm_manager_covers_user(uuid,uuid) returns boolean language sql as $$select false$$;
+${guard}
+create trigger inquiries_role_overlap_scope before update on public.inquiries for each row execute function private.enforce_role_overlap_scope();`);
+await db.exec(fs.readFileSync(new URL('../supabase/migrations/20261215123000_import_recycle_guard.sql',import.meta.url),'utf8'));
 const archive=(n,reason='同一工程误录两次，申请移入回收站')=>db.query('select public.archive_imported_opportunity(id,inquiry_no,updated_at,$2) from public.inquiries where inquiry_no=$1',[n,reason]);
 const firstNum=(await db.query("select min(inquiry_no)::int n from public.inquiries")).rows[0].n;
 await assert.rejects(archive(firstNum),/未授权/);
@@ -63,10 +70,12 @@ await assert.rejects(archive(firstNum,'错'),/原因/);
 const manualNo=(await db.query("insert into public.inquiries(title,data_environment) values('manual','production') returning inquiry_no")).rows[0].inquiry_no;
 await assert.rejects(archive(manualNo),/原始导入凭证/);
 await db.exec("update public.inquiries set owner_id='00000000-0000-0000-0000-000000000003' where inquiry_no="+firstNum);
+await assert.rejects(db.query("update public.inquiries set title='changed' where inquiry_no=$1",[firstNum]),/已分配询盘/);
+const checkedRow=(await db.query("select id,updated_at::text stamp from public.inquiries where inquiry_no=$1",[firstNum])).rows[0];
 await db.exec('set role crm_marketing_readonly');
 await db.query('select public.archive_imported_opportunity($1,$2,$3,$4)',[null,firstNum,null,'校验空目标不会写入数据']).then(()=>assert.fail(),err=>assert.match(err.message,/记录不可用/));
+await db.query('select public.archive_imported_opportunity($1,$2,$3,$4)',[checkedRow.id,firstNum,checkedRow.stamp,'跨业务员误录归档核对验证']);
 await db.exec('reset role');
-await archive(firstNum);
 await assert.rejects(archive(firstNum),/记录不可用/);
 assert.equal((await db.query("select count(*)::int n from public.inquiries where archived_at is not null and archived_by=auth.uid() and owner_id is not null")).rows[0].n,1);
 assert.equal((await db.query("select count(*)::int n from public.audit_logs where action='inquiry_archived' and after_data->>'import_batch_id' is not null")).rows[0].n,1);

@@ -3025,7 +3025,8 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         }
       }, true);
       document.addEventListener("submit", event => {
-        if (crmReadOnly && !(memberAccountWorkspace.can_create&&event.target.id==="member-form") && !["login-form","password-form","forgot-password-form","sales360-evaluation-form","company-export-request","company-export-review","customer-visit-date-filter"].includes(event.target.id)) {
+        if (crmReadOnly && !(customerImportWorkspace.can_import===true&&customerImportWorkspace.can_archive_imported===true&&event.target.id==="import-recycle-form")
+          && !(memberAccountWorkspace.can_create&&event.target.id==="member-form") && !["login-form","password-form","forgot-password-form","sales360-evaluation-form","company-export-request","company-export-review","customer-visit-date-filter"].includes(event.target.id)) {
           event.preventDefault(); event.stopImmediatePropagation(); toast("当前账号为市场部只读权限");
         }
       }, true);
@@ -4945,7 +4946,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         panel.className="import-history-card";
         panel.innerHTML=`<summary>误录处理 · 移入回收站</summary>
           <p>仅限表格导入的商机，包含所有业务员。保留客户档案与跟进记录，可由老板恢复。</p>
-          <form><label>商机编号<input class="input" name="number" placeholder="例如 #001818" required pattern="#?[0-9]{1,15}"></label>
+          <form id="import-recycle-form"><label>商机编号<input class="input" name="number" placeholder="例如 #001818" required pattern="#?[0-9]{1,15}"></label>
           <label>移入原因<textarea class="input" name="why" required minlength="8" maxlength="1000" placeholder="请说明误录原因，至少 8 个字"></textarea></label>
           <button type="submit" class="ghost">核对商机</button><p role="status"></p></form>`;
         root.prepend(panel);

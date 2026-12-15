@@ -52,3 +52,22 @@ test('browser read-only boundary retains viewing and password change but rejects
   assert.equal(allowed('/auth/v1/user','PUT'),true);
   assert.equal(allowed('/rest/v1/rpc/commit_customer_table_import','POST'),false);context.customerImportWorkspace={can_import:true};assert.equal(allowed('/rest/v1/rpc/commit_customer_table_import','POST'),true);assert.equal(allowed('/rest/v1/rpc/assign_inquiry_to_sales','POST'),false);
 });
+
+test('only the delegated recycle form may submit for a read-only importer',async()=>{
+ const html=await readFile(new URL('../index.html',import.meta.url),'utf8');
+ const start=html.indexOf('document.addEventListener("submit", event => {');
+ const workspace={can_import:true};
+ let handler;
+ vm.runInNewContext(html.slice(start,html.indexOf('async function resilientFetch',start)),{
+  crmReadOnly:true,document:{addEventListener:(_,fn)=>{handler=fn}},toast(){},
+  customerImportWorkspace:workspace,memberAccountWorkspace:emptyMemberWorkspace()
+ });
+ const blocked=id=>{let result=false;handler({target:{id},preventDefault(){result=true},stopImmediatePropagation(){}});return result};
+ assert.ok(html.includes('<form id="import-recycle-form">'));
+ assert.equal(blocked('import-recycle-form'),true);
+ workspace.can_archive_imported=true;
+ assert.equal(blocked('import-recycle-form'),false);
+ assert.equal(blocked('edit-inquiry-form'),true);
+ workspace.can_import=false;
+ assert.equal(blocked('import-recycle-form'),true);
+});

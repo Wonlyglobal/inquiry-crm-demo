@@ -15,3 +15,28 @@ test('optional web fonts do not block first paint and the local auth script can 
  assert.match(font,/this\.media='all'/);
  assert.match(html,/<link rel="preload" as="script" href="\.\/assets\/vendor\/supabase-2\.57\.4\.js"/);
 });
+
+test('import reader shares preloading, retries a slow first load once and recovers from two failures',async()=>{
+ for(const name of ['index.html','grace.html']){
+  const page=readFileSync(new URL('../'+name,import.meta.url),'utf8');
+  const code=page.slice(page.indexOf('let customerImportXlsxPromise'),page.indexOf('function addImportRecycleForm'));
+  let attempts=0;
+  const xlsx={read(){},utils:{sheet_to_json(){}}};
+  const context=vm.createContext({window:{},loadBrowserScript:async(url,options)=>{
+   assert.equal(url,'./assets/vendor/xlsx-0.20.3.full.min.js');
+   assert.equal(options.timeoutMs,20000);
+   attempts++;
+   if(attempts<4)throw Error('timeout');
+   context.window.XLSX=xlsx;
+   return options.select();
+  }});
+  vm.runInContext(code,context);
+  const pending=context.loadCustomerImportXlsx();
+  assert.equal(pending,context.loadCustomerImportXlsx());
+  await assert.rejects(pending,/重试/);
+  assert.equal(attempts,2);
+  assert.equal(await context.loadCustomerImportXlsx(),xlsx);
+  assert.equal(await context.loadCustomerImportXlsx(),xlsx);
+  assert.equal(attempts,4);
+ }
+});

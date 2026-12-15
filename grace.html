@@ -2884,7 +2884,7 @@
     </script>
     <script type="module">
       import {inquiryOwnerName} from "./assets/inquiry-external-owner.mjs?v=20261207-external1";
-      import {mountCustomerTableImport,customerImportRequestAllowed} from "./assets/customer-table-import.mjs?v=20261210-sales-import1";
+      import {mountCustomerTableImport,customerImportRequestAllowed} from "./assets/customer-table-import.mjs?v=20261215-project1";
       import {emptyMemberWorkspace,allowedMemberRoles,memberCreateRequestAllowed,configureMemberRoles} from "./assets/member-account-access.mjs?v=20261203-members1";
 import {readAnswerStream} from './assets/grace-answer-stream.mjs';
 import {recoveryIntent,recoveryRedirect,cleanRecoveryUrl,observePasswordRecovery} from "./assets/password-recovery.mjs?v=20261116-recovery1";
@@ -3414,7 +3414,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         $("#app").classList.remove("hidden");
         $("#ai-assistant-open").classList.remove("hidden");
         $("#user-name").textContent = profile.full_name;
-        void import('./assets/company-export-ui.mjs?v=20261209-compact1').then(({mountCompanyExportButton})=>mountCompanyExportButton({client:supabase,anchor:$('#customer-import'),openModal:openDashboardModal,escapeHtml:esc,saveFile:(filename,text)=>{const url=URL.createObjectURL(new Blob([text],{type:filename.endsWith('.xlsx')?'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet':'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}})).catch(()=>{});
+        void import('./assets/company-export-ui.mjs?v=20261215-project1').then(({mountCompanyExportButton})=>mountCompanyExportButton({client:supabase,anchor:$('#customer-import'),openModal:openDashboardModal,escapeHtml:esc,saveFile:(filename,text)=>{const url=URL.createObjectURL(new Blob([text],{type:filename.endsWith('.xlsx')?'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet':'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}})).catch(()=>{});
         $("#user-role").textContent = (profile.job_title || roleNames[profile.role] || profile.role) + (crmReadOnly ? " · 市场部只读" : "");
         applyReadOnlyControls();
         setMemberAvatar($("#avatar"), profile, "王");
@@ -4939,12 +4939,44 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
       async function loadCustomerImportWorkspace(){const result=await supabase.rpc("customer_table_import_workspace");customerImportWorkspace=!result.error&&result.data?.actor_id===currentAuthUser?.id?result.data:{can_import:false,batches:[]};applyReadOnlyControls();return result;}
       let customerImportXlsxPromise=null;
       function loadCustomerImportXlsx(){return customerImportXlsxPromise ||= loadBrowserScript("./assets/vendor/xlsx-0.20.3.full.min.js",{select:()=>window.XLSX}).catch(error=>{customerImportXlsxPromise=null;throw error});}
+      function addImportRecycleForm(root){
+        if(!customerImportWorkspace.can_archive_imported)return;
+        const panel=document.createElement("details");
+        panel.className="import-history-card";
+        panel.innerHTML=`<summary>误录处理 · 移入回收站</summary>
+          <p>仅限表格导入的商机，包含所有业务员。保留客户档案与跟进记录，可由老板恢复。</p>
+          <form><label>商机编号<input class="input" name="number" placeholder="例如 #001818" required pattern="#?[0-9]{1,15}"></label>
+          <label>移入原因<textarea class="input" name="why" required minlength="8" maxlength="1000" placeholder="请说明误录原因，至少 8 个字"></textarea></label>
+          <button type="submit" class="ghost">核对商机</button><p role="status"></p></form>`;
+        root.prepend(panel);
+        const form=panel.querySelector("form"),button=form.querySelector("button"),status=form.querySelector('[role=status]');
+        form.onsubmit=async event=>{
+          event.preventDefault();
+          if(button.disabled)return;
+          const fields=new FormData(form),number=Number(fields.get("number").replace(/^#/,"")),reason=fields.get("why").trim();
+          if(reason.length<8||!number){status.textContent="请检查编号并填写至少 8 个字的原因";return}
+          button.disabled=true;
+          try{
+            status.textContent="正在核对商机…";
+            const {data:item,error}=await supabase.from("inquiries").select("id,inquiry_no,title,project_name,updated_at").eq("inquiry_no",number).is("archived_at",null).maybeSingle();
+            if(error||!item){status.textContent="未找到可操作的商机，请核对编号或刷新后重试";return}
+            const label="#"+String(item.inquiry_no).padStart(6,"0")+" · "+(item.project_name||item.title||"未命名");
+            if(!await appConfirm(`将 ${label} 移入回收站？\n原因：${reason}\n操作将保留审计记录，可由老板恢复。`,{title:"核对导入商机",confirmText:"移入回收站"})){status.textContent="已取消";return}
+            const result=await supabase.rpc("archive_imported_opportunity",{target_id:item.id,expected_number:number,expected_update:item.updated_at,reason});
+            if(result.error)throw result.error;
+            form.reset();status.textContent=label+" 已移入回收站";
+            if(activeModuleView==="customers")loadModule("customers");
+          }catch(err){status.textContent=err.message||"请刷新核对商机状态"}
+          finally{button.disabled=false}
+        };
+      }
       async function openCustomerTableImporter(historyOnly=false){
         const result=await loadCustomerImportWorkspace();if(result.error||!customerImportWorkspace.can_import)return toast("当前账号未开通客户表格导入，或授权读取失败，请刷新重试");
         openDashboardModal(historyOnly?"导入导出历史":"客户表格导入",'<div id="customer-import-workbench"></div>');
         const root=$("#customer-import-workbench");
         if(historyOnly){const tabs=document.createElement("div");tabs.className="customer-import-tabs";tabs.innerHTML='<button type="button" class="detail-tab active" id="customer-import-history-tab" aria-pressed="true">导入记录</button><button type="button" class="detail-tab" id="customer-export-history-tab" aria-pressed="false">导出记录</button>';root.before(tabs);$("#customer-import-history-tab").onclick=()=>openCustomerTableImporter(true);$("#customer-export-history-tab").onclick=()=>{const button=$("#company-export-open");if(button)button.click();else toast("当前账号无导出记录授权");};}
         await mountCustomerTableImport(root,{client:supabase,workspace:customerImportWorkspace,loadXlsx:loadCustomerImportXlsx,historyOnly,onOpen:id=>{$("#dashboard-modal").classList.add("hidden");openInquiryDetail(id)},afterImport:async()=>{await loadCustomerImportWorkspace();if(activeModuleView==="customers")await loadModule("customers");}});
+        if(historyOnly)addImportRecycleForm(root);
       }
       const customerImportColumns=["公司名称","联系人","客户邮箱（选填）","电话","WhatsApp","国家/地区","来源渠道","渠道明细","需求摘要","产品品类","数量","工程 / 项目名称（商机标题）","预计金额","币种","预计采购日期"];
       const customerImportKeys={"客户邮箱（选填）":"email","工程 / 项目名称（商机标题）":"title","工程名称":"title","项目名称":"title","工程项目名称":"title","合作方":"company","客户名称":"company","国家":"country","邮箱":"email","来源":"source","需求简述":"demand","获取日期":"acquired_on","acquired_on":"acquired_on","公司名称":"company","company":"company","客户类型":"company_type","公司类型":"company_type","company_type":"company_type","联系人":"contact","contact":"contact","客户邮箱":"email","email":"email","电话":"phone","phone":"phone","WhatsApp":"whatsapp","whatsapp":"whatsapp","国家/地区":"country","country":"country","来源渠道":"source","source":"source","渠道明细":"source_detail","source_detail":"source_detail","需求摘要":"demand","demand":"demand","产品品类":"product","product":"product","数量":"quantity","quantity":"quantity","商机标题":"title","title":"title","预计金额":"estimated_value","estimated_value":"estimated_value","币种":"currency","currency":"currency","预计采购日期":"expected_purchase_date","expected_purchase_date":"expected_purchase_date"};

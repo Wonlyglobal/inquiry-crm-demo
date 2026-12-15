@@ -18,3 +18,26 @@ test('read percentage reports byte progress and only completes on successful loa
 test('batch dashboard isolates records, excludes skips/errors from new customer distributions, and escapes labels',async()=>{const {importBatchDashboard,importBatchDashboardHtml}=await import('../assets/customer-table-import.mjs');const rows=[{status:'created',row:{country:'印度',raw:{来源渠道:'展会'}}},{status:'created',row:{country:'印度',source:'email'}},{status:'skip',row:{country:'中国'}},{status:'error',row:{country:'中国'}}];const d=importBatchDashboard(rows);assert.deepEqual([d.total,d.created,d.skip,d.error],[4,2,1,1]);assert.deepEqual(d.countries,[{label:'印度',count:2}]);assert.equal(importBatchDashboard([{status:'created',row:{country:'英国'}}]).countries[0].label,'英国');const html=importBatchDashboardHtml([{status:'created',row:{country:'<script>alert(1)</script>'}}],'<img src=x>');assert.ok(html.includes('&lt;img'));assert.ok(!html.includes('<script>'));assert.match(html,/width:0%;background:#dc7d78/);});
 
 test('downloaded results preserve the specific saved skip reason for every skipped row',()=>{const rows=[{row_number:4,status:'skip',reason:'已有客户匹配，仅跳过，不覆盖资料或负责人'},{row_number:8,status:'skip',reason:'文件内客户重复，仅保留首条新增'}];const csv=importResultCsv(rows);assert.match(csv,/处理原因/);for(const row of rows)assert.ok(csv.includes(row.reason));assert.equal(rows[0].reason,'已有客户匹配，仅跳过，不覆盖资料或负责人');});
+
+test('legacy progress titles cannot silently become project names, valid titles remain intact',()=>{
+ for(const progress of ['项目已立项或设计阶段','已出量单已报价','已出量单未报价','总包已中标','未中标']){
+  const p=prepareTableImport([headers,row.with(11,progress)]);
+  assert.equal(p.errors.length,1);assert.equal(p.errors[0].row,2);
+  assert.match(p.errors[0].message,/进度/);assert.equal(p.rows[0].raw.商机标题,progress);
+ }
+ const p=prepareTableImport([['合作方','项目名称','国家'],['甲公司','机场工程','中国']]);
+ assert.equal(p.errors.length,0);assert.equal(p.rows[0].company,'甲公司');assert.equal(p.rows[0].title,'机场工程');
+});
+test('a company-only record warns without blocking or inventing a project',()=>{
+ const p=prepareTableImport([['公司名称','国家','需求摘要'],['甲公司','中国','样品咨询']]);
+ assert.equal(p.errors.length,0);assert.ok(p.warnings.some(w=>w.row===2&&w.message.includes('项目名称为空')));
+ assert.equal(p.rows[0].title,undefined);
+});
+
+test('import permission alone cannot archive an opportunity',()=>{
+ const path='/rest/v1/rpc/archive_imported_opportunity',w={can_import:true,can_archive_imported:true};
+ assert.equal(customerImportRequestAllowed(path,'POST',{can_import:true}),false);
+ assert.equal(customerImportRequestAllowed(path,'POST',w),true);
+ assert.equal(customerImportRequestAllowed(path,'PATCH',w),false);
+ assert.equal(customerImportRequestAllowed('/rest/v1/rpc/archive_inquiry','POST',w),false);
+});

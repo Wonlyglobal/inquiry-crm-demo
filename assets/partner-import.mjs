@@ -53,8 +53,8 @@ export function showPartnerResults(root,rows,{saved=false,download,initial='' }=
   root.querySelectorAll('[data-kind]').forEach(b=>b.onclick=()=>{filter=filter===b.dataset.kind?'':b.dataset.kind;page=0;render()});
   root.querySelectorAll('[data-one]').forEach(b=>b.onclick=()=>download(Number(b.dataset.one)+1));
   if(pages>1){
-   root.querySelector('[data-back]').onclick=()=>{page--;render()};
-   root.querySelector('[data-forward]').onclick=()=>{page++;render()};
+   root.querySelector('[data-back]').onclick=()=>{page--;render();root.querySelector('.partner-nav').scrollIntoView({block:'center'})};
+   root.querySelector('[data-forward]').onclick=()=>{page++;render();root.querySelector('.partner-nav').scrollIntoView({block:'center'})};
   }
  };
  render();

@@ -1,4 +1,4 @@
-import {partnerHeader,partnerRows,showPartnerResults} from './partner-import.mjs?v=20261215-1';
+import {partnerHeader,partnerRows,showPartnerResults} from './partner-import.mjs?v=20261215-2';
 import {decodeCustomerCsv} from './customer-csv-reader.mjs';
 export function readCustomerImportFile(file,{timeoutMs=20000,Reader=globalThis.FileReader,onProgress=()=>{}}={}){
  return new Promise((resolve,reject)=>{let reader,done=false;const finish=(error,data)=>{if(done)return;done=true;clearTimeout(timer);if(reader){reader.onload=null;reader.onerror=null;reader.onabort=null;reader.onprogress=null;}if(error)reject(error);else {const bytes=new Uint8Array(data);onProgress(bytes.length,bytes.length);resolve(bytes);}};const timer=setTimeout(()=>{finish(new Error('本地文件读取超时，请重新选择文件；如文件位于网盘，请先下载到本机'));try{reader?.abort()}catch{}},timeoutMs);
@@ -154,6 +154,7 @@ export async function mountCustomerTableImport(root,{client,workspace,loadXlsx,o
   try{
    bytes=await readCustomerImportFile(file,{onProgress:(done,total)=>progress('文件读取（字节）',done,total)});
    if(/\.(xlsx|xls)$/i.test(file.name)){
+    status('文件已读取，正在加载 Excel 组件，网络较慢时会自动重试…');
     spreadsheet=await loadXlsx();
     book=spreadsheet.read(bytes,{type:'array',cellDates:false,cellFormula:true});
     q('[data-sheet]').hidden=false;

@@ -2913,7 +2913,7 @@
     </script>
     <script type="module">
       import {inquiryOwnerName} from "./assets/inquiry-external-owner.mjs?v=20261207-external1";
-      import {mountCustomerTableImport,customerImportRequestAllowed} from "./assets/customer-table-import.mjs?v=20261215-partner1";
+      import {mountCustomerTableImport,customerImportRequestAllowed} from "./assets/customer-table-import.mjs?v=20261215-partner2";
       import {emptyMemberWorkspace,allowedMemberRoles,memberCreateRequestAllowed,configureMemberRoles} from "./assets/member-account-access.mjs?v=20261203-members1";
 import {readAnswerStream} from './assets/grace-answer-stream.mjs';
 import {recoveryIntent,recoveryRedirect,cleanRecoveryUrl,observePasswordRecovery} from "./assets/password-recovery.mjs?v=20261116-recovery1";
@@ -4968,7 +4968,14 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
       }
       async function loadCustomerImportWorkspace(){const result=await supabase.rpc("customer_table_import_workspace");customerImportWorkspace=!result.error&&result.data?.actor_id===currentAuthUser?.id?result.data:{can_import:false,batches:[]};applyReadOnlyControls();return result;}
       let customerImportXlsxPromise=null;
-      function loadCustomerImportXlsx(){return customerImportXlsxPromise ||= loadBrowserScript("./assets/vendor/xlsx-0.20.3.full.min.js",{select:()=>window.XLSX}).catch(error=>{customerImportXlsxPromise=null;throw error});}
+      function loadCustomerImportXlsx(){
+        const ready=()=>typeof window.XLSX?.read==="function"&&window.XLSX?.utils?.sheet_to_json?window.XLSX:null;
+        const attempt=()=>ready()||loadBrowserScript("./assets/vendor/xlsx-0.20.3.full.min.js",{timeoutMs:20000,select:ready});
+        return customerImportXlsxPromise ||= Promise.resolve().then(attempt).catch(attempt).catch(error=>{
+          customerImportXlsxPromise=null;
+          throw new Error("Excel 组件重试后仍未就绪，请检查网络后重选文件。"+error.message);
+        });
+      }
       function addImportRecycleForm(root){
         if(!customerImportWorkspace.can_archive_imported)return;
         const panel=document.createElement("details");
@@ -5023,6 +5030,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         };
       }
       async function openCustomerTableImporter(historyOnly=false){
+        if(!historyOnly)void loadCustomerImportXlsx().catch(()=>{});
         const result=await loadCustomerImportWorkspace();if(result.error||!customerImportWorkspace.can_import)return toast("当前账号未开通客户表格导入，或授权读取失败，请刷新重试");
         openDashboardModal(historyOnly?"导入导出历史":"客户表格导入",'<div id="customer-import-workbench"></div>');
         const root=$("#customer-import-workbench");

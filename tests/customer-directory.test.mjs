@@ -41,12 +41,17 @@ test('provenance reads are batched and failures never silently guess customer or
 
 import vm from 'node:vm';import {readFileSync} from 'node:fs';
 const html=readFileSync(new URL('../index.html',import.meta.url),'utf8');
-async function runCustomerLoader({stale=false,failOrigin=false,includePending=false}={}){
+async function runCustomerLoader({stale=false,failOrigin=false,includePending=false,pause=async()=>{},followups=[]}={}){
  const inquiries=Array.from({length:601},(_,n)=>make('i'+n,n%2?'a':'b',{contact_id:'ct'+n}));
  if(includePending)inquiries.push(make('pending-import',null,{contact_id:'pending-contact',status:'pending_assignment',validity:'pending'}));
  const calls=[],rendered=[];
- const tables={inquiries,contacts:inquiries.map(i=>({id:i.contact_id,company_id:'c'})),profiles:people,follow_ups:[]};
- const supabase={from(table){let values=tables[table];const q={select(){return q},not(){return q},is(){return q},eq(){return q},order(){return q},in(field,ids){calls.push([table,ids.length]);values=values.filter(i=>ids.includes(i[field]));return q},range(from,to){return Promise.resolve({data:values.slice(from,to+1),error:null})}};return q},rpc:async(name,{target_ids})=>failOrigin?{error:{message:'origin denied'}}:{data:target_ids.map(id=>({id,origin:'personal'}))}};
+ const tables={inquiries,contacts:inquiries.map(i=>({id:i.contact_id,company_id:'c'})),profiles:people,follow_ups:followups};
+ const supabase={from(table){let values=tables[table];const q={select(){return q},not(){return q},is(){return q},eq(){return q},order(){return q},in(field,ids){calls.push([table,ids.length]);values=values.filter(i=>ids.includes(i[field]));return q},async range(from,to){
+   await pause(table,values[0]?.id,from);
+   return {data:values.slice(from,to+1),error:null}
+ }};return q},rpc:async(name,{target_ids})=>{
+   await pause('origins',target_ids[0],0);
+   return failOrigin?{error:{message:'origin denied'}}:{data:target_ids.map(id=>({id,origin:'personal'}))}}};
  const context=vm.createContext({supabase,inquiryOrigins,moduleLoadVersion:stale?2:1,loadVersion:1,activeModuleView:'customers',view:'customers',renderCustomerCore:(...args)=>rendered.push(args),query:null,columns:[],mapper:null});
  const helperStart=html.indexOf('      async function loadModuleRowsPaged('),helperEnd=html.indexOf('      function filterModuleRows',helperStart);
  vm.runInContext('async function runModuleQuery(q){return await q};'+html.slice(helperStart,helperEnd),context);
@@ -59,6 +64,35 @@ test('actual customer loader reads all pages, batches contact metadata and rende
  assert.ok(result.calls.every(([,size])=>size<=200));
  const stale=await runCustomerLoader({stale:true});assert.equal(stale.rendered.length,0);
 });
+test('customer batches overlap within bounds and retain order when the second batch finishes first',async()=>{
+ const busy={},peak={},finished=[];
+ const followups=Array.from({length:505},(_,n)=>({id:'f'+n,inquiry_id:'i0'}));
+ const result=await runCustomerLoader({followups,pause:async(table,id)=>{
+   busy[table]=(busy[table]||0)+1;
+   peak[table]=Math.max(peak[table]||0,busy[table]);
+   await new Promise(resolve=>setTimeout(resolve,id==='ct0'||id==='i0'?20:1));
+   if(table==='contacts')finished.push(id);
+   busy[table]--;
+ }});
+ assert.equal(peak.contacts,2);
+ assert.equal(peak.origins,2);
+ assert.equal(peak.follow_ups,2);
+ assert.equal(finished[0],'ct200');
+ const [,contacts,inquiries,,origins,loaded]=result.rendered[0];
+ assert.deepEqual(Array.from(contacts,c=>c.id),Array.from(inquiries,i=>i.contact_id));
+ assert.deepEqual([...origins.keys()],Array.from(inquiries,i=>i.id));
+ assert.deepEqual(Array.from(loaded),followups);
+});
+test('stale loads skip related requests and a late batch error never paints partial rows',async()=>{
+ const stale=await runCustomerLoader({stale:true});
+ assert.equal(stale.calls.length,0);
+ const failed=await runCustomerLoader({pause:async(table,id)=>{
+   if(table==='contacts'&&id==='ct400')throw new Error('batch unavailable');
+ }});
+ assert.equal(failed.rendered.length,0);
+ assert.match(failed.result.error.message,/batch unavailable/);
+});
+
 test('actual customer loader never paints unverifiable origin data as official',async()=>{
  const result=await runCustomerLoader({failOrigin:true});assert.equal(result.rendered.length,0);assert.match(result.result.error.message,/origin denied/);
 });

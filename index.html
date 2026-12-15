@@ -9,8 +9,10 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link
       rel="stylesheet"
+      media="print" onload="this.onload=null;this.media='all'"
       href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap"
     />
+    <link rel="preload" as="script" href="./assets/vendor/supabase-2.57.4.js" />
     <script src="./assets/vendor/lucide-0.468.0.min.js" defer></script>
     <style>
       :root {
@@ -5295,15 +5297,38 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
             const inquiryResult=await loadModuleRowsPaged((from,to)=>supabase.from("inquiries").select("id,inquiry_no,title,status,validity,source,owner_id,external_owner_name,company_id,contact_id,target_country,product_category,created_at,updated_at,next_follow_up_at,archived_at,merged_into_id,excluded_from_dashboard,companies(id,name,domain,country,company_type)").not("company_id","is",null).is("archived_at",null).eq("excluded_from_dashboard",false).order("updated_at",{ascending:false}).order("id",{ascending:true}).range(from,to));
             if(inquiryResult.error)throw inquiryResult.error;
             const inquiries=inquiryResult.data||[],owned=inquiries.filter(i=>!i.merged_into_id),contactIds=[...new Set(owned.map(i=>i.contact_id).filter(Boolean))],ownerIds=[...new Set(owned.map(i=>i.owner_id).filter(Boolean))],inquiryIds=owned.map(i=>i.id);
-            const chunks=async(ids,factory)=>{const all=[];for(let start=0;start<ids.length;start+=200){const result=await loadModuleRowsPaged((from,to)=>factory(ids.slice(start,start+200),from,to));if(result.error)throw result.error;all.push(...(result.data||[]))}return all};
-            const [contacts,people,origins,followups]=await Promise.all([
+            const current=()=>loadVersion===moduleLoadVersion&&activeModuleView===view;
+            if(!current())return;
+            // Keep the 200-ID limit. Two workers per data source, ordered by input
+            // rather than response time. Never render a partial directory.
+            let stopped=false;
+            async function batches(length,read){
+              const pages=[];
+              const count=Math.ceil(length/200);
+              let next=0;
+              async function worker(){
+                while(!stopped&&current()&&next<count){
+                  const index=next++;
+                  try{pages[index]=await read(index*200)}
+                  catch(error){stopped=true;throw error}
+                }
+              }
+              await Promise.all([worker(),worker()]);
+              return pages.flat();
+            }
+            const chunks=(ids,factory)=>batches(ids.length,async start=>{
+              const result=await loadModuleRowsPaged((from,to)=>factory(ids.slice(start,start+200),from,to));
+              if(result.error)throw result.error;
+              return result.data||[];
+            });
+            const [contacts,people,originPairs,followups]=await Promise.all([
               chunks(contactIds,(ids,from,to)=>supabase.from("contacts").select("id,company_id,full_name,email,phone,whatsapp").in("id",ids).range(from,to)),
               chunks(ownerIds,(ids,from,to)=>supabase.from("profiles").select("id,full_name").in("id",ids).range(from,to)),
-              inquiryOrigins(owned,(name,args)=>supabase.rpc(name,args)),
+              batches(owned.length,async start=>[...await inquiryOrigins(owned.slice(start,start+200),(name,args)=>supabase.rpc(name,args))]),
               chunks(inquiryIds,(ids,from,to)=>supabase.from("follow_ups").select("id,inquiry_id,created_at,next_follow_up_at,completed_at").in("inquiry_id",ids).order("created_at",{ascending:false}).range(from,to)),
             ]);
             if(loadVersion!==moduleLoadVersion||activeModuleView!==view)return;
-            renderCustomerCore([],contacts,inquiries,people,origins,followups);
+            renderCustomerCore([],contacts,inquiries,people,new Map(originPairs),followups);
             query=Promise.resolve({data:[],error:null});columns=[];mapper=x=>x;
           }catch(error){query=Promise.resolve({data:null,error});}
         } else if(view==="follow-calendar"){

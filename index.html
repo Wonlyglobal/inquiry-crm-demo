@@ -129,6 +129,19 @@
       .password-visibility:focus-visible { outline: 2px solid #74917e; outline-offset: 1px; }
       .password-visibility svg { width: 18px; height: 18px; }
 
+      #customer-import-workbench .partner-counts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+      #customer-import-workbench .partner-counts button{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px;background:#f3f7f5;color:#285a47;border:1px solid #d9e6df;padding:10px;border-radius:12px;font:inherit;cursor:pointer}
+      #customer-import-workbench .partner-counts button[aria-pressed=true]{border-color:currentColor;box-shadow:inset 0 -2px currentColor}
+      #customer-import-workbench .partner-counts b{font-size:19px}
+      #customer-import-workbench .partner-list :is([data-kind=conflict],[data-tone=conflict]){color:#925313}
+      #customer-import-workbench .partner-list :is([data-kind=skip],[data-tone=skip]){color:#385f8b}
+      #customer-import-workbench .partner-list :is([data-kind=missing],[data-tone=missing]){color:#59635f}
+      #customer-import-workbench .partner-nav{display:flex;align-items:center;justify-content:space-between;margin:10px 0}
+      #customer-import-workbench .partner-list article{display:grid;grid-template-columns:1.2fr 1fr 1fr 1.2fr;gap:10px;padding:12px 0;align-items:center;border-top:1px solid var(--line);font-size:13px;overflow-wrap:anywhere}
+      #customer-import-workbench .partner-list small{display:block;color:var(--muted);font-size:12px}
+      #customer-import-workbench [data-actions]:not(:empty){display:grid;gap:12px;padding:12px 0}
+      #customer-import-workbench [data-mode],#customer-import-workbench [data-sheet],#customer-import-workbench [data-file]{margin:6px 0 12px;max-width:100%}
+      @media(max-width:700px){#customer-import-workbench .partner-counts,#customer-import-workbench .partner-list article{grid-template-columns:repeat(2,minmax(0,1fr))}}
       #customer-import-workbench [hidden]{display:none!important}
       #company-export-workbench form,#company-export-workbench .company-export-history{display:grid;gap:12px}
       #company-export-workbench form>label,#company-export-workbench .company-export-dates label{display:grid;gap:4px;min-width:0}
@@ -2900,7 +2913,7 @@
     </script>
     <script type="module">
       import {inquiryOwnerName} from "./assets/inquiry-external-owner.mjs?v=20261207-external1";
-      import {mountCustomerTableImport,customerImportRequestAllowed} from "./assets/customer-table-import.mjs?v=20261215-project1";
+      import {mountCustomerTableImport,customerImportRequestAllowed} from "./assets/customer-table-import.mjs?v=20261215-partner1";
       import {emptyMemberWorkspace,allowedMemberRoles,memberCreateRequestAllowed,configureMemberRoles} from "./assets/member-account-access.mjs?v=20261203-members1";
 import {readAnswerStream} from './assets/grace-answer-stream.mjs';
 import {recoveryIntent,recoveryRedirect,cleanRecoveryUrl,observePasswordRecovery} from "./assets/password-recovery.mjs?v=20261116-recovery1";

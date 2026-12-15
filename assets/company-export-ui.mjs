@@ -1,4 +1,4 @@
-import {companyExportXlsx} from './company-export-workbook.mjs?v=20261209-compact1';
+import {companyExportXlsx} from './company-export-workbook.mjs?v=20261215-project1';
 const exportErrorMessage=error=>/请求超时|statement timeout/i.test(error.message)
  ?'导出请求超时。请先刷新导出记录，确认是否已生成申请，再尝试提交。'
  :error.message;
@@ -81,6 +81,7 @@ export async function mountCompanyExportButton({client,anchor,openModal,escapeHt
     ${data.requester?`
      <form id="company-export-request" class="import-history-card">
       <p class="company-export-authorization">${authorization}</p>
+      ${data.reviewed_projects?'<label><input type="checkbox" name="reviewed"> 仅导出 12 月 15 日核对的 149 条工程商机及其跟进</label>':''}
       <fieldset><legend>导出类别</legend><div class="company-export-options">${Object.entries(labels).map(([key,name])=>`<label><input type="checkbox" name="kind" value="${key}" checked>${name}</label>`).join('')}</div></fieldset>
       <div class="company-export-periods">
        <span>日期范围（北京时间）</span>
@@ -122,6 +123,14 @@ export async function mountCompanyExportButton({client,anchor,openModal,escapeHt
     other.required=custom;
     if(custom)other.focus();
    };
+   const reviewed=form.elements.namedItem('reviewed');
+   if(reviewed)reviewed.onchange=()=>{
+    for(const el of form.querySelectorAll('fieldset,.company-export-periods,[name=from],[name=to]')){
+     const block=el.closest('label')||el;
+     block.style.display=reviewed.checked?'none':'';
+     if('disabled' in el)el.disabled=reviewed.checked;
+    }
+   };
    const from=form.elements.namedItem('from');
    const to=form.elements.namedItem('to');
    const updateDateValidity=()=>to.setCustomValidity(from.value&&to.value&&from.value>to.value?'结束日期不能早于开始日期。':'');
@@ -141,7 +150,10 @@ export async function mountCompanyExportButton({client,anchor,openModal,escapeHt
    try{
     const fields=new FormData(form);
     const purpose=fields.get('reason');
-    created=await call('request',{categories:fields.getAll('kind'),from:fields.get('from'),to:fields.get('to'),reason:purpose==='other'?fields.get('otherReason'):purpose});
+    const reason=purpose==='other'?fields.get('otherReason'):purpose;
+    created=await call('request',fields.get('reviewed')
+      ?{categories:['opportunities','followups'],reviewed_projects:true,reason}
+      :{categories:fields.getAll('kind'),from:fields.get('from'),to:fields.get('to'),reason});
     if(created.direct){
      status.textContent='申请已生成，正在生成 Excel，请稍候。';
      const file=await call('download',{id:created.id,format:'xlsx_snapshot'});

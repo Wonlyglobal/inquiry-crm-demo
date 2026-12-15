@@ -50,4 +50,26 @@ assert.equal((await db.query("select has_function_privilege('crm_marketing_reado
 // If the audit insert fails, customer inserts and saved file must roll back together.
 await db.exec(`create function private.fail_import_audit() returns trigger language plpgsql as $$begin if new.action='customer_table_imported' then raise exception 'audit failure';end if;return new;end$$;create trigger fail before insert on public.audit_logs for each row execute function private.fail_import_audit();`);
 plan=await preview([row('Rollback Synthetic')]);await assert.rejects(commit([row('Rollback Synthetic')],plan.plan_hash));assert.equal((await db.query("select count(*)::int n from public.companies where name='Rollback Synthetic'")).rows[0].n,0);
+// Integration fixture for delegated recycling, using the unchanged customer import workflow.
+await db.exec(`alter table public.inquiries add column updated_at timestamptz default now(),add column archived_at timestamptz,add column archive_reason text,add column archived_by uuid,add column merged_into_id uuid,add column excluded_from_dashboard boolean;`);
+await db.exec(fs.readFileSync(new URL('../supabase/migrations/20261215122000_import_recycle.sql',import.meta.url),'utf8'));
+const archive=(n,reason='同一工程误录两次，申请移入回收站')=>db.query('select public.archive_imported_opportunity(id,inquiry_no,updated_at,$2) from public.inquiries where inquiry_no=$1',[n,reason]);
+const firstNum=(await db.query("select min(inquiry_no)::int n from public.inquiries")).rows[0].n;
+await assert.rejects(archive(firstNum),/未授权/);
+await actor(4);
+await db.exec("update private.customer_table_import_grants set can_archive_imported=true where profile_id=auth.uid()");
+assert.equal((await db.query('select public.customer_table_import_workspace() w')).rows[0].w.can_archive_imported,true);
+await assert.rejects(archive(firstNum,'错'),/原因/);
+const manualNo=(await db.query("insert into public.inquiries(title,data_environment) values('manual','production') returning inquiry_no")).rows[0].inquiry_no;
+await assert.rejects(archive(manualNo),/原始导入凭证/);
+await db.exec("update public.inquiries set owner_id='00000000-0000-0000-0000-000000000003' where inquiry_no="+firstNum);
+await db.exec('set role crm_marketing_readonly');
+await db.query('select public.archive_imported_opportunity($1,$2,$3,$4)',[null,firstNum,null,'校验空目标不会写入数据']).then(()=>assert.fail(),err=>assert.match(err.message,/记录不可用/));
+await db.exec('reset role');
+await archive(firstNum);
+await assert.rejects(archive(firstNum),/记录不可用/);
+assert.equal((await db.query("select count(*)::int n from public.inquiries where archived_at is not null and archived_by=auth.uid() and owner_id is not null")).rows[0].n,1);
+assert.equal((await db.query("select count(*)::int n from public.audit_logs where action='inquiry_archived' and after_data->>'import_batch_id' is not null")).rows[0].n,1);
+await db.exec("update private.customer_table_import_grants set can_archive_imported=false where profile_id=auth.uid()");
+await assert.rejects(archive(firstNum),/未授权/);
 console.log('Customer import SQL: 1509 synthetic rows, exact grant/revocation/read-only-role ACL, immutable history/file/row downloads, cross-user rejection, stale plan, duplicate reuse, no ownership or delivery, full audit rollback passed');await db.close();

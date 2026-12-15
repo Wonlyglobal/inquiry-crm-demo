@@ -171,8 +171,16 @@
       :is(#customer-import-workbench,#company-export-workbench) .import-history-counts span{padding:3px 9px;border-radius:7px;background:var(--soft);color:var(--brand);font-size:12px}
       #customer-import-workbench [data-file]{display:block;max-width:100%;font-size:13px;margin:14px 0}
       #customer-import-workbench [data-file]::file-selector-button{border:1px solid var(--line);border-radius:9px;padding:8px 12px;background:#fff;color:var(--brand);font:inherit;margin-right:10px;cursor:pointer}
-      #customer-import-workbench select{max-width:100%;font-size:13px;padding:8px 10px;border:1px solid var(--line);border-radius:9px;background:#fff}
+      #customer-import-workbench select{max-width:100%;font-size:13px;padding:8px 10px;border:1px solid var(--line);border-radius:9px;background-color:#fff}
       #customer-import-workbench [data-mapping]>div{gap:12px!important;margin-bottom:16px}
+      #import-recycle-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr));gap:14px;align-items:end}
+      #import-recycle-form label{display:grid;gap:6px;font-size:13px;font-weight:650;min-width:0}
+      #import-recycle-form .input{box-sizing:border-box;min-width:0;width:100%;min-height:42px;font-size:14px}
+      #customer-import-workbench #import-recycle-form select{padding:9px 38px 9px 12px;border-radius:12px}
+      #import-recycle-form :is([data-other-reason],button,[role=status]){grid-column:1/-1}
+      #import-recycle-form button{justify-self:start}
+      #customer-import-workbench #import-recycle-form [role=status]{margin:0;overflow-wrap:anywhere}
+      #import-recycle-form [role=status]:empty{display:none}
       #customer-import-workbench [data-mapping] label{display:grid;gap:5px;font-size:12px;color:var(--muted);min-width:0}
       #customer-import-workbench [data-progress]{margin:16px 0;font-size:12px;color:var(--muted)}
       #customer-import-workbench progress{height:8px;margin-top:6px;accent-color:var(--brand)}
@@ -4947,15 +4955,37 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         panel.innerHTML=`<summary>误录处理 · 移入回收站</summary>
           <p>仅限表格导入的商机，包含所有业务员。保留客户档案与跟进记录，可由老板恢复。</p>
           <form id="import-recycle-form"><label>商机编号<input class="input" name="number" placeholder="例如 #001818" required pattern="#?[0-9]{1,15}"></label>
-          <label>移入原因<textarea class="input" name="why" required minlength="8" maxlength="1000" placeholder="请说明误录原因，至少 8 个字"></textarea></label>
+          <label>移入原因<select class="input" name="why" required>
+            <option value="" disabled selected>请选择移入原因</option>
+            <option>同一商机重复导入</option>
+            <option>导入时选错业务员</option>
+            <option>商机关联了错误的客户</option>
+            <option>导入时字段匹配错误</option>
+            <option>误导入非商机记录</option>
+            <option value="other">其他原因</option>
+          </select></label>
+          <label data-other-reason hidden>具体原因<textarea class="input" name="otherReason" rows="2" disabled minlength="8" maxlength="1000" placeholder="请填写具体原因，至少 8 个字"></textarea></label>
           <button type="submit" class="ghost">核对商机</button><p role="status"></p></form>`;
         root.prepend(panel);
         const form=panel.querySelector("form"),button=form.querySelector("button"),status=form.querySelector('[role=status]');
+        const choice=form.elements.namedItem("why"),other=form.elements.namedItem("otherReason");
+        const syncReason=()=>{
+          const custom=choice.value==="other";
+          form.querySelector("[data-other-reason]").hidden=!custom;
+          other.disabled=!custom;
+          other.required=custom;
+          status.textContent="";
+        };
+        choice.onchange=syncReason;
+        syncReason();
         form.onsubmit=async event=>{
           event.preventDefault();
           if(button.disabled)return;
-          const fields=new FormData(form),number=Number(fields.get("number").replace(/^#/,"")),reason=fields.get("why").trim();
-          if(reason.length<8||!number){status.textContent="请检查编号并填写至少 8 个字的原因";return}
+          const fields=new FormData(form),number=Number(fields.get("number").replace(/^#/,""));
+          if(!number){status.textContent="请检查商机编号";return}
+          if(!choice.value){status.textContent="请选择移入原因";return}
+          const reason=choice.value==="other"?other.value.trim():choice.value;
+          if(reason.length<8||reason.length>1000){status.textContent="请填写 8 至 1000 个字的具体原因";return}
           button.disabled=true;
           try{
             status.textContent="正在核对商机…";
@@ -4965,7 +4995,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
             if(!await appConfirm(`将 ${label} 移入回收站？\n原因：${reason}\n操作将保留审计记录，可由老板恢复。`,{title:"核对导入商机",confirmText:"移入回收站"})){status.textContent="已取消";return}
             const result=await supabase.rpc("archive_imported_opportunity",{target_id:item.id,expected_number:number,expected_update:item.updated_at,reason});
             if(result.error)throw result.error;
-            form.reset();status.textContent=label+" 已移入回收站";
+            form.reset();syncReason();status.textContent=label+" 已移入回收站";
             if(activeModuleView==="customers")loadModule("customers");
           }catch(err){status.textContent=err.message||"请刷新核对商机状态"}
           finally{button.disabled=false}

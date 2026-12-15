@@ -71,3 +71,50 @@ test('only the delegated recycle form may submit for a read-only importer',async
  workspace.can_import=false;
  assert.equal(blocked('import-recycle-form'),true);
 });
+
+test('recycle reason presets and custom text reach confirmation and the audit RPC unchanged',async()=>{
+  const html=await readFile(new URL('../index.html',import.meta.url),'utf8');
+  const code=html.slice(html.indexOf('      function addImportRecycleForm('),html.indexOf('      async function openCustomerTableImporter('));
+  const why={value:''},otherReason={value:''},extra={},button={},status={},calls=[],prompts=[];
+  const form={
+    elements:{namedItem:key=>({why,otherReason})[key]},
+    querySelector:key=>key==='button'?button:key==='[data-other-reason]'?extra:status,
+    reset(){why.value='';otherReason.value=''}
+  };
+  let confirm=true,reads=0;
+  const query={select(){return this},eq(){return this},is(){return this},async maybeSingle(){
+    reads++;return {data:{inquiry_no:12,id:'local-sample',title:'模拟工程',updated_at:'v1'}}
+  }};
+  const ctx=vm.createContext({
+    document:{createElement:()=>({querySelector:()=>form})},
+    customerImportWorkspace:{can_import:true,can_archive_imported:true},
+    FormData:class{get(key){return key==='number'?'#000012':null}},
+    appConfirm:async text=>{prompts.push(text);return confirm},
+    activeModuleView:'customers',loadModule:()=>{},
+    supabase:{from:()=>query,rpc:async(name,payload)=>{calls.push([name,payload.reason]);return {error:null}}}
+  });
+  vm.runInContext(code,ctx);
+  let markup;
+  ctx.addImportRecycleForm({prepend:panel=>{markup=panel.innerHTML}});
+  const options=[...markup.matchAll(/<option>([^<]+)<\/option>/g)].map(match=>match[1]);
+  assert.equal(options.length,5);
+  const select=value=>{why.value=value;why.onchange()};
+  const submit=()=>form.onsubmit({preventDefault(){}});
+  await submit();assert.equal(reads,0);
+  select('other');assert.equal(otherReason.required,true);assert.equal(extra.hidden,false);
+  otherReason.value='       太短       ';await submit();assert.equal(reads,0);
+  otherReason.value='  项目已经合并到原有记录  ';
+  confirm=false;await submit();assert.equal(calls.length,0);
+  confirm=true;await submit();
+  assert.equal(calls[0][1],'项目已经合并到原有记录');
+  assert.equal(extra.hidden,true);assert.equal(otherReason.required,false);
+  for(const preset of options){
+    select('other');otherReason.value='不应提交这条旧说明';select(preset);
+    assert.equal(otherReason.disabled,true);assert.equal(extra.hidden,true);
+    await submit();
+    assert.deepEqual(calls.at(-1),['archive_imported_opportunity',preset]);
+    assert.ok(prompts.at(-1).includes(preset));
+    assert.equal(why.value,'');
+  }
+  assert.equal(calls.length,6);
+});

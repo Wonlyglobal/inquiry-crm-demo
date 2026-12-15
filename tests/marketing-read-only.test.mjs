@@ -87,7 +87,7 @@ test('recycle reason presets and custom text reach confirmation and the audit RP
   }};
   const ctx=vm.createContext({
     document:{createElement:()=>({querySelector:()=>form})},
-    customerImportWorkspace:{can_import:true,can_archive_imported:true},
+    profile:{role:"marketing"},crmReadOnly:true,customerImportWorkspace:{can_import:true,can_archive_imported:true},
     FormData:class{get(key){return key==='number'?'#000012':null}},
     appConfirm:async text=>{prompts.push(text);return confirm},
     activeModuleView:'customers',loadModule:()=>{},
@@ -117,4 +117,26 @@ test('recycle reason presets and custom text reach confirmation and the audit RP
     assert.equal(why.value,'');
   }
   assert.equal(calls.length,6);
+});
+
+for(const page of ['index.html','grace.html'])test(page+' owner can archive only a verified import through the existing owner RPC',async()=>{
+  const html=await readFile(new URL('../'+page,import.meta.url),'utf8');
+  const code=html.slice(html.indexOf('      function addImportRecycleForm('),html.indexOf('      async function openCustomerTableImporter('));
+  const why={value:'同一商机重复导入'},button={},calls=[],item={id:'test-id',inquiry_no:123,updated_at:'t',title:'测试'};
+  const form={elements:{namedItem:key=>key==='why'?why:{}},querySelector:key=>key==='button'?button:{},reset(){}};
+  let proof=false,confirmed=false,fresh=false,shown=0;
+  const ctx=vm.createContext({profile:{role:'sales'},crmReadOnly:false,customerImportWorkspace:{can_import:true},
+    document:{createElement:()=>({querySelector:()=>form})},FormData:class{get(){return '123'}},
+    appConfirm:async()=>confirmed,activeModuleView:'customers',loadModule(){},
+    supabase:{from(table){return {select(){return this},is(){return this},eq(k){if(k==='updated_at')this.recheck=true;return this},
+      async maybeSingle(){return {data:table==='audit_logs'?(proof?{after_data:{row_number:'2',source_sha256:'a'.repeat(64)}}:null):this.recheck&&!fresh?null:item}}}},
+      async rpc(name,args){calls.push([name,args.target_inquiry_id,args.archive_reason]);return {error:null}}}});
+  vm.runInContext(code,ctx);
+  const mount=()=>ctx.addImportRecycleForm({prepend(){shown++}});
+  mount();ctx.profile.role='owner';ctx.crmReadOnly=true;mount();assert.equal(shown,0);
+  ctx.crmReadOnly=false;mount();assert.equal(shown,1);
+  const submit=()=>form.onsubmit({preventDefault(){}});
+  confirmed=fresh=true;await submit();proof=true;confirmed=false;await submit();
+  confirmed=true;fresh=false;await submit();assert.equal(calls.length,0);
+  fresh=true;await submit();assert.deepEqual(calls,[['archive_inquiry','test-id','同一商机重复导入']]);
 });

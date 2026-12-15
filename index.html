@@ -4977,7 +4977,8 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         });
       }
       function addImportRecycleForm(root){
-        if(!customerImportWorkspace.can_archive_imported)return;
+        const owner=profile?.role==="owner"&&!crmReadOnly;
+        if(!customerImportWorkspace.can_import||(!owner&&!customerImportWorkspace.can_archive_imported))return;
         const panel=document.createElement("details");
         panel.className="import-history-card";
         panel.innerHTML=`<summary>误录处理 · 移入回收站</summary>
@@ -5010,7 +5011,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
           event.preventDefault();
           if(button.disabled)return;
           const fields=new FormData(form),number=Number(fields.get("number").replace(/^#/,""));
-          if(!number){status.textContent="请检查商机编号";return}
+          if(!Number.isSafeInteger(number)||number<1){status.textContent="请检查商机编号";return}
           if(!choice.value){status.textContent="请选择移入原因";return}
           const reason=choice.value==="other"?other.value.trim():choice.value;
           if(reason.length<8||reason.length>1000){status.textContent="请填写 8 至 1000 个字的具体原因";return}
@@ -5019,9 +5020,28 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
             status.textContent="正在核对商机…";
             const {data:item,error}=await supabase.from("inquiries").select("id,inquiry_no,title,project_name,updated_at").eq("inquiry_no",number).is("archived_at",null).maybeSingle();
             if(error||!item){status.textContent="未找到可操作的商机，请核对编号或刷新后重试";return}
+            if(owner){
+              // The existing owner RPC covers all inquiries. Only offer this shortcut for evidenced imports.
+              const proof=await supabase.from("audit_logs").select("after_data").eq("entity_type","inquiry")
+                .eq("entity_id",item.id).eq("action","multichannel_customer_opportunity_created").maybeSingle();
+              const source=proof.data?.after_data;
+              if(proof.error||!/^[a-f0-9]{64}$/i.test(source?.source_sha256)||!Number(source?.row_number)){
+                status.textContent="未核实表格导入凭证，未归档";return;
+              }
+            }
             const label="#"+String(item.inquiry_no).padStart(6,"0")+" · "+(item.project_name||item.title||"未命名");
             if(!await appConfirm(`将 ${label} 移入回收站？\n原因：${reason}\n操作将保留审计记录，可由老板恢复。`,{title:"核对导入商机",confirmText:"移入回收站"})){status.textContent="已取消";return}
-            const result=await supabase.rpc("archive_imported_opportunity",{target_id:item.id,expected_number:number,expected_update:item.updated_at,reason});
+            if(owner){
+              const check=await supabase.from("inquiries").select("id").eq("id",item.id).eq("inquiry_no",number)
+                .eq("updated_at",item.updated_at).eq("data_environment","production").eq("is_test_data",false)
+                .is("archived_at",null).is("merged_into_id",null).maybeSingle();
+              if(check.error||!check.data||profile?.role!=="owner"||crmReadOnly){
+                status.textContent="商机或权限已变化，请重新核对";return;
+              }
+            }
+            const result=owner
+              ? await supabase.rpc("archive_inquiry",{target_inquiry_id:item.id,archive_reason:reason})
+              : await supabase.rpc("archive_imported_opportunity",{target_id:item.id,expected_number:number,expected_update:item.updated_at,reason});
             if(result.error)throw result.error;
             form.reset();syncReason();status.textContent=label+" 已移入回收站";
             if(activeModuleView==="customers")loadModule("customers");

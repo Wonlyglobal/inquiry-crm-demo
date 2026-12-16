@@ -1,4 +1,4 @@
-import {companyExportXlsx} from './company-export-workbook.mjs?v=20261216-city23';
+import {companyExportXlsx} from './company-export-workbook.mjs?v=20261216-classic23';
 const exportErrorMessage=error=>/请求超时|statement timeout/i.test(error.message)
  ?'导出请求超时。请先刷新导出记录，确认是否已生成申请，再尝试提交。'
  :error.message;

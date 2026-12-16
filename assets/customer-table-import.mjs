@@ -1,4 +1,4 @@
-import {systemHeaders} from './customer-template.mjs?v=20261216-template22';
+import {systemHeaders} from './customer-template.mjs?v=20261216-order22';
 import {mountWorkbookPicker} from './workbook-picker.mjs';
 import {projectNode,normalizeProjectColumns} from './project-nodes.mjs?v=20261216-nodes17';
 import {partnerHeader,partnerRows,showPartnerResults} from './partner-import.mjs?v=20261215-2';
@@ -101,7 +101,7 @@ export async function mountCustomerTableImport(root,{client,workspace,loadXlsx,o
  const isPartner=()=>mode.value==='partner';
  const modeUI=()=>{
   q('[data-sales-field]').hidden=isPartner()||q('[data-sales]').options.length<2;
-  q('[data-instructions]').textContent=isPartner()?'按商机编号核对项目名称，只补空白合作方。支持核对表、导出表和 CSV，可选单张或全部工作表。':'普通导入只新增，已有客户会跳过。新版 22 列，类型按项目状态自动匹配。R–V 列为系统信息，不导入。兼容旧版 15、17 列。补合作方请使用带商机编号的核对表。每次最多 2000 条、5 MB。';
+  q('[data-instructions]').textContent=isPartner()?'按商机编号核对项目名称，只补空白合作方。支持核对表、导出表和 CSV，可选单张或全部工作表。':'普通导入只新增，已有客户会跳过。新版 22 列，类型按项目状态自动匹配。项目负责人及创建、修改信息仅供核对，不导入。兼容旧版 15、17 列。补合作方请使用带商机编号的核对表。每次最多 2000 条、5 MB。';
   q('[data-preview]').textContent=isPartner()?'自动去重并预览':'检查并预览';
  };
  const allSheets=':all:';

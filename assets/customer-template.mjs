@@ -1,7 +1,14 @@
 import {projectFields} from './project-nodes.mjs?v=20261216-nodes17';
 export const inputHeaders=['公司名称','联系人','客户邮箱（选填）','电话','WhatsApp','国家/地区','来源渠道','渠道明细','需求摘要','产品品类','数量','工程 / 项目名称（商机标题）','预计金额','币种','预计采购日期','类型','项目状态'];
 export const systemHeaders=['项目负责人','创建人','创建时间','修改人','修改时间'];
-export const customerHeaders=[...inputHeaders,...systemHeaders];
+// Preserve the historical identity order independently of visible column positions.
+export const originalHeaders=[...inputHeaders,...systemHeaders];
+export const customerHeaders=[
+ '公司名称','工程 / 项目名称（商机标题）','联系人','客户邮箱（选填）','电话','WhatsApp','国家/地区',
+ '产品品类','数量','预计金额','币种','预计采购日期','类型','项目状态',...systemHeaders,
+ '来源渠道','渠道明细','需求摘要'
+];
+const displayOrder=customerHeaders.map(h=>originalHeaders.indexOf(h));
 export function customerTable(records,trace,display){
  const companies=new Map(records.customers.map(c=>[c.id,c]));
  const contacts=new Map(records.contacts.map(c=>[c.id,c]));
@@ -15,11 +22,12 @@ export function customerTable(records,trace,display){
   // Use only the source row's own audit data, never infer actors from the project owner.
   const record=r.id?r:p.id?p:c;
   const owner=r.id?(r['负责业务员姓名']||r['外部负责人姓名']):'';
-  rows.push([c.name||r['关联公司名称']||r.company,p.full_name||r['联系人姓名']||r.contact,
+  const original=[c.name||r['关联公司名称']||r.company,p.full_name||r['联系人姓名']||r.contact,
    p.email||r.email,p.phone||r.phone,p.whatsapp||r.whatsapp,r.target_country||r.country||c.country,
    r.source,r.source_detail,project.demand,r.product_category,r.quantity,project.title,
    r.estimated_amount,r.currency,r.expected_purchase_date||r.expected_close_date,project.node?.type,project.node?.status,
-   owner,record['记录人姓名'],display('created_at',record.created_at||''),record['修改人姓名'],display('updated_at',record.updated_at||'')].map(x=>String(x??'')));
+   owner,record['记录人姓名'],display('created_at',record.created_at||''),record['修改人姓名'],display('updated_at',record.updated_at||'')];
+  rows.push(displayOrder.map(i=>String(original[i]??'')));
  }
  for(const r of records.opportunities){
   const p=contacts.get(r.contact_id);

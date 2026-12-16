@@ -1,12 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
-import {customerHeaders} from '../assets/customer-template.mjs';
+import {customerHeaders,inputHeaders,originalHeaders} from '../assets/customer-template.mjs';
 import {readReturns,identity} from '../assets/project-status-return.mjs';
 import {milestones} from '../assets/project-nodes.mjs';
 const X=createRequire(import.meta.url)('../assets/vendor/xlsx-0.20.3.full.min.js');
 const row=(name,node='',type='')=>[name,...Array(14).fill(''),type,node];
-function read(rows,headers=customerHeaders.slice(0,17)){
+function read(rows,headers=inputHeaders){
  const b=X.utils.book_new();
  X.utils.book_append_sheet(b,X.utils.aoa_to_sheet([headers,...rows]),'客户');
  return readReturns(X,X.write(b,{type:'array',bookType:'xlsx'}));
@@ -31,7 +31,11 @@ test('reject invalid workbook layout, formula, type or status',async()=>{
 test('22 columns ignore all five audit values for matching, display and returned items',async()=>{
  const original=row('工程','已送样');
  const old=await read([original]);
- const current=await read([[...original,'甲','乙',40000,'丙',50000],[...row(''),'丁']],customerHeaders);
+ const withAudit=[...original,'甲','乙',40000,'丙',50000];
+ const interim=await read([withAudit],originalHeaders);
+ assert.deepEqual(interim.items,old.items);
+ const reorder=r=>customerHeaders.map(h=>r[originalHeaders.indexOf(h)]);
+ const current=await read([reorder(withAudit),reorder([...row(''),'丁'])],customerHeaders);
  assert.deepEqual(current.items,old.items);
  assert.deepEqual(current.lines,old.lines);
  await assert.rejects(read([original],customerHeaders.slice(0,21)),/17 或 22/);

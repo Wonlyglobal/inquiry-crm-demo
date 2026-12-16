@@ -1,3 +1,4 @@
+import {projectNode} from './project-nodes.mjs';
 import {partnerHeader,partnerRows,showPartnerResults} from './partner-import.mjs?v=20261215-2';
 import {decodeCustomerCsv} from './customer-csv-reader.mjs';
 export function readCustomerImportFile(file,{timeoutMs=20000,Reader=globalThis.FileReader,onProgress=()=>{}}={}){
@@ -16,7 +17,7 @@ export function parseImportCsv(text){
  if(quoted)throw Error('CSV引号未闭合，请检查原文件');row.push(cell);if(row.some(v=>v.trim()))rows.push(row);return rows;
 }
 // Old templates sometimes put progress in the project title. Never infer a partner from it.
-const progressTitles=new Set(['项目已立项或设计阶段','已出量单已报价','已出量单未报价','总包已中标','未中标']);
+
 const channels={老客户提供:'customer_referral',客户转介绍:'customer_referral',经销商提供:'dealer_referral',经销商转介绍:'dealer_referral',展会:'exhibition',官网:'website',官网表单:'website',企业邮箱:'email',微信:'wechat',电话:'phone',其他:'other'};
 const codes=new Set(['whatsapp','wechat','phone','exhibition','website','email','social_media','offline_visit','dealer_referral','customer_referral','internal_referral','outbound','other']);
 const clean=v=>v===null||v===undefined?'':String(v).trim();
@@ -28,7 +29,7 @@ export function prepareTableImport(matrix,mapping=detectImportMapping(matrix[0]|
  matrix.slice(1).forEach((vals,index)=>{if(!vals.some(v=>clean(v)))return;const r={row_number:index+2,raw:{}};headers.forEach((h,i)=>{r.raw[h||'列'+(i+1)]=clean(vals[i]);if(mapping[i])r[mapping[i]]=clean(vals[i]);});const notes=[];
  const warn=m=>warnings.push({row:r.row_number,message:m});
  if(r.company&&!r.title)warn('项目名称为空。请确认公司名称填的是合作方，工程名应填在项目名称列。');
- if(progressTitles.has(r.title))errors.push({row:r.row_number,message:'项目名称填成了进度。请把进度放入需求摘要，工程名填入项目名称，公司名称只填实际合作方。'});
+ if(projectNode(r.title))errors.push({row:r.row_number,message:'项目名称填成了进度。请把进度放入需求摘要，工程名填入项目名称，公司名称只填实际合作方。'});
  const source=clean(r.source);r.source=channels[source]||(codes.has(source.toLowerCase())?source.toLowerCase():'other');if(source&&!channels[source]&&!codes.has(source.toLowerCase())){notes.push('原来源：'+source+'（具体渠道待确认）');warn('原来源“'+source+'”已保留，渠道暂记其他');}
  if(!r.demand){r.demand='需求待确认';warn('未填需求，保留为待确认');}else if(r.demand.length<4)r.demand='需求记录：'+r.demand;
  if(r.estimated_value){const amount=r.estimated_value.replace(/,/g,'');if(!Number.isFinite(Number(amount))||Number(amount)<0)errors.push({row:r.row_number,message:'预计金额不是有效的非负数字'});else if(!r.currency){notes.push('原预计金额：'+r.estimated_value+'；币种及单位未填写，待核实（不计入商机金额）');r.estimated_value='';warn('金额缺少币种/单位，原值保留待核实，不计入金额');}else r.estimated_value=amount;}

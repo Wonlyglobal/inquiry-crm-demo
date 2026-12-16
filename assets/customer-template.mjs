@@ -1,0 +1,26 @@
+import {projectFields} from './project-nodes.mjs';
+export const customerHeaders=['公司名称','联系人','客户邮箱（选填）','电话','WhatsApp','国家/地区','来源渠道','渠道明细','需求摘要','产品品类','数量','工程 / 项目名称（商机标题）','预计金额','币种','预计采购日期'];
+export function customerTable(records,trace){
+ const companies=new Map(records.customers.map(c=>[c.id,c]));
+ const contacts=new Map(records.contacts.map(c=>[c.id,c]));
+ const usedContacts=new Set(),usedCompanies=new Set(),rows=[];
+ function append(r,p={}){
+  const id=r.company_id||r['关联公司编号']||p.company_id;
+  const c=companies.get(id)||{};
+  if(id)usedCompanies.add(id);
+  if(p.id)usedContacts.add(p.id);
+  const project=projectFields(r);
+  rows.push([c.name||r['关联公司名称']||r.company,p.full_name||r['联系人姓名']||r.contact,
+   p.email||r.email,p.phone||r.phone,p.whatsapp||r.whatsapp,r.target_country||r.country||c.country,
+   r.source,r.source_detail,project.demand||r.demand,r.product_category,r.quantity,project.title,
+   r.estimated_amount,r.currency,r.expected_purchase_date||r.expected_close_date].map(x=>String(x??'')));
+ }
+ for(const r of records.opportunities){
+  const p=contacts.get(r.contact_id);
+  append(r,p&&(!r.company_id||!p.company_id||p.company_id===r.company_id)?p:{});
+ }
+ for(const l of records.leads)if(!l.inquiry_id||!records.opportunities.some(r=>r.id===l.inquiry_id))append(l);
+ for(const p of records.contacts)if(!usedContacts.has(p.id))append({},p);
+ for(const c of records.customers)if(!usedCompanies.has(c.id))append({company_id:c.id});
+ return {kind:'template',name:'CRM客户导入模板',keys:customerHeaders,headers:customerHeaders,hiddenFrom:15,rows,trace};
+}

@@ -36,7 +36,7 @@ test('weekly stage labels preserve all counts including zero without changing th
 
 test('weekly unknown keys are safely grouped without losing counts',()=>{
  const stages=JSON.parse('{"future_stage":2,"constructor":3,"__proto__":4,"<script>":5,"received":1}');
- assert.equal(formatStageSummary(stages),'收到询盘：1 个、阶段待核实：14 个');
+ assert.equal(formatStageSummary(stages),'已登记：1 个、阶段待核实：14 个');
 });
 
 test('empty snapshots have a Chinese empty state, not raw JSON',()=>{
@@ -46,7 +46,7 @@ test('empty snapshots have a Chinese empty state, not raw JSON',()=>{
 test('malformed stage payloads are flagged instead of invented counts',()=>{
  for(const stages of ['received',[],1,true])assert.equal(formatStageSummary(stages),'阶段数据待核对');
  for(const count of [-1,1.5,'3',null,NaN,Infinity,Number.MAX_SAFE_INTEGER+1]){
-  assert.equal(formatStageSummary({received:2,won:count}),'收到询盘：2 个、部分阶段数据待核对');
+  assert.equal(formatStageSummary({received:2,won:count}),'已登记：2 个、部分阶段数据待核对');
  }
  assert.equal(formatStageSummary({unknown_a:Number.MAX_SAFE_INTEGER,unknown_b:1}),'阶段待核实：9007199254740991 个、部分阶段数据待核对');
 });

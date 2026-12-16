@@ -1,6 +1,6 @@
 // Presentation only: keep inquiry_status values and immutable weekly snapshots unchanged.
 export const stageNames=Object.freeze({
- pending_assignment:'待分配',received:'收到询盘',qualified:'有效询盘',
+ pending_assignment:'待分配',received:'已登记',qualified:'有效询盘',
  contacted:'已联系',quoted:'已报价',sample_sent:'已寄样',
  negotiating:'谈判',won:'成交',lost:'丢单'
 });

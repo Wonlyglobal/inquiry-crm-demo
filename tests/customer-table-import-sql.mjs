@@ -187,4 +187,52 @@ assert.equal((await selfImport('未中标','example.csv')).rows[0].r.deduplicate
 await assert.rejects(selfImport('未中标','example.xlsm'));
 assert.deepEqual((await db.query("select project_status from public.inquiries where title='Self service project'")).rows,[{project_status:'已签合同'}]);
 console.log('Self-service import: XLSX and CSV, no changes to duplicates');
+// Exercise the real stage guard and create RPC in the same isolated database.
+const stageGuard=migration('20260915120000_harden_outcome_approval_integrity').match(/create or replace function private\.enforce_inquiry_update_scope\(\)[\s\S]*?\n\$\$;/)[0];
+await db.exec(`create domain public.crm_role as text;
+ alter table public.inquiries add column external_owner_name text,add column invalid_reason text,
+ add column invalid_requested_by uuid,add column invalid_requested_at timestamptz,add column invalid_request_reason text,
+ add column won_amount numeric,add column won_currency text,add column won_exchange_rate numeric,add column won_at timestamptz,
+ add column first_valid_contact_at timestamptz,add column lost_reason text;
+`);
+await db.exec(stageGuard);
+await db.exec(`
+ create trigger inquiries_enforce_update_scope before update on public.inquiries for each row execute function private.enforce_inquiry_update_scope();`);
+const writer=async n=>{await actor(n);await db.exec("select set_config('test.jwt','{}',false)")};await writer(3);
+await db.exec(migration('20261216120000_project_status_return'));
+const createdNode=async node=>(await db.query(`select public.create_project_opportunity($1,'Return Example','Return',null,'+879992299',null,'China','outbound',null,'Project status input',notify_manager=>false) r`,[node])).rows[0].r;
+const newNode=await createdNode('已送样');
+assert.equal(newNode.deduplicated,false);
+assert.equal((await createdNode('未中标')).deduplicated,true);
+assert.equal((await db.query('select project_status from public.inquiries where id=$1',[newNode.inquiry_id])).rows[0].project_status,'已送样');
+await writer(1);
+await db.exec(`insert into public.inquiries(title,status,validity,owner_id,excluded_from_dashboard,is_test_data,data_environment)
+ select 'Return '||i,'received','pending','${target}',false,false,'production' from generate_series(1,360) i;
+ insert into private.project_status_returns(row_digest,inquiry_id,original_no,original_owner,original_title)
+ select lpad(split_part(title,' ',2),64,'0'),id,inquiry_no,owner_id,title from public.inquiries where title ~ '^Return [0-9]+$'`);
+const nodeRows=Array.from({length:360},(_,i)=>({line:i+2,digest:String(i+1).padStart(64,'0'),node:milestones[i%15]}));
+const back=async (items,plan=null)=>(await db.query('select public.return_project_statuses($1,$2,$3) r',[JSON.stringify(items),'a'.repeat(64),plan])).rows[0].r;
+const snap=async()=>(await db.query("select to_jsonb(i)-'project_status' body from public.inquiries i order by id")).rows;
+const beforeNodes=await snap(),sent=await delivery();
+const previewNodes=await back(nodeRows);
+assert.equal(previewNodes.ready,360);assert.equal(previewNodes.updated,0);
+assert.equal((await back([nodeRows[0],{...nodeRows[0],line:4}])).ready,0);
+assert.equal((await back([{...nodeRows[0],digest:'c'.repeat(64)}])).ready,0);
+await assert.rejects(back([{...nodeRows[0],owner_id:target}]));
+await assert.rejects(back([{...nodeRows[0],node:'won'}]));
+await assert.rejects(back(nodeRows,'old plan'));
+await writer(3);
+await assert.rejects(back(nodeRows));
+await assert.rejects(db.exec("update public.inquiries set project_status='已送样',status='qualified' where title='Return 1'"));
+await db.exec("update public.inquiries set project_status='已送样' where title='Return 1'");
+await writer(1);
+await assert.rejects(back(nodeRows,previewNodes.plan));
+const ready=await back(nodeRows);
+assert.equal(ready.ready,359);
+assert.equal((await back(nodeRows,ready.plan)).updated,359);
+assert.equal((await back(nodeRows)).ready,0);
+assert.deepEqual(await snap(),beforeNodes);
+assert.equal(await delivery(),sent);
+assert.equal((await db.query("select count(*)::int n from public.audit_logs where action='project_status_returned'")).rows[0].n,359);
+console.log('Project status creation, deduplication, stale preview, ownership, silent status-only return and replay passed');
 await db.close();

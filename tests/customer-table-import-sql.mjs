@@ -84,6 +84,7 @@ await assert.rejects(archive(firstNum),/未授权/);
 // Fill only proven, single-opportunity company placeholders, with immutable receipts.
 await db.exec("alter table public.inquiries add column project_name text;alter table public.companies add column updated_at timestamptz default now()");
 await db.exec(fs.readFileSync(new URL('../supabase/migrations/20261215195000_partner_supplement.sql',import.meta.url),'utf8'));
+await db.exec(fs.readFileSync(new URL('../supabase/migrations/20261216200000_partner_auto_match.sql',import.meta.url),'utf8'));
 const partnerPreview=async rows=>(await db.query("select public.import_project_partners($1) p",[JSON.stringify(rows)])).rows[0].p;
 const partnerCommit=async(rows,hash)=>(await db.query("select public.import_project_partners($1,$2,'demo.xlsx',$3,$4) p",[JSON.stringify(rows),hash,sha,file.toString('base64')])).rows[0].p;
 const ids=bulk.rows.slice(0,3).map(x=>String(x.inquiry_no));
@@ -91,6 +92,14 @@ await db.query("update public.inquiries set project_name='项目'||inquiry_no::t
 await db.query("update public.companies set name='' where id in(select company_id from public.inquiries where inquiry_no::text=any($1))",[ids]);
 const sample=(i,company='同一合作方')=>({no:ids[i],title:'项目'+ids[i],company,sheet:'示例',row_number:i+2});
 const entries=[sample(0),{...sample(0),no:'#000'+ids[0],row_number:9},sample(1),sample(2),sample(2,'冲突方'),{...sample(0),no:'99999999'}];
+const auto={...sample(0),no:''};
+assert.equal((await partnerPreview([auto])).rows[0].inquiry_no,ids[0]);
+assert.equal((await partnerPreview([{...auto,no:'invalid'}])).rows[0].bucket,'missing');
+await db.query("update public.inquiries set project_name=$1,target_country='ZZ' where inquiry_no=$2",[auto.title,ids[1]]);
+assert.equal((await partnerPreview([auto])).rows[0].bucket,'conflict');
+assert.equal((await partnerPreview([{...auto,country:'ZZ'}])).rows[0].inquiry_no,ids[1]);
+await db.query("update public.inquiries set project_name=$1 where inquiry_no=$2",[sample(1).title,ids[1]]);
+entries[0]=auto;
 const incoming=await partnerPreview(entries);
 assert.deepEqual(incoming.rows.map(x=>x.bucket),['fill','skip','fill','conflict','conflict','missing']);
 assert.equal((await partnerPreview([{...sample(0),title:'错项目'}])).rows[0].bucket,'conflict');

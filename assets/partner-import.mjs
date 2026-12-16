@@ -5,7 +5,7 @@ const fields={
  company:['合作方','合作方名称','合作方公司名称','客户公司名称','公司名称','合作方全称']
 };
 const header=v=>String(v??'').normalize('NFKC').replace(/\s+/g,'').toUpperCase();
-export function partnerHeader(matrix){
+export function partnerHeader(matrix,allowBlank=false){
  for(let i=0;i<Math.min(20,matrix.length);i++){
   const line=matrix[i].map(header), cols={};
   for(const [key,names] of Object.entries(fields)){
@@ -13,17 +13,24 @@ export function partnerHeader(matrix){
    if(matches.length>1)cols[key]=-1;
    else if(matches.length)cols[key]=matches[0];
   }
-  if(cols.no!==undefined)return {i,cols};
+  if(cols.no!==undefined||(allowBlank&&cols.company!==undefined&&cols.title!==undefined))return {i,cols};
  }
  return null;
 }
-export function partnerRows(matrix,sheet='',formula=()=>false){
+export function hasPartnerNumbers(matrix){
  const h=partnerHeader(matrix);
- if(!h||Object.keys(fields).some(k=>!(h.cols[k]>=0)))throw Error('请保留唯一的商机编号（或 ID）、项目名称、合作方三列。可使用 CRM 导出表或合作方核对表。');
+ return !!h&&(h.cols.no<0||matrix.slice(h.i+1).some(row=>String(row[h.cols.no]??'').trim()));
+}
+export function partnerRows(matrix,sheet='',formula=()=>false){
+ const h=partnerHeader(matrix,true);
+ if(!h||!(h.cols.title>=0&&h.cols.company>=0)||h.cols.no<0)throw Error('请保留唯一的项目名称和合作方（公司名称）列，编号可留空。');
+ const countries=matrix[h.i].flatMap((v,i)=>['国家','国家/地区','目标国家'].includes(header(v))?[i]:[]);
+ if(countries.length>1)throw Error('国家列重复，请核对表头');
+ if(countries.length)h.cols.country=countries[0];
  const rows=[];
  matrix.slice(h.i+1).forEach((cells,index)=>{
   const row_number=index+h.i+2;
-  const row={sheet,row_number};
+  const row={sheet,row_number,no:''};
   for(const [key,col] of Object.entries(h.cols)){
    if(formula(row_number-1,col))throw Error('第 '+row_number+' 行有公式，请把编号、项目和合作方另存为值');
    row[key]=String(cells[col]??'').trim();
@@ -42,7 +49,7 @@ export function showPartnerResults(root,rows,{saved=false,download,initial='' }=
   const pages=Math.max(1,Math.ceil(list.length/25));
   const filters=Object.entries(labels).map(([key,label])=>'<button type="button" data-kind="'+key+'" aria-pressed="'+(filter===key)+'">'+label+' <b>'+rows.filter(r=>r.bucket===key).length+'</b></button>').join('');
   const body=list.slice(page*25,page*25+25).map(r=>`
-    <article><div><strong>${esc(r.row.title||'缺少项目名称')}</strong><small>${esc(r.row.sheet)} 第 ${esc(r.row_number)} 行 · ${esc(r.row.no||'无编号')}</small></div>
+    <article><div><strong>${esc(r.row.title||'缺少项目名称')}</strong><small>${esc(r.row.sheet)} 第 ${esc(r.row_number)} 行 · ${esc(r.inquiry_no||r.row.no||'未匹配')}</small></div>
     <div><small>补录前</small>${esc(r.previous??'—')||'空白'}</div><div><small>表格合作方</small>${esc(r.company)||'空白'}</div>
     <div><b data-tone="${esc(r.bucket)}">${esc(labels[r.bucket])}</b><small>${esc(r.reason)}</small>
     ${saved?'<button type="button" class="ghost" data-one="'+r.index+'">下载本条</button>':''}</div></article>`).join('');
@@ -58,23 +65,4 @@ export function showPartnerResults(root,rows,{saved=false,download,initial='' }=
   }
  };
  render();
-}
-
-// Local repair only. Never treat a spreadsheet row number as an opportunity ID.
-export function partnerRepairRows(rows,formula=()=>false){
- if(partnerHeader(rows))return null;
- const titles=fields.title.map(header),companies=fields.company.map(header);
- const i=rows.slice(0,20).findIndex(row=>row.some(v=>titles.includes(header(v)))&&row.some(v=>companies.includes(header(v))));
- if(i<0)return null;
- const source=rows.map((row,n)=>[n===i?'商机编号':'',...row]);
- const data=partnerRows(source,'',(r,c)=>c>0&&formula(r,c-1));
- return [['商机编号','项目名称','合作方'],...data.map(r=>['',r.title,r.company])];
-}
-export function partnerRepairWorkbook(X,rows){
- const sheet=X.utils.aoa_to_sheet(rows);
- sheet['!cols']=[{wch:18},{wch:44},{wch:40}];
- sheet['!autofilter']={ref:sheet['!ref']};
- const book=X.utils.book_new();
- X.utils.book_append_sheet(book,sheet,'合作方补录');
- return X.write(book,{bookType:'xlsx',type:'array'});
 }

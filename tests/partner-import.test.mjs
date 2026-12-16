@@ -25,18 +25,13 @@ test('supplements are not new customers and preserve row evidence in safe CSV',(
  assert.ok(!customerImportRequestAllowed(path,'POST',{}));
  assert.ok(!customerImportRequestAllowed(path,'PATCH',{can_import:true}));
 });
-import {partnerRepairRows,partnerRepairWorkbook} from '../assets/partner-import.mjs';
-import {createRequire} from 'node:module';
-test('repair locally retains project and partner only, never guesses an ID',()=>{
- const X=createRequire(import.meta.url)('../assets/vendor/xlsx-0.20.3.full.min.js');
- const rows=[['公司名称','合作方所在城市','工程 / 项目名称（商机标题）','电话'],['公司A','杭州','工程一','001'],['','金华','工程二','002']];
- const repaired=partnerRepairRows(rows);
- assert.deepEqual(repaired,[['商机编号','项目名称','合作方'],['','工程一','公司A'],['','工程二','']]);
- assert.throws(()=>partnerRepairRows(rows,(r,c)=>r===1&&c===2),/公式/);
- assert.equal(partnerRepairRows(sheet),null);
- const wb=X.read(partnerRepairWorkbook(X,repaired),{type:'array'});
- const data=X.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,defval:''});
- assert.deepEqual(data,repaired);
- data[1][0]='000123';
- assert.equal(partnerRows(data)[0].no,'000123');
+import {hasPartnerNumbers} from '../assets/partner-import.mjs';
+test('blank ID columns allow creation and unnumbered supplements retain country',()=>{
+ const rows=[['公司名称','国家/地区','工程 / 项目名称（商机标题）'],['公司A','法国','工程一']];
+ const blank=rows.map((r,i)=>[i?' ':'商机编号',...r]);
+ assert.equal(hasPartnerNumbers(blank),false);
+ assert.equal(hasPartnerNumbers(sheet),true);
+ assert.deepEqual(partnerRows(blank),partnerRows(rows));
+ assert.equal(partnerRows(rows)[0].country,'法国');
+ assert.throws(()=>partnerRows(rows,'',(r,c)=>c===1),/公式/);
 });

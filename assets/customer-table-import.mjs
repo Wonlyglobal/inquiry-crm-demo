@@ -1,7 +1,7 @@
 import {systemHeaders} from './customer-template.mjs?v=20261216-city23';
 import {mountWorkbookPicker} from './workbook-picker.mjs';
 import {projectNode,normalizeProjectColumns} from './project-nodes.mjs?v=20261216-nodes17';
-import {partnerHeader,partnerRows,showPartnerResults,partnerRepairRows,partnerRepairWorkbook} from './partner-import.mjs?v=20261216-repair1';
+import {partnerHeader,hasPartnerNumbers,partnerRows,showPartnerResults} from './partner-import.mjs?v=20261216-autoid1';
 import {decodeCustomerCsv} from './customer-csv-reader.mjs';
 export function readCustomerImportFile(file,{timeoutMs=20000,Reader=globalThis.FileReader,onProgress=()=>{}}={}){
  return new Promise((resolve,reject)=>{let reader,done=false;const finish=(error,data)=>{if(done)return;done=true;clearTimeout(timer);if(reader){reader.onload=null;reader.onerror=null;reader.onabort=null;reader.onprogress=null;}if(error)reject(error);else {const bytes=new Uint8Array(data);onProgress(bytes.length,bytes.length);resolve(bytes);}};const timer=setTimeout(()=>{finish(new Error('本地文件读取超时，请重新选择文件；如文件位于网盘，请先下载到本机'));try{reader?.abort()}catch{}},timeoutMs);
@@ -52,7 +52,7 @@ export function customerImportRequestAllowed(path,method,workspace){
  }
  return method==='POST'&&(path==='/rest/v1/rpc/customer_table_import_workspace'||workspace?.can_import===true&&workspace.can_archive_imported===true&&path==='/rest/v1/rpc/archive_imported_opportunity'||workspace?.can_import===true&&['import_project_partners','preview_customer_table_import','commit_customer_table_import','download_customer_table_import','list_sales_customer_import_targets','preview_sales_customer_import','commit_sales_customer_import'].some(n=>path==='/rest/v1/rpc/'+n))}
 export function importResultCsv(rows){
- if(rows[0]?.kind==='partner')rows=rows.map(e=>({...e,row:{...e.row,raw:{工作表:e.row.sheet,商机编号:e.row.no,补录前合作方:e.previous,合作方:e.company,项目名称:e.row.title}}}));
+ if(rows[0]?.kind==='partner')rows=rows.map(e=>({...e,row:{...e.row,raw:{工作表:e.row.sheet,商机编号:e.inquiry_no||e.row.no,补录前合作方:e.previous,合作方:e.company,项目名称:e.row.title}}}));
  const rawHeaders=[...new Set(rows.flatMap(e=>Object.keys(e.row?.raw||{})))];const cols=['原行号','结果','处理原因','询盘编号',...rawHeaders.map(h=>'原始·'+h),...importFields.map(x=>'导入·'+x[1])];const val=v=>{let s=String(v??'');if(/^\s*[=+@-]|^[\t\r\n]/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"'};return '\uFEFF'+[cols,...rows.map(e=>[e.row_number,{new:'待新增',filled:'已补录',created:'新增成功',skip:'已跳过',error:'需修改'}[e.status]||e.status,e.reason||'',e.inquiry_no?'#'+String(e.inquiry_no).padStart(6,'0'):'',...rawHeaders.map(h=>e.row?.raw?.[h]||''),...importFields.map(([k])=>k==='project_type'?projectNode(e.row?.project_status)?.type||'':e.row?.[k]||'')])].map(r=>r.map(val).join(',')).join('\r\n');}
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const save=(name,bytes,type)=>{const url=URL.createObjectURL(new Blob([bytes],{type})),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};
@@ -101,9 +101,9 @@ export async function mountCustomerTableImport(root,{client,workspace,loadXlsx,o
  const isPartner=()=>mode.value==='partner';
  const modeUI=()=>{
   q('[data-sales-field]').hidden=isPartner()||q('[data-sales]').options.length<2;
-  q('[data-instructions]').textContent=isPartner()?'按商机编号核对项目名称，只补空白合作方。请用「国际工程管控表」中的 ID、项目名称和合作方。客户导入模板缺少 ID，可在下方生成补号表。':'普通导入只新增，已有客户会跳过。新版 23 列，类型按项目状态自动匹配。合作方所在城市、项目负责人及创建、修改信息仅供核对，不导入。兼容旧版 15、17、22 列。补合作方请使用带商机编号的核对表。每次最多 2000 条、5 MB。';
+  q('[data-instructions]').textContent=isPartner()?'无需填写商机编号。按项目名称和表内国家自动匹配，只补空白合作方，无法唯一匹配的行跳过。':'新增商机由系统自动生成编号，无需填写，已有客户会跳过。新版 23 列，类型按项目状态自动匹配。合作方所在城市、项目负责人及创建、修改信息仅供核对，不导入。兼容旧版 15、17、22 列。补合作方请选择合作方补录。每次最多 2000 条、5 MB。';
   q('[data-steps]').hidden=historyOnly;
-  q('[data-guide]').textContent=isPartner()?'选择带商机编号的表格 → 预览去重结果 → 勾选后确认补录。只补空白合作方。':'选择文件 → 检查预览 → 勾选后确认导入。预览不会写入数据。';
+  q('[data-guide]').textContent=isPartner()?'选择原表 → 预览去重结果 → 勾选后确认补录。只补空白合作方。':'选择文件 → 检查预览 → 勾选后确认导入。预览不会写入数据。';
   q('[data-waiting]').hidden=isPartner();q('[data-waiting]').style.display=isPartner()?'none':'';
   q('[data-waiting]').textContent='确认导入';
   q('[data-preview]').textContent=isPartner()?'自动去重并预览':'检查并预览';
@@ -139,37 +139,19 @@ export async function mountCustomerTableImport(root,{client,workspace,loadXlsx,o
    rows=spreadsheet.utils.sheet_to_json(sh,{header:1,range:0,defval:'',raw:false,blankrows:true});
    formula=(r,c)=>!!sh[spreadsheet.utils.encode_cell({r,c})]?.f;
   }else rows=parseImportCsv(decodeCustomerCsv(bytes));
-  if(auto&&partnerHeader(rows))mode.value='partner';
+  if(auto&&hasPartnerNumbers(rows))mode.value='partner';
   modeUI();
   if(isPartner()){
-   const repair=partnerRepairRows(rows,formula);
-   if(repair){
-    const mappingBox=q('[data-mapping]');
-    mappingBox.innerHTML='<div role="alert"><strong>缺少商机编号，暂时不能补录</strong><p>已保留项目名称和合作方。下载补号表后，按项目核对「国际工程管控表」的 ID，填入 A 列，再重新选择文件。不要用行号代替 ID。</p><button type="button" class="primary" data-repair>下载待补编号表</button> <button type="button" class="ghost" data-reselect>重新选择文件</button></div>';
-    const downloadButton=q('[data-repair]');
-    downloadButton.onclick=async()=>{
-     if(busy||downloadButton.disabled)return;
-     downloadButton.disabled=true;downloadButton.textContent='正在生成…';
-     try{
-      const X=spreadsheet||await loadXlsx();
-      if(!downloadButton.isConnected)return;
-      save('合作方补录-待填商机编号.xlsx',partnerRepairWorkbook(X,repair),'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-      status('已请求下载。填写真实商机编号后重新上传，再预览去重结果。');
-     }catch{status('生成失败，请重试，或在原表增加「商机编号」列。')}
-     finally{downloadButton.disabled=false;downloadButton.textContent='下载待补编号表'}
-    };
-    q('[data-reselect]').onclick=()=>q('[data-file]').click();
-    q('[data-steps]').hidden=true;
-    status('识别到 '+(repair.length-1)+' 行，尚未写入任何数据。');
-    return;
-   }
    const data=partnerRows(rows,sheetName,formula);
-   q('[data-mapping]').textContent='已识别 '+data.length+' 行 · 商机编号、项目名称、合作方';
+   q('[data-mapping]').textContent='已识别 '+data.length+' 行 · 自动匹配已有商机';
    matrix=data;
   }else{
-   if(partnerHeader(rows))throw Error('表中有商机编号，为避免重复建档，请选择合作方补录');
+   if(hasPartnerNumbers(rows))throw Error('表中有商机编号，为避免重复建档，请选择合作方补录');
    if(sh&&Object.values(sh).some(c=>c?.f))throw Error('文件包含公式，请另存为数值表格后导入');
-   matrix=rows;showMapping();
+   // Drop the empty identifier from mapping and duplicate fingerprints.
+   const id=partnerHeader(rows);
+   matrix=id?.i===0?rows.map(row=>row.filter((_,i)=>i!==id.cols.no)):rows;
+   showMapping();
   }
   status(isPartner()?'只补录已核对的导入商机，不新增、不覆盖。':'已读取 '+Math.max(0,matrix.length-1)+' 行，请核对字段匹配');
  };

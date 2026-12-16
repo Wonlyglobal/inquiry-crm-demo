@@ -1,13 +1,13 @@
 begin;
 alter table public.mail_engagement add column has_cc boolean not null default false;
 grant select(has_cc) on public.mail_engagement to authenticated;
-alter table public.mail_outbox add column track_interactions boolean not null default false, add column source_lead_id uuid;
+alter table public.mail_outbox add column edge_scheduled boolean not null default false, add column track_interactions boolean not null default false, add column source_lead_id uuid;
 create function private.configure_mail_tracking(job_id uuid,enabled boolean,lead_id uuid)
 returns void language plpgsql security definer set search_path='' as $$
 declare a public.profiles:=private.sales_lead_actor();
 begin
- update public.mail_outbox o set track_interactions=enabled,source_lead_id=lead_id
- where o.id=job_id and o.sender_user_id=a.id and o.status='pending' and o.delivery_mode='scheduled'
+ update public.mail_outbox o set edge_scheduled=true,track_interactions=enabled,source_lead_id=lead_id
+ where o.id=job_id and o.created_at>=transaction_timestamp() and o.sender_user_id=a.id and o.status='pending' and o.delivery_mode='scheduled'
  and (lead_id is null or exists(select from private.sales_leads l where l.id=lead_id and l.sales_id=a.id
  and lower(trim(l.email))=lower(trim(o.recipient_email)) and l.inquiry_id is not distinct from o.inquiry_id));
  if not found then raise exception '定时发件或线索信息已变化，请核对';end if;

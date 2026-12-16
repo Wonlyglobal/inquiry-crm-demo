@@ -35,7 +35,7 @@ const first=await lookup();
 assert.equal(first.length,1);
 assert.equal(first[0].label,'One');
 await db.exec(`reset role;
-create table mail_outbox(id uuid default gen_random_uuid(),sender_user_id uuid,status text,delivery_mode text,inquiry_id uuid,recipient_email text);
+create table mail_outbox(created_at timestamptz default now(),id uuid default gen_random_uuid(),sender_user_id uuid,status text,delivery_mode text,inquiry_id uuid,recipient_email text);
 create table mailbox_connections(id uuid,user_id uuid,email text,mailbox_kind text);
 insert into mailbox_connections values('${a}','${a}','me@example.org','personal');
 grant select on mailbox_connections to authenticated;
@@ -60,7 +60,7 @@ const schedule=recipient=>db.query("select schedule_mailbox_message_from_tracked
 await schedule('a@example.org');
 await assert.rejects(schedule('other@example.org'));
 await db.exec('reset role');
-assert.deepEqual((await db.query('select track_interactions from mail_outbox')).rows,[{track_interactions:true}]);
+assert.deepEqual((await db.query('select edge_scheduled,track_interactions from mail_outbox')).rows,[{edge_scheduled:true,track_interactions:true}]);
 await db.exec('set role authenticated');
 const timeline=async()=> (await db.query('select * from personal_lead_mail($1)',[first[0].lead_id])).rows;
 await db.exec(`reset role;update mail_engagement set connection_id='${a}',message_id='<test>';

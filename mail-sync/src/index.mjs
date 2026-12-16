@@ -124,9 +124,9 @@ async function recordScheduledMarketingContact(job,sentAt){
   });
 }
 
-async function recoverStaleOutboxJobs(){
+async function recoverStaleOutboxJobs(edge=false){
   const cutoff=new Date(Date.now()-10*60000).toISOString();
-  const {data:stale,error}=await db.from('mail_outbox').select('*').eq('status','sending').lte('started_at',cutoff).order('started_at').limit(50);
+  const {data:stale,error}=await db.from('mail_outbox').select('*').eq('edge_scheduled',edge).eq('status','sending').lte('started_at',cutoff).order('started_at').limit(50);
   if(error)throw error;
   for(const job of stale||[]){
     // SMTP delivery may already have succeeded before the worker stopped. Do
@@ -142,9 +142,9 @@ async function recoverStaleOutboxJobs(){
   }
 }
 
-async function processOutbox(){
-  await recoverStaleOutboxJobs();
-  const {data:jobs,error}=await db.from('mail_outbox').select('*').eq('status','pending').lte('next_attempt_at',new Date().toISOString()).order('created_at').limit(20);
+async function processOutbox(edge=false){
+  if(edge)await recoverStaleOutboxJobs(true);else await recoverStaleOutboxJobs();
+  const {data:jobs,error}=await db.from('mail_outbox').select('*').eq('edge_scheduled',edge).eq('status','pending').lte('next_attempt_at',new Date().toISOString()).order('next_attempt_at').limit(edge?1:20);
   if(error)throw error;
   for(const job of jobs||[]){
     const claimedAt=new Date().toISOString();
@@ -446,6 +446,7 @@ export async function runEdgeCycle(){
     db,
     log:message=>console.error(message),
     run:async()=>{
+      await runOptionalCycleStage('scheduled mail',()=>processOutbox(true));
       await runOptionalCycleStage('daily lead report',sendDailyLeadReport);
       return runEdgeMailCycle({
       db,

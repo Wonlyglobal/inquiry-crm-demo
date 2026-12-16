@@ -21,3 +21,9 @@ test('scheduled CC tracking activates after acceptance only, no silent opt-in',a
  assert.equal(await activateTracking(db,prepared,'2026-12-16','mid'),true);
  assert.equal(row.message_id,'mid');
 });
+test('edge scheduling consumes only new opted-in queue rows under the worker lease',()=>{
+ const src=readFileSync('mail-sync/src/index.mjs','utf8');
+ assert.match(src.slice(src.indexOf('export async function runEdgeCycle')),/runWithEdgeWorkerLease[\s\S]*processOutbox\(true\)/);
+ for(const status of ['sending','pending'])assert.ok(src.includes(".eq('edge_scheduled',edge).eq('status','"+status+"')"));
+ assert.ok(src.includes("if(accepted)"));
+});

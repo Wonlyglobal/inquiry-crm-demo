@@ -12,11 +12,11 @@ const {chromium}=require('playwright'), fs=require('node:fs'), assert=require('n
    const p=await browser.newPage({viewport:{width,height:860}});
    p.setDefaultTimeout(4000);
    const blocked=[];
-   await p.route('**/*',route=>{
+   await p.context().route('**/*',route=>{
     const u=new URL(route.request().url());
     if(u.origin==='https://fixture.invalid'){
      if(u.pathname==='/')return route.fulfill({contentType:'text/html',body:'<!doctype html><meta charset="utf-8"><style>'+css+'</style><div id="mail-compose-modal">'+form+'</div>'});
-     if(['/assets/wonly-gold.png','/assets/mail-notes.mjs','/assets/mail-preview.mjs','/assets/mail-preview-renderer.mjs'].includes(u.pathname))
+     if(['/assets/mail-signature.mjs','/assets/wonly-gold.png','/assets/mail-notes.mjs','/assets/mail-preview.mjs','/assets/mail-preview-renderer.mjs'].includes(u.pathname))
       return route.fulfill({path:'.'+u.pathname,contentType:u.pathname.endsWith('.png')?'image/png':'text/javascript'});
     }
     blocked.push(u.href);return route.abort();
@@ -24,7 +24,7 @@ const {chromium}=require('playwright'), fs=require('node:fs'), assert=require('n
    await p.goto('https://fixture.invalid/');
    await p.addScriptTag({content:`
    const $=s=>document.querySelector(s),profile={full_name:'Alex Chen'},selectedMaterialAttachments=[{name:'Product catalog.pdf'}];
-   const composeNotes={signature:()=>'Alex Chen\\nInternational Sales  |  WONLY GROUP\\nEmail: alex@example.org',checkSignature:()=>''};
+   const composeNotes={signature:()=>'WONLY GROUP\\n\\nAlex Chen\\nInternational Sales  |  WONLY GROUP\\nEmail: alex@example.org\\nwww.wonlyglobal.com',checkSignature:()=>''};
    let submits=0;
    $('#mail-compose-form').onsubmit=e=>{e.preventDefault();submits++};
    $('#mail-compose-from').add(new Option('alex@example.org','a'));
@@ -46,7 +46,14 @@ const {chromium}=require('playwright'), fs=require('node:fs'), assert=require('n
     const preview=p.frameLocator('.recipient-mail iframe');
     assert.equal(await preview.locator('img').count(),1);
     assert.equal(await preview.locator('html').evaluate(el=>el.clientWidth),kind==='phone'?375:720);
-    assert.equal(await preview.locator('a').getAttribute('href'),'#');
+    assert.deepEqual(await preview.locator('a').evaluateAll(links=>links.map(a=>a.getAttribute('href'))),['#','mailto:alex@example.org','https://www.wonlyglobal.com/']);
+    const email=preview.locator('a[href^="mailto:"]');
+    await email.click({trial:true}); // Never launch a system mail client.
+    const website=preview.locator('a[href^="https:"]');
+    await website.click({trial:true});
+    assert.equal(await website.evaluate(a=>a.href),'https://www.wonlyglobal.com/');
+    assert.ok(await website.evaluate(a=>a.target==='_blank'&&a.relList.contains('noopener')));
+    await p.mouse.move(0,0);
     assert.ok(await preview.locator('img').evaluate(e=>e.decode().then(()=>e.naturalWidth>0)));
     if(file==='index.html' && process.env.UI_PROOF && width===929)
      await dialog.screenshot({path:process.env.UI_PROOF+'/'+kind+'.png'});
@@ -59,7 +66,9 @@ const {chromium}=require('playwright'), fs=require('node:fs'), assert=require('n
    await p.click('#preview-mail-compose');
    await dialog.waitFor();
    const inside=p.frameLocator('.recipient-mail iframe');
-   assert.equal(await inside.locator('img,a').count(),0);
+   assert.equal(await inside.locator('img').count(),1);
+   assert.equal(await inside.locator('a').count(),2);
+   assert.ok(await inside.locator('img').evaluate(e=>e.decode().then(()=>e.naturalWidth>0)));
    assert.match(await dialog.innerText(),/定时邮件不支持附件/);
    assert.match(await inside.locator('body').innerText(),/International Sales/);
    assert.ok(await p.locator('.recipient-mail').evaluate(e=>e.scrollWidth<=e.clientWidth+1));

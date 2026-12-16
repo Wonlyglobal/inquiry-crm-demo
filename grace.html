@@ -1727,8 +1727,8 @@
     <style>.crm-embed .rail,.crm-embed .top,.crm-embed #ai-assistant-open,.crm-embed #ai-assistant-panel,.crm-embed #world-switch{display:none!important}.crm-embed .app{display:block!important;padding:8px!important;min-height:0!important}.crm-embed .main{padding:0 4px 16px!important}</style>
     <link rel="stylesheet" href="./assets/customer-directory.css?v=20261202-simple2">
     <link rel="stylesheet" href="./assets/customer-visits.css?v=20261211-2">
-  <link rel="stylesheet" href="assets/crm-inputs.css?v=20261216-signature2">
-  <link rel="stylesheet" href="assets/mail-preview.css?v=20261216-html2">
+  <link rel="stylesheet" href="assets/crm-inputs.css?v=20261216-links1">
+  <link rel="stylesheet" href="assets/mail-preview.css?v=20261216-links1">
   <link rel="stylesheet" href="assets/dashboard-action-charts.css?v=owner-dates-20261216">
   <link rel="stylesheet" href="assets/inquiry-mail-conversation.css?v=20261216-insights1">
 </head>
@@ -4178,7 +4178,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
       $("#detail-events").onclick=()=>{if(currentInquiry?.id)showEngagement(currentInquiry.id)};
       import {showTrackingLeads,composeTracking} from "./assets/tracking-leads.mjs?v=channels1";
       const trackingChoice=composeTracking($("#mail-track"),$("#mail-track-caption"),$("#mail-compose-cc"),$("#mail-compose-scheduled-at"),$("#mail-compose-to"));
-      import {mailNotes,withSignature,signatureContact} from "./assets/mail-notes.mjs?v=20261216-signature2";
+      import {mailNotes,withSignature,signatureContact} from "./assets/mail-notes.mjs?v=20261216-links1";
       const composeNotes=mailNotes(supabase,$,trackingChoice,()=>mailAiDraftId,value=>{mailAiDraftId=value;mailFactCheckState=null;renderMailFactCheck()},()=>{$("#mail-compose-files").value="";selectedMaterialAttachments=[];renderSelectedMaterialAttachments();updateMailAttachmentSummary()});
       async function openMailComposer(message=null,lead=null,quotation=false){
         const {data:sendBoxes,error:sendBoxError}=await supabase.from("mailbox_connections").select("id,email,status").eq("user_id",profile.id).eq("mailbox_kind","personal").eq("status","connected").order("created_at");
@@ -10772,7 +10772,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         const button=event.currentTarget;
         button.disabled=true;button.textContent="读取中…";
         try{
-          const {openMailPreview}=await import("./assets/mail-preview.mjs?v=20261216-html2");
+          const {openMailPreview}=await import("./assets/mail-preview.mjs?v=20261216-links1");
           if($("#mail-compose-modal").classList.contains("hidden"))return;
           const issue=composeNotes.checkSignature();
           if(issue)return toast(issue);
@@ -10815,7 +10815,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         const button=$("#send-mail-compose");button.disabled=true;button.textContent="发送中…";
         if(scheduledAt){
           const ccList=$("#mail-compose-cc").value.split(/[,;，；]/).map(value=>value.trim().toLowerCase()).filter(Boolean);
-          const {error}=await supabase.rpc("schedule_mailbox_message_from_tracked",{enabled:track,lead_id:$("#mail-compose-to").dataset.leadId||null,target_connection_id:$("#mail-compose-from").value,target_inquiry_id:$("#mail-compose-inquiry").value||null,recipient_email:to,cc_list:ccList,mail_subject:subject,mail_body:signedBody,reply_message_id:$("#mail-compose-reply-id").value||null,scheduled_for:scheduledAt.toISOString(),target_quotation_id:$("#mail-compose-quotation").value||null});
+          const {error}=await supabase.rpc("schedule_mailbox_message_from_signed",{signature_text:signature,enabled:track,lead_id:$("#mail-compose-to").dataset.leadId||null,target_connection_id:$("#mail-compose-from").value,target_inquiry_id:$("#mail-compose-inquiry").value||null,recipient_email:to,cc_list:ccList,mail_subject:subject,mail_body:signedBody,reply_message_id:$("#mail-compose-reply-id").value||null,scheduled_for:scheduledAt.toISOString(),target_quotation_id:$("#mail-compose-quotation").value||null});
           button.disabled=false;button.textContent="发送";if(error)return toast("定时发送失败："+error.message);
           await composeNotes.persist(true);$("#mail-compose-modal").classList.add("hidden");mailboxFolder="scheduled";$$('#mailbox-folder-tabs [data-mailbox-folder]').forEach(item=>item.classList.toggle("active",item.dataset.mailboxFolder==="scheduled"));toast("定时邮件已保存，发送前可在“定时发送”中取消");return loadModule("mailbox");
         }

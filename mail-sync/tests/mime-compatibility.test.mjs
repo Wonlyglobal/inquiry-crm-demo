@@ -17,3 +17,30 @@ test('locked mail stack preserves Unicode, reply threading and attachment bytes'
  assert.match(parsed.text,/Reply content/);
  assert.equal(parsed.attachments[0].content.toString(),'synthetic attachment');
 });
+
+import {signedParts,scheduledParts,plainHtml,finishHtml} from '../src/mail-signature.mjs';
+import {logo} from '../src/wonly-logo.mjs';
+import {decorateMail} from '../src/mail-engagement.mjs';
+test('stream-only MIME round trip preserves one inline logo and working untracked signature links',async()=>{
+ const transport=nodemailer.createTransport({streamTransport:true,buffer:true,newline:'windows'});
+ const signature='WONLY GROUP\n\nExample Sales\nEmail: example@sales.wonlyglobal.com\nwww.wonlyglobal.com';
+ const quote='\n\n------------------ 原始邮件 ------------------\nQuoted text';
+ const immediate=signedParts('First line\n\n'+signature+quote,signature);
+ const scheduled=scheduledParts({body_text:immediate.text,signature_chars:Array.from(signature).length});
+ const cid='logo@example.invalid';
+ for(const parts of [immediate,scheduled])for(const tracked of [false,true]){
+  const core=tracked?(await decorateMail(parts.core,'https://example.invalid/',async s=>s)).content:plainHtml(parts.core);
+  const html=finishHtml(core,parts,cid);
+  const result=await transport.sendMail({from:'rep@example.invalid',to:'buyer@example.invalid',subject:'Local fixture',text:parts.text,html,
+   attachments:[{filename:'WONLY.png',content:logo,encoding:'base64',contentType:'image/png',cid}]});
+  const parsed=await simpleParser(result.message,{skipImageLinks:true});
+  assert.equal(parsed.attachments.length,1);
+  assert.equal(parsed.attachments[0].cid,cid);
+  assert.equal(parsed.attachments[0].content.toString('base64'),logo);
+  assert.equal(parsed.html.split('src="cid:'+cid+'"').length,2);
+  assert.equal(parsed.html.split('href="mailto:example@sales.wonlyglobal.com"').length,2);
+  assert.match(parsed.html,/href="https:\/\/www.wonlyglobal.com\/"/);
+  assert.ok(parsed.html.indexOf('WONLY GROUP')<parsed.html.indexOf('Quoted text'));
+  assert.equal(parsed.text.split('WONLY GROUP').length,2);
+ }
+});

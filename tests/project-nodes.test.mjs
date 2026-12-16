@@ -1,4 +1,4 @@
-import {systemHeaders} from '../assets/customer-template.mjs';
+import {systemHeaders,inputHeaders,originalHeaders} from '../assets/customer-template.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -21,10 +21,10 @@ test('22 columns round trip through actual xlsx and import parser',()=>{
  const blank=X.read(customerTemplateXlsx(),{type:'array'});
  const template=X.utils.sheet_to_json(blank.Sheets[blank.SheetNames[0]],{header:1});
  assert.deepEqual(template,[matrix[0]]);
- assert.deepEqual(matrix[0],['公司名称','联系人','客户邮箱（选填）','电话','WhatsApp','国家/地区','来源渠道','渠道明细','需求摘要','产品品类','数量','工程 / 项目名称（商机标题）','预计金额','币种','预计采购日期','类型','项目状态','项目负责人','创建人','创建时间','修改人','修改时间']);
+ assert.deepEqual(matrix[0],['公司名称','工程 / 项目名称（商机标题）','联系人','客户邮箱（选填）','电话','WhatsApp','国家/地区','产品品类','数量','预计金额','币种','预计采购日期','类型','项目状态','项目负责人','创建人','创建时间','修改人','修改时间','来源渠道','渠道明细','需求摘要']);
  for(const file of ['index.html','grace.html'])assert.match(readFileSync(file,'utf8'),/new Blob\(\[customerTemplateXlsx\(\)\]/);
  assert.equal(matrix.length,16);
- assert.deepEqual(matrix[1].map(String),['测试公司','测试','test@example.com','00123','+123','中国','outbound','展会资料','需求记录','门','20套','工程0','0','CNY','2026-12-20','田里','立项/设计','','','','','']);
+ assert.deepEqual(matrix[1].map(String),['测试公司','工程0','测试','test@example.com','00123','+123','中国','门','20套','0','CNY','2026-12-20','田里','立项/设计','','','','','','outbound','展会资料','需求记录']);
  const out=prepareTableImport(matrix);assert.deepEqual(out.errors,[]);assert.deepEqual(out.warnings,[]);
  out.rows.forEach((r,i)=>{const f=projectFields(r);assert.equal(f.node.number,i+1);assert.equal(f.demand,'需求记录');assert.equal(f.title,'工程'+i);assert.equal(f.node.type,r.raw.类型)});
  assert.equal(workbookTables(source)[0].rows[0][8],'田里');
@@ -54,11 +54,11 @@ test('both self-service forms parse the same 22, 17 and 15 columns',()=>{
  for(const file of ['index.html','grace.html']){
   const html=readFileSync(file,'utf8');
   const parse=new Function("systemHeaders",html.slice(html.indexOf('      const customerImportKeys='),html.indexOf('      function downloadCustomerImportTemplate'))+'; return mapCustomerImportRows;')(systemHeaders);
-  const [record]=parse([headers,[...cells,...Array(5).fill('不要写入')]]);
-  assert.deepEqual([record],parse([headers.slice(0,17),cells]));
+  const [record]=parse([headers,headers.map(h=>cells[originalHeaders.indexOf(h)]??'不要写入')]);
+  assert.deepEqual([record],parse([inputHeaders,cells]));
   assert.equal(record.project_type,'锅里');assert.equal(record.project_status,'未中标');
   assert.equal(record.title,'工程');assert.equal(record.company,'客户');
-  const [old]=parse([headers.slice(0,15),cells.slice(0,15)]);
+  const [old]=parse([inputHeaders.slice(0,15),cells.slice(0,15)]);
   assert.equal(old.expected_purchase_date,'2026-12-20');assert.equal(old.project_status,undefined);
  }
 });
@@ -97,11 +97,11 @@ test('actual XLSX audit names and Beijing times are distinct, never mapped or gu
  const records={opportunities:[{...base,id:'1','负责业务员姓名':'甲','记录人姓名':'乙','修改人姓名':'丙',created_at:'2026-12-15T16:01:02Z',updated_at:'2026-12-16T02:04:05+00:00'},{...base,id:'2','外部负责人姓名':'丁'}]};
  const b=X.read(companyExportXlsx({records,trace:'test'},'customer'),{type:'array'});
  const matrix=X.utils.sheet_to_json(b.Sheets[b.SheetNames[0]],{header:1,raw:false,defval:''});
- assert.deepEqual(matrix[1].slice(17),['甲','乙','2026-12-16 00:01:02','丙','2026-12-16 10:04:05']);
- assert.deepEqual(matrix[2].slice(17),['丁','','','','']);
- const old=matrix.map(r=>r.slice(0,17));
+ assert.deepEqual(matrix[1].slice(14,19),['甲','乙','2026-12-16 00:01:02','丙','2026-12-16 10:04:05']);
+ assert.deepEqual(matrix[2].slice(14,19),['丁','','','','']);
+ const old=matrix.map(r=>inputHeaders.map(h=>r[matrix[0].indexOf(h)]));
  assert.deepEqual(prepareTableImport(matrix),prepareTableImport(old));
  const mapping=detectImportMapping(matrix[0]);
- mapping.fill('company',17);
+ mapping.fill('company',14,19);
  assert.deepEqual(prepareTableImport(matrix,mapping),prepareTableImport(old));
 });

@@ -1,3 +1,5 @@
+import {scheduledParts,finishHtml,plainHtml} from './mail-signature.mjs';
+import {logo as signatureLogo} from './wonly-logo.mjs';
 import {prepareScheduledTracking,activateTracking} from './scheduled-tracking.mjs';
 import {applyCentralForwardRoute,reconcileCentralForwardRoutes,isCentralMailbox} from './central-forward-routing.mjs';
 import { originalMailTime } from './message-time.mjs';
@@ -168,8 +170,12 @@ async function processOutbox(edge=false){
       const password=await secretFor(connection.id);
       const transport=nodemailer.createTransport({host:connection.smtp_host,port:connection.smtp_port,secure:Number(connection.smtp_port)===465,auth:{user:connection.email,pass:password},connectionTimeout:15000,greetingTimeout:15000,socketTimeout:30000});
       const threadId=headerId(job.in_reply_to||intake?.message_id);
-      const tracking=await prepareScheduledTracking(db,job,connection,url);
-      const sent=await transport.sendMail({from:`"${sender.full_name||connection.email}" <${connection.email}>`,to:job.recipient_email,...(job.cc_emails?.length?{cc:job.cc_emails}:{}),subject:job.subject,text:job.body_text,html:tracking?.content||emailHtml(job.body_text),...(threadId?{inReplyTo:threadId,references:[threadId]}:{})});
+      const parts=scheduledParts(job);
+      const tracking=await prepareScheduledTracking(db,{...job,body_text:parts.core},connection,url);
+      const cid=crypto.randomUUID()+'@wonlyglobal.com';
+      const html=finishHtml(tracking?.content||(parts.signature?plainHtml(parts.core):emailHtml(parts.core)),parts,cid);
+      const attachments=parts.signature?[{filename:'WONLY.png',content:signatureLogo,encoding:'base64',contentType:'image/png',cid}]:undefined;
+      const sent=await transport.sendMail({from:`"${sender.full_name||connection.email}" <${connection.email}>`,to:job.recipient_email,...(job.cc_emails?.length?{cc:job.cc_emails}:{}),subject:job.subject,text:job.body_text,html,attachments,...(threadId?{inReplyTo:threadId,references:[threadId]}:{})});
       accepted=true;
       const sentAt=new Date().toISOString();
       const active=await activateTracking(db,tracking,sentAt,sent.messageId);

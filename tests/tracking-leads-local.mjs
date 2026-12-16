@@ -35,13 +35,13 @@ const first=await lookup();
 assert.equal(first.length,1);
 assert.equal(first[0].label,'One');
 await db.exec(`reset role;
-create table mail_outbox(created_at timestamptz default now(),id uuid default gen_random_uuid(),sender_user_id uuid,status text,delivery_mode text,inquiry_id uuid,recipient_email text);
+create table mail_outbox(created_at timestamptz default now(),id uuid default gen_random_uuid(),sender_user_id uuid,status text,delivery_mode text,inquiry_id uuid,recipient_email text,body_text text);
 create table mailbox_connections(id uuid,user_id uuid,email text,mailbox_kind text);
 insert into mailbox_connections values('${a}','${a}','me@example.org','personal');
 grant select on mailbox_connections to authenticated;
 alter table email_messages add column subject text,add column cc_emails text[], add column recipient_emails text[],add column sent_at timestamptz,add column message_id text,add column inquiry_id uuid;
 create function public.schedule_mailbox_message_from(uuid,uuid,text,text[],text,text,text,timestamptz,uuid) returns uuid language sql security definer as $$
-insert into public.mail_outbox(sender_user_id,status,delivery_mode,inquiry_id,recipient_email) values(auth.uid(),'pending','scheduled',$2,$3) returning id
+insert into public.mail_outbox(sender_user_id,status,delivery_mode,inquiry_id,recipient_email,body_text) values(auth.uid(),'pending','scheduled',$2,$3,$6) returning id
 $$;`);
 await db.exec(readFileSync('supabase/migrations/20261216180000_mail_channels.sql','utf8'));
 await db.exec(`insert into email_messages(direction,mailbox_connection_id,sender_email,recipient_emails,sent_at,message_id) values
@@ -61,6 +61,17 @@ await schedule('a@example.org');
 await assert.rejects(schedule('other@example.org'));
 await db.exec('reset role');
 assert.deepEqual((await db.query('select edge_scheduled,track_interactions from mail_outbox')).rows,[{edge_scheduled:true,track_interactions:true}]);
+await db.exec(readFileSync('supabase/migrations/20261216190000_mail_signature_boundary.sql','utf8'));
+const sig='WONLY GROUP\n\nAlex 🌻\nwww.wonlyglobal.com';
+const signed=(text,signature)=>db.query("select schedule_mailbox_message_from_signed($1,null,'a@example.org','{}','test',$2,null,now(),null,true,$3,$4)",[a,text,first[0].lead_id,signature]);
+await db.exec('set role authenticated');
+await signed('Reply\n\n'+sig+'\n\n------------------ 原始邮件 ------------------\nHi',sig);
+await assert.rejects(signed('mismatch',sig));
+await signed('No signature','');
+await db.exec('reset role;set role anon');
+await assert.rejects(signed(sig,sig));
+await db.exec('reset role');
+assert.deepEqual((await db.query('select signature_chars from mail_outbox order by signature_chars nulls last')).rows.map(x=>x.signature_chars),[Array.from(sig).length,null,null]);
 await db.exec('set role authenticated');
 const timeline=async()=> (await db.query('select * from personal_lead_mail($1)',[first[0].lead_id])).rows;
 await db.exec(`reset role;update mail_engagement set connection_id='${a}',message_id='<test>';

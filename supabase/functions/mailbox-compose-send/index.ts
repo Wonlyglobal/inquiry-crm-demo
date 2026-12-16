@@ -1,3 +1,4 @@
+import {signedParts,finishHtml,plainHtml} from "../_shared/mail-signature.mjs";
 import {logo} from "../_shared/wonly-logo.ts";
 import {decorateMail} from "../_shared/mail-engagement.ts";
 import { selectPersonalMailbox } from "../_shared/mailbox-selection.ts";
@@ -10,7 +11,6 @@ function envKey(grouped:string,standard:string){const value=Deno.env.get(grouped
 function clean(value:unknown,max=50000){return String(value||"").trim().slice(0,max)}
 function errorText(error:unknown){return error instanceof Error?error.message:String(error||"未知错误")}
 function validEmail(value:string){return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)}
-function emailHtml(value:string){return `<div style="font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.55;color:#17231f">${value.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/\n/g,"<br>")}</div>`}
 async function sha256(value:string){const bytes=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(value));return [...new Uint8Array(bytes)].map(x=>x.toString(16).padStart(2,"0")).join("")}
 const blockedExtension=/\.(?:exe|com|bat|cmd|msi|scr|js|jse|vbs|vbe|wsf|ps1|sh|app|dmg)$/i;
 function decodeAttachment(item:Record<string,unknown>){
@@ -92,13 +92,9 @@ Deno.serve(withReadOnlyGuard(async req=>{if(req.method==="OPTIONS")return new Re
   const transport=nodemailer.createTransport({host:connection.smtp_host,port:connection.smtp_port,secure:Number(connection.smtp_port)===465,auth:{user:connection.email,pass:password},connectionTimeout:15000,greetingTimeout:15000,socketTimeout:30000});
   const signature=clean(input.signature,1800);
   if(signature&&(/[<>]/.test(signature)||signature.includes("原始邮件")))throw new Error("请核对签名文字");
-  const boundary=body.search(/\n\s*-{10,}\s*原始邮件/);
-  const fresh=boundary<0?body:body.slice(0,boundary),quote=boundary<0?"":body.slice(boundary);
-  const append=signature&&!fresh.includes(signature);
-  const main=append?fresh.replace(/(?:Best regards,?\s*)?[^\n]*\nWONLY International Sales Team\nwww\.wonlyglobal\.com\s*$/i,"").trimEnd():fresh;
-  const text=append?main+"\n\n"+signature+quote:body;
-  const core=append?main:body;
-  let trackingId:string|null=null, outgoing=emailHtml(core);
+  const parts=signedParts(body,signature);
+  const {core,text}=parts;
+  let trackingId:string|null=null, outgoing=plainHtml(core);
   if(input.track===true){
     if(/[,;<>:"\\()\[\]]/.test(to))throw new Error("请填写一个主收件人，其他地址放在抄送栏");
     const {links,pixel_hash,content}=await decorateMail(core,url+"/functions/v1/mail-event/",sha256);
@@ -108,11 +104,8 @@ Deno.serve(withReadOnlyGuard(async req=>{if(req.method==="OPTIONS")return new Re
     outgoing=content;
   }
   const cid=crypto.randomUUID()+"@wonlyglobal.com";
-  if(append){
-    const lines=signature.split("\n").map(line=>line.replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;"));
-    outgoing+='<div style="font:14px/1.6 Arial;color:#444;margin-top:20px"><img width="190" alt="WONLY" src="cid:'+cid+'"><br><strong>'+lines.shift()+'</strong><br>'+lines.join("<br>")+'</div>'+(quote?emailHtml(quote):"");
-  }
-  const sent=await transport.sendMail({from:`"${caller.full_name||connection.email}" <${connection.email}>`,to,cc:cc.length?cc:undefined,subject,text,html:outgoing,attachments:append?[...attachments,{filename:"WONLY.png",content:logo,encoding:"base64",contentType:"image/png",cid}]:attachments,...(inReplyTo?{inReplyTo,references:[inReplyTo]}:{})});
+  outgoing=finishHtml(outgoing,parts,cid);
+  const sent=await transport.sendMail({from:`"${caller.full_name||connection.email}" <${connection.email}>`,to,cc:cc.length?cc:undefined,subject,text,html:outgoing,attachments:signature?[...attachments,{filename:"WONLY.png",content:logo,encoding:"base64",contentType:"image/png",cid}]:attachments,...(inReplyTo?{inReplyTo,references:[inReplyTo]}:{})});
   const sentAt=new Date().toISOString();let contactPolicyRecorded=messageKind!=="outreach",quotationRecorded=!quotationId;const warnings:string[]=[];
   if(trackingId){
     try {

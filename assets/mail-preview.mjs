@@ -1,13 +1,11 @@
-import {withSignature} from './mail-notes.mjs?v=20261216-signature2';
-
-import {outboundHtml,embeddedLogo} from './mail-preview-renderer.mjs?v=20261216-html2';
+import {outboundHtml,embeddedLogo} from './mail-preview-renderer.mjs?v=20261216-links1';
 
 export async function previewDocument({body,signature,scheduled,track}){
  const value=body.trim();
- const html=await outboundHtml(scheduled?withSignature(value,signature):value.slice(0,50000),signature,scheduled,track);
+ const html=await outboundHtml(scheduled?value:value.slice(0,50000),signature,scheduled,track);
  // srcdoc has no access to the CRM document. Replace mail-only image sources locally.
- const safe=html.replace(/src="(?:cid:preview-logo|https:\/\/letter\.foreverdoodle\.com\/wonly-logo-gold\.png)"/g,'src="'+embeddedLogo+'"');
- return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"><style>a{pointer-events:none}</style></head><body>${safe}</body></html>`;
+ const safe=html.replace(/src="(?:cid:preview-logo|https:\/\/letter\.foreverdoodle\.com\/wonly-logo-gold\.png)"/g,'src="data:image/png;base64,'+embeddedLogo+'"');
+ return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"><style>a[href="#"]{pointer-events:none}</style></head><body>${safe}</body></html>`;
 }
 
 function element(tag,cls,text){
@@ -33,7 +31,7 @@ export async function openMailPreview({form,notes,senderName,materials}){
   </div>
   <button type="button" data-back aria-label="关闭预览">×</button>
  </div>
- <div class="preview-viewport"><article class="recipient-mail"><div class="recipient-head"></div><iframe sandbox="" referrerpolicy="no-referrer" title="收件人邮件正文"></iframe></article></div>
+ <div class="preview-viewport"><article class="recipient-mail"><div class="recipient-head"></div><iframe sandbox="allow-popups allow-popups-to-escape-sandbox" referrerpolicy="no-referrer" title="收件人邮件正文"></iframe></article></div>
  <div class="preview-bottom"><div role="status"></div><button type="button" class="primary" data-back>返回编辑</button></div>`;
  const q=s=>dialog.querySelector(s);
  const header=q('.recipient-head'),paper=q('article'),footer=q('[role=status]');

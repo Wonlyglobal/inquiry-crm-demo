@@ -34,5 +34,5 @@ export function composeTracking(box,caption,cc,schedule,to){
     field.addEventListener('input',sync);
     field.addEventListener('change',sync);
   }
-  return {sync,reset(){preferred=true;sync()}};
+  return {sync,reset(value=true){preferred=value;sync()}};
 }

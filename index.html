@@ -4021,7 +4021,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
       function applySelectedMailTemplate(){
         const item=mailTemplateItems.get($("#mail-template-select").value);if(!item)return;
         if(item.subject)$("#mail-compose-subject").value=item.subject;
-        const body=item.body||item.body_text||"",quoted=mailComposerMessage?quotedOriginalMail(mailComposerMessage):"";$("#mail-compose-body").value=quoted?`${body}\n\n${quoted}`:body;
+        const body=item.body||item.body_text||"",quoted=mailComposerMessage?quotedOriginalMail(mailComposerMessage):"";composeNotes.changed();$("#mail-compose-body").value=quoted?`${body}\n\n${quoted}`:body;
         invalidateMailFactCheck();
       }
       async function saveCurrentMailTemplate(){
@@ -4107,7 +4107,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
           const draft=data?.draft;if(!draft?.subject||!draft?.body)throw new Error("邮件助手返回的草稿不完整");
           $("#mail-compose-subject").value=draft.subject;
           const responseBody=`${stripExistingSignature(draft.body)}\n\n${mailboxSignature()}`.trim(),quoted=mailComposerMessage?quotedOriginalMail(mailComposerMessage):"";
-          $("#mail-compose-body").value=quoted?`${responseBody}\n\n${quoted}`:responseBody;
+          composeNotes.changed();$("#mail-compose-body").value=quoted?`${responseBody}\n\n${quoted}`:responseBody;
           $("#mail-ai-status").textContent=draft.rationale_zh?`草稿已保存 · 生成说明：${draft.rationale_zh}`:"AI 草稿已保存，请人工核对后再发送";
           mailAiDraftId=draft.id;mailResponsePlan=draft.response_plan||null;renderMailResponsePlan();mailFactCheckState=null;renderMailFactCheck();
           toast(translating?"已完成翻译，正在事实检查":"已生成回复，正在事实检查");await runMailFactCheck();
@@ -4118,7 +4118,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         const {data,error}=await supabase.from("email_ai_drafts").select("id,inquiry_id,action,language,subject,body_text,rationale_zh,response_plan,created_at").eq("author_id",profile.id).order("created_at",{ascending:false}).limit(20);
         if(error)return toast("AI 草稿加载失败："+error.message);
         const drafts=data||[];openDashboardModal("最近 AI 邮件草稿",drafts.length?`<div class="dashboard-table-scroll"><table><thead><tr><th>生成时间</th><th>类型</th><th>语言</th><th>主题</th><th>操作</th></tr></thead><tbody>${drafts.map(item=>`<tr><td>${fmtDate(item.created_at)}</td><td>${item.action==="reply"?"智能回复":"草稿翻译"}</td><td>${esc(item.language)}</td><td>${esc(item.subject)}</td><td><button class="table-action" type="button" data-restore-ai-draft="${item.id}">恢复草稿</button></td></tr>`).join("")}</tbody></table></div>`:'<div class="empty">尚未生成 AI 邮件草稿</div>');
-        $$('[data-restore-ai-draft]').forEach(button=>button.onclick=async()=>{const item=drafts.find(row=>row.id===button.dataset.restoreAiDraft);if(!item)return;const responseBody=`${stripExistingSignature(item.body_text)}\n\n${mailboxSignature()}`.trim(),quoted=mailComposerMessage?quotedOriginalMail(mailComposerMessage):"";$("#mail-compose-subject").value=item.subject;$("#mail-compose-body").value=quoted?`${responseBody}\n\n${quoted}`:responseBody;$("#mail-compose-language").value=item.language;syncMailComposerDirection();$("#mail-ai-status").textContent=item.rationale_zh?`已恢复草稿 · 生成说明：${item.rationale_zh}`:"已恢复持久化 AI 草稿";$("#mail-ai-status").classList.remove("hidden");$("#dashboard-modal").classList.add("hidden");mailAiDraftId=item.id;mailResponsePlan=item.response_plan||null;renderMailResponsePlan();mailFactCheckState=null;renderMailFactCheck();toast("AI 草稿已恢复，正在事实检查");await runMailFactCheck()});
+        $$('[data-restore-ai-draft]').forEach(button=>button.onclick=async()=>{const item=drafts.find(row=>row.id===button.dataset.restoreAiDraft);if(!item)return;const responseBody=`${stripExistingSignature(item.body_text)}\n\n${mailboxSignature()}`.trim(),quoted=mailComposerMessage?quotedOriginalMail(mailComposerMessage):"";$("#mail-compose-subject").value=item.subject;composeNotes.changed();$("#mail-compose-body").value=quoted?`${responseBody}\n\n${quoted}`:responseBody;$("#mail-compose-language").value=item.language;syncMailComposerDirection();$("#mail-ai-status").textContent=item.rationale_zh?`已恢复草稿 · 生成说明：${item.rationale_zh}`:"已恢复持久化 AI 草稿";$("#mail-ai-status").classList.remove("hidden");$("#dashboard-modal").classList.add("hidden");mailAiDraftId=item.id;mailResponsePlan=item.response_plan||null;renderMailResponsePlan();mailFactCheckState=null;renderMailFactCheck();toast("AI 草稿已恢复，正在事实检查");await runMailFactCheck()});
       }
       function sentRows(all,events,failed=false){
         const norm=v=>String(v||"").trim().replace(/^<|>$/g,"");
@@ -4182,9 +4182,11 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
       }
       $("#mail-events").onclick=()=>showEngagement();
       $("#detail-events").onclick=()=>{if(currentInquiry?.id)showEngagement(currentInquiry.id)};
-      import {showTrackingLeads,composeTracking} from "./assets/tracking-leads.mjs";
+      import {showTrackingLeads,composeTracking} from "./assets/tracking-leads.mjs?v=notes1";
       const trackingChoice=composeTracking($("#mail-track"),$("#mail-track-caption"),$("#mail-compose-cc"),$("#mail-compose-scheduled-at"),$("#mail-compose-to"));
-      async function openMailComposer(message=null,lead=null){
+      import {mailNotes,withSignature} from "./assets/mail-notes.mjs";
+      const composeNotes=mailNotes(supabase,$,trackingChoice,()=>mailAiDraftId,value=>{mailAiDraftId=value;mailFactCheckState=null;renderMailFactCheck()},()=>{$("#mail-compose-files").value="";selectedMaterialAttachments=[];renderSelectedMaterialAttachments();updateMailAttachmentSummary()});
+      async function openMailComposer(message=null,lead=null,quotation=false){
         const {data:sendBoxes,error:sendBoxError}=await supabase.from("mailbox_connections").select("id,email,status").eq("user_id",profile.id).eq("mailbox_kind","personal").eq("status","connected").order("created_at");
         if(sendBoxError||!sendBoxes?.length)return toast("请先连接本人邮箱");
         const from=$("#mail-compose-from");from.replaceChildren(...sendBoxes.map(b=>new Option(b.email,b.id)));
@@ -4207,6 +4209,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         ["#mail-ai-reply","#mail-ai-minimum"].forEach(selector=>{$(selector).disabled=!(message?.direction==="inbound"&&message?.inquiry_id);$(selector).title=$(selector).disabled?"只有已关联客户询盘的来信才能生成上下文回复":""});
         const minimum=new Date(Date.now()+2*60000);minimum.setSeconds(0,0);$("#mail-compose-scheduled-at").min=localDateTimeInputValue(minimum.toISOString());
         trackingChoice.reset();
+        await composeNotes.start(quotation?null:lead?"lead:"+lead.id:message?"reply:"+message.id:"new");
         await loadMailTemplates();$("#mail-template-select").value="";
         $("#mail-compose-modal").classList.remove("hidden");
         setTimeout(()=>$(lead?"#mail-compose-subject":replying?"#mail-compose-body":"#mail-compose-to").focus(),0);
@@ -4402,7 +4405,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         $$('[data-quote-approve],[data-quote-reject]').forEach(b=>b.onclick=()=>{const approved=Boolean(b.dataset.quoteApprove),id=b.dataset.quoteApprove||b.dataset.quoteReject;openDashboardModal(approved?"批准报价":"驳回报价",`<form id="quote-review-form"><div class="field"><label>审核意见 *</label><textarea id="quote-review-note" class="input" rows="4" required placeholder="记录价格、条款、风险或修改要求"></textarea></div><div class="form-actions"><button class="${approved?"primary":"danger"}" type="submit">确认${approved?"批准":"驳回"}</button></div></form>`);$("#quote-review-form").onsubmit=async event=>{event.preventDefault();const result=await supabase.rpc("review_quotation",{target_quotation_id:id,approve:approved,review_note:$("#quote-review-note").value.trim()});if(result.error)return toast("审核失败："+result.error.message);toast(approved?"报价已批准，可发送客户":"报价已驳回并通知业务员");openQuoteManager(inquiry)}});
         const quoteText=q=>`${q.subject}\nQuotation No: ${q.quote_no||`V${q.version_no}`}\n\n${(q.line_items||[]).map((l,i)=>`${i+1}. ${l.product}${l.specification?` - ${l.specification}`:""}\n   ${l.quantity} × ${q.currency} ${l.unit_price} = ${q.currency} ${(Number(l.quantity)*Number(l.unit_price)).toFixed(2)}`).join("\n\n")}\n\nTotal: ${q.currency} ${Number(q.total_amount).toFixed(2)}\nTrade terms: ${q.trade_terms||"To be confirmed"}\nValid until: ${q.validity_until||"To be confirmed"}\n${q.notes?`\nNotes: ${q.notes}`:""}`;
         $$('[data-quote-view]').forEach(b=>b.onclick=()=>{const q=versions.find(x=>x.id===b.dataset.quoteView);if(!q)return;openDashboardModal("报价明细",`<p class="hint">报价为 L3 机密数据。打印与导出需独立审批，当前仅支持在线查看。</p><pre style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(quoteText(q))}</pre>`)});
-        $$('[data-quote-send]').forEach(b=>b.onclick=async()=>{const q=versions.find(x=>x.id===b.dataset.quoteSend),{data:intake}=await supabase.from("email_intake").select("sender_email").eq("inquiry_id",inquiry.id).order("created_at",{ascending:false}).limit(1).maybeSingle();if(!intake?.sender_email)return toast("询盘没有可用的客户邮箱");$("#dashboard-modal").classList.add("hidden");openMailComposer();$("#mail-compose-inquiry").value=inquiry.id;$("#mail-compose-quotation").value=q.id;$("#mail-compose-to").value=intake.sender_email;$("#mail-compose-subject").value=`Quotation ${q.quote_no||""} - ${q.subject}`;$("#mail-compose-body").value=`Dear Customer,\n\nPlease find our quotation details below:\n\n${quoteText(q)}\n\nBest regards,\n${profile.full_name}`});
+        $$('[data-quote-send]').forEach(b=>b.onclick=async()=>{const q=versions.find(x=>x.id===b.dataset.quoteSend),{data:intake}=await supabase.from("email_intake").select("sender_email").eq("inquiry_id",inquiry.id).order("created_at",{ascending:false}).limit(1).maybeSingle();if(!intake?.sender_email)return toast("询盘没有可用的客户邮箱");$("#dashboard-modal").classList.add("hidden");await openMailComposer(null,null,true);$("#mail-compose-inquiry").value=inquiry.id;$("#mail-compose-quotation").value=q.id;$("#mail-compose-to").value=intake.sender_email;$("#mail-compose-subject").value=`Quotation ${q.quote_no||""} - ${q.subject}`;$("#mail-compose-body").value=`Dear Customer,\n\nPlease find our quotation details below:\n\n${quoteText(q)}\n\nBest regards,\n${profile.full_name}`});
       }
       const sampleStatusNames={preparing:"准备中",shipped:"已寄出",delivered:"已签收",feedback_received:"已反馈",closed:"已完成"};
       const orderStatusNames={draft:"草稿",confirmed:"已确认",deposit_pending:"待定金",deposit_received:"已收定金",production:"生产中",ready_to_ship:"待发货",shipped:"已发货",delivered:"已交付",after_sales:"售后中",completed:"已完成",cancelled:"已取消"};
@@ -10739,7 +10742,10 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         toast("测试邮件已发送，等待 inquiry 邮箱同步");setTimeout(()=>loadModule("communications"),5000);
       });
       $("#calendar-generate-daily").addEventListener("click",generateDailyReportFromCalendar);
-      ["#close-mail-compose","#cancel-mail-compose"].forEach(selector=>$(selector).addEventListener("click",()=>$("#mail-compose-modal").classList.add("hidden")));
+      ["#close-mail-compose","#cancel-mail-compose"].forEach(selector=>$(selector).addEventListener("click",async()=>{
+        if((await composeNotes.persist())===false)return toast("草稿保存失败，请重试");
+        $("#mail-compose-modal").classList.add("hidden");
+      }));
       $("#mail-compose-language").addEventListener("change",syncMailComposerDirection);
       $("#mail-template-select").addEventListener("change",applySelectedMailTemplate);
       $("#save-mail-template").addEventListener("click",saveCurrentMailTemplate);
@@ -10784,6 +10790,8 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         }
         const files=[...($("#mail-compose-files").files||[])],totalBytes=files.reduce((sum,file)=>sum+file.size,0)+selectedMaterialAttachments.reduce((sum,item)=>sum+Number(item.sizeBytes||0),0);if(files.length+selectedMaterialAttachments.length>MAIL_ATTACHMENT_COUNT_LIMIT)return toast("阿里邮箱普通附件最多 100 个");if(totalBytes>MAIL_ATTACHMENT_LIMIT_BYTES)return toast("普通附件总大小不能超过 50MB，请压缩或改用超大附件/下载链接");
         const scheduledValue=$("#mail-compose-scheduled-at").value,scheduledAt=scheduledValue?new Date(scheduledValue):null;
+        if(composeNotes.loading())return toast("请等待发件邮箱和签名加载完成");
+        const signature=composeNotes.signature(),signedBody=withSignature(body,signature);
         const track=trackingChoice.sync();
         if(scheduledAt&&Number.isNaN(scheduledAt.getTime()))return toast("定时发送时间无效");
         if(scheduledAt&&scheduledAt.getTime()<Date.now()+115000)return toast("定时发送至少安排在 2 分钟后");
@@ -10793,19 +10801,19 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         const factCheck=await runMailFactCheck({silent:true});
         if(mailAiDraftId&&!factCheck.ok){const message=factCheck.verdict==="block"?"AI 草稿包含无依据的高风险事实或承诺，已禁止发送。请按检查建议修改后重新检查。":"AI 草稿尚未完成有效事实检查，暂不能发送。";return toast(message)}
         const attachmentCount=files.length+selectedMaterialAttachments.length,factWarning=mailAiDraftId&&factCheck.verdict==="warning"?"\n\n事实检查：有一般性待复核项，请确认已人工核对。":"",confirmation=(scheduledAt?`确认安排在 ${fmtDate(scheduledAt.toISOString())} 发送给 ${to}？\n\n主题：${subject}`:`确认从 ${profile.email} 发送邮件给 ${to}？\n\n主题：${subject}${attachmentCount?`\n附件：${attachmentCount} 个`:""}`)+factWarning;
-        if(!await appConfirm(confirmation+"\n互动追踪 · "+(track?"已开启":"未开启"),{title:scheduledAt?"确认定时发送":"发送邮件",confirmText:scheduledAt?"确认安排":"确认发送"}))return;
+        if(!await appConfirm(confirmation+"\n签名 · "+(signature?"已附加":"未附加")+"\n互动追踪 · "+(track?"已开启":"未开启"),{title:scheduledAt?"确认定时发送":"发送邮件",confirmText:scheduledAt?"确认安排":"确认发送"}))return;
         const button=$("#send-mail-compose");button.disabled=true;button.textContent="发送中…";
         if(scheduledAt){
           const ccList=$("#mail-compose-cc").value.split(/[,;，；]/).map(value=>value.trim().toLowerCase()).filter(Boolean);
-          const {error}=await supabase.rpc("schedule_mailbox_message_from",{target_connection_id:$("#mail-compose-from").value,target_inquiry_id:$("#mail-compose-inquiry").value||null,recipient_email:to,cc_list:ccList,mail_subject:subject,mail_body:body,reply_message_id:$("#mail-compose-reply-id").value||null,scheduled_for:scheduledAt.toISOString(),target_quotation_id:$("#mail-compose-quotation").value||null});
+          const {error}=await supabase.rpc("schedule_mailbox_message_from",{target_connection_id:$("#mail-compose-from").value,target_inquiry_id:$("#mail-compose-inquiry").value||null,recipient_email:to,cc_list:ccList,mail_subject:subject,mail_body:signedBody,reply_message_id:$("#mail-compose-reply-id").value||null,scheduled_for:scheduledAt.toISOString(),target_quotation_id:$("#mail-compose-quotation").value||null});
           button.disabled=false;button.textContent="发送";if(error)return toast("定时发送失败："+error.message);
-          $("#mail-compose-modal").classList.add("hidden");mailboxFolder="scheduled";$$('#mailbox-folder-tabs [data-mailbox-folder]').forEach(item=>item.classList.toggle("active",item.dataset.mailboxFolder==="scheduled"));toast("定时邮件已保存，发送前可在“定时发送”中取消");return loadModule("mailbox");
+          await composeNotes.persist(true);$("#mail-compose-modal").classList.add("hidden");mailboxFolder="scheduled";$$('#mailbox-folder-tabs [data-mailbox-folder]').forEach(item=>item.classList.toggle("active",item.dataset.mailboxFolder==="scheduled"));toast("定时邮件已保存，发送前可在“定时发送”中取消");return loadModule("mailbox");
         }
         let attachments=[];try{attachments=await Promise.all(files.map(async file=>({name:file.name,type:file.type,base64:await attachmentBase64(file)})))}catch(readError){button.disabled=false;button.textContent="发送";return toast("附件准备失败："+(readError.message||readError))}
-        const {data,error}=await supabase.functions.invoke("mailbox-compose-send",{body:{track,lead_id:$("#mail-compose-to").dataset.leadId||null,mailbox_connection_id:$("#mail-compose-from").value,to,cc:$("#mail-compose-cc").value.trim(),subject,body,inquiry_id:$("#mail-compose-inquiry").value||null,quotation_id:$("#mail-compose-quotation").value||null,in_reply_to:$("#mail-compose-reply-id").value||null,ai_draft_id:mailAiDraftId,fact_check_id:mailFactCheckState?.suggestionId||null,attachments,material_asset_ids:selectedMaterialAttachments.map(item=>item.id)}});
+        const {data,error}=await supabase.functions.invoke("mailbox-compose-send",{body:{track,signature,lead_id:$("#mail-compose-to").dataset.leadId||null,mailbox_connection_id:$("#mail-compose-from").value,to,cc:$("#mail-compose-cc").value.trim(),subject,body,inquiry_id:$("#mail-compose-inquiry").value||null,quotation_id:$("#mail-compose-quotation").value||null,in_reply_to:$("#mail-compose-reply-id").value||null,ai_draft_id:mailAiDraftId,fact_check_id:mailFactCheckState?.suggestionId||null,attachments,material_asset_ids:selectedMaterialAttachments.map(item=>item.id)}});
         button.disabled=false;button.textContent="发送";
         if(error||data?.error)return toast("邮件发送失败："+(data?.error||error?.message));
-        $("#mail-compose-modal").classList.add("hidden");toast(data?.warnings?.length?`邮件已发送；${data.warnings.join("；")}`:"邮件已发送，正在同步到已发送和客户沟通记录");setTimeout(()=>loadModule(activeModuleView==="quotes"?"quotes":"mailbox"),5000);
+        await composeNotes.persist(true);$("#mail-compose-modal").classList.add("hidden");toast(data?.warnings?.length?`邮件已发送；${data.warnings.join("；")}`:"邮件已发送，正在同步到已发送和客户沟通记录");setTimeout(()=>loadModule(activeModuleView==="quotes"?"quotes":"mailbox"),5000);
       });
       $("#connect-shared-inquiry").addEventListener("click", () => openMailboxBinding(profile.id, true, true));
       $("#connect-central-inquiry").addEventListener("click", () => openMailboxBinding(profile.id, true, true,"wonlyglobal@wonly.net"));

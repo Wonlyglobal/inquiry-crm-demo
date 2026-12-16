@@ -1,0 +1,144 @@
+const divider=/\n\s*-{10,}\s*原始邮件\s*-{10,}/;
+export function repeatedSignature(rows,address){
+ const seen=new Map();
+ for(const m of rows){
+  if(!m.message_id||!m.body_text)continue;
+  const lines=m.body_text.split(divider)[0].split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
+  const i=lines.findIndex(x=>x.toLowerCase().includes(address.toLowerCase())&&/whatsapp/i.test(x));
+  if(i<2||!/^\p{L}[\p{L} .'-]{1,55}$/u.test(lines[i-2])||!/^.{1,60}WONLY GROUP$/i.test(lines[i-1]))continue;
+  const part=lines.slice(i-2);
+  if(part.length!==7||!/^whatsapp[:：+ 0-9().-]+[·|• ]*email[:： ]+/i.test(part[2])||
+     !/^www\.wonlyglobal\.com$/i.test(part[3])||!/^Add: .{1,150}China$/i.test(part[4])||
+     !/^Wonly Security Technology Holding Co[., ]*Ltd\.?$/i.test(part[5])||
+     !/^If you'd prefer not to hear from us, just reply ["“]unsubscribe["”] and we'll remove you immediately\.?$/i.test(part[6]))continue;
+  const text=part.join('\n');
+  if((text.match(/@/g)||[]).length!==1||!part[2].toLowerCase().endsWith(address.toLowerCase())||/[<>]/.test(text))continue;
+  if(seen.size&&!seen.has(text))return '';
+  if(seen.has(text)&&seen.get(text)!==m.message_id)return text;
+  seen.set(text,m.message_id);
+ }
+ return '';
+}
+export function withSignature(body,signature){
+ const i=body.search(divider),quoted=i<0?'':body.slice(i),fresh=i<0?body:body.slice(0,i);
+ if(!signature||fresh.includes(signature))return body;
+ return fresh.replace(/(?:Best regards,?\s*)?[^\n]*\nWONLY International Sales Team\nwww\.wonlyglobal\.com\s*$/i,'').trimEnd()+'\n\n'+signature+quoted;
+}
+export function mailNotes(client,$,tracking,getAI,setAI,resetAttachments=()=>{}){
+ const field=k=>$('#mail-compose-'+k), form=field('form'),from=field('from');
+ const panel=document.createElement('section');
+ panel.style.cssText='background:white;color:#111;padding:14px;border:1px solid #ccc;border-radius:12px;overflow-wrap:anywhere';
+ panel.innerHTML=`<strong>邮件签名</strong> <span data-source></span><div data-preview style="white-space:pre-line;margin:10px 0"></div>
+ <details><summary style="cursor:pointer">导入或修改阿里签名</summary>
+ <p>在阿里邮箱签名预览中复制文字，粘贴到这里。自动配上 WONLY 标志。阿里修改后请重新导入。</p>
+ <textarea maxlength="1800" class="input" rows="6" aria-label="签名文字"></textarea>
+ <button type="button" data-save>保存并默认使用</button> <button type="button" data-clear>恢复自动识别</button></details>
+ <label><input type="checkbox" checked style="accent-color:black"> 本封使用签名</label>`;
+ field('body').parentElement.after(panel);
+ const q=s=>panel.querySelector(s), status=document.createElement('div');
+ status.setAttribute('role','status');
+ field('from').parentElement.after(status);
+ let state,timer,queue=Promise.resolve();
+ const snapshot=()=>({to:field('to').value,cc:field('cc').value,subject:field('subject').value,body:field('body').value.split(divider)[0],ai:getAI(),track:$('#mail-track').checked});
+ async function rpc(s,key,operation='read',payload=null){
+  const {data,error}=await client.rpc('personal_mail_note',{box_id:s.box,note_key:key,operation,payload});
+  if(error)throw error;
+  return data;
+ }
+ function paint(s,text,source){
+  if(state!==s)return;
+  s.signature=text;q('textarea').value=text;q('[data-source]').textContent=source;
+  const view=q('[data-preview]');view.replaceChildren();
+  if(text){
+   const logo=document.createElement('img');logo.src='./assets/wonly-gold.png';logo.width=152;logo.alt='WONLY';logo.style.display='block';
+   view.append(logo,document.createTextNode(text));
+  }
+ }
+ function persist(remove=false){
+  clearTimeout(timer);
+  const s=state;
+  if(!s||!s.key||field('quotation').value)return Promise.resolve(true);
+  if(!remove&&!s.dirty)return queue;
+  const data=snapshot();
+  s.dirty=false;
+  queue=queue.then(async()=>{
+   try{
+    await rpc(s,s.key,remove?'delete':'save',remove?null:data);
+    if(state===s)status.textContent=remove?'草稿已清除':'草稿已保存 · 附件和定时需重新选择';
+    return true;
+   }catch{if(state===s){s.dirty=true;status.textContent='草稿保存失败，请保留当前窗口'}return false}
+  });
+  return queue;
+ }
+ function changed(e){
+  if(!state||e?.target===from||(e?.target&&panel.contains(e.target))||field('quotation').value)return;
+  state.dirty=true;clearTimeout(timer);timer=setTimeout(()=>persist(),800);
+ }
+ form.addEventListener('input',changed);
+ async function start(key,restore=true){
+  clearTimeout(timer);
+  queue=queue.then(()=>true);
+  const s=state={key,box:from.value,signature:'',address:from.selectedOptions[0].textContent.trim()};
+  q('input').checked=true;
+  paint(s,'','正在读取…');status.textContent='';s.loading=true;
+  const readSig=async()=>{
+   try{
+    const saved=await rpc(s,'signature');
+    if(saved?.text)return paint(s,saved.text,'已导入 · '+s.address);
+    const {data,error}=await client.from('email_messages').select('message_id,body_text').eq('mailbox_connection_id',s.box).eq('direction','outbound').eq('sender_email',s.address).order('sent_at',{ascending:false}).limit(12);
+    if(error)throw error;
+    const text=repeatedSignature(data,s.address);
+    paint(s,text,text?'已从阿里发件识别，请核对':'未识别，请从阿里导入');
+   }catch{paint(s,'','读取失败，请重新打开核对')}
+  };
+  await Promise.all([readSig(),(async()=>{
+   if(!key||!restore)return;
+   try{
+    await queue;
+    const d=await rpc(s,key);
+    if(!d||s!==state||s.dirty)return;
+    if(!field('to').readOnly)field('to').value=d.to;
+    else if(field('to').value!==d.to)return;
+    field('cc').value=d.cc;field('subject').value=d.subject;
+    const original=field('body').value,i=original.search(divider);
+    field('body').value=d.body+(i<0?'':original.slice(i));
+    setAI(d.ai||null);tracking.reset(d.track!==false);
+    status.textContent='已恢复上次草稿 · 附件和定时需重新选择';
+   }catch{if(state===s)status.textContent='暂时无法恢复草稿'}
+  })()]);
+  s.loading=false;
+ }
+ from.addEventListener('change',()=>{
+  if(!state)return;
+  if(state.dirty){
+   from.value=state.box;
+   void persist().then(ok=>{status.textContent=ok?'已保存当前草稿，请再次选择发件邮箱':'未能保存草稿，请重试'});
+   return;
+  }
+  const key=state.key;
+  resetAttachments();
+  if(key&&!key.startsWith('reply:')){
+   if(!field('to').readOnly)field('to').value='';
+   field('cc').value='';field('subject').value='';field('body').value='';setAI(null);
+   field('scheduled-at').value='';tracking.reset();
+  }
+  void start(key,!key?.startsWith('reply:'));
+ });
+ async function saveSignature(clear){
+  const s=state,text=q('textarea').value.trim();
+  if(!s||s.loading)return;
+  const emails=text.match(/[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/gi)||[];
+  if(!clear&&emails.some(e=>e.toLowerCase()!==s.address.toLowerCase()))return void(q('[data-source]').textContent='签名中的邮箱与当前发件邮箱不一致');
+  if(!clear&&(!text||text.length>1800||/[<>]/.test(text)))return void(q('[data-source]').textContent='请粘贴纯文字签名');
+  try{
+   await rpc(s,'signature',clear?'delete':'save',clear?null:{text});
+   if(state!==s)return;
+   if(clear)await start(s.key,false);
+   else paint(s,text,'已保存 · '+s.address);
+   q('details').open=false;
+  }catch{q('[data-source]').textContent='签名保存失败'}
+ }
+ q('[data-save]').onclick=()=>saveSignature(false);
+ q('[data-clear]').onclick=()=>saveSignature(true);
+ return {start,changed,persist,signature:()=>q('input').checked?state?.signature||'':'',loading:()=>state?.loading};
+}

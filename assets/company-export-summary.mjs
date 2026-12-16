@@ -22,7 +22,7 @@ export function companySummaryTable(records,trace,display){
   const r=p.row,c=companies.get(companyId(p))||{},ls=p.leads,base=p.kind==='opportunity'?r:{};
   const linked=base.contact_id&&contacts.has(base.contact_id)?[contacts.get(base.contact_id)]:records.contacts.filter(x=>x.company_id===companyId(p));
   const companyName=c.name||r['关联公司名称']||(p.kind==='company'?r.name:r.company)||'';
-  const name=r['负责业务员姓名']||unique(ls.map(l=>l['负责业务员姓名']));
+  const name=r['负责业务员姓名']||r['外部负责人姓名']||unique(ls.map(l=>l['负责业务员姓名']));
   const progress=base.project_name && base.title!==base.project_name &&
    projectNode(base.title)
    ? '原表进度：'+base.title : '';
@@ -30,7 +30,7 @@ export function companySummaryTable(records,trace,display){
   const amount=present(base.estimated_amount)?base.estimated_amount:(!base.id&&ls.length===1?ls[0].estimated_amount:'');
   const currency=present(amount)?(base.currency||ls[0]?.currency||''):'';
   const project=projectFields(base);
-  const row=[base.inquiry_no??'',base.target_country||c.country||r.country||'',companyName,c.province||'',c.city||'',display('company_type',c.company_type||''),project.title||r['关联商机主题']||'',base.product_category||'',project.node?.type||'',amount??'',currency,'','','','',c.website||c.domain||'',project.node?.status||'',display('next_follow_up_at',base.next_follow_up_at||''),base.quantity??'',unique([display('source',base.source||r.source||''),base.source_detail||'']),unique(histories),unique([...linked.map(x=>x.full_name),...ls.map(x=>x.contact),base['联系人姓名']]),unique([...linked.flatMap(x=>[x.email,x.phone,x.whatsapp]),...ls.flatMap(x=>[x.email,x.phone])]),unique(linked.map(x=>x.job_title)),base.status==='lost'?base.lost_reason||'':'','',name,r['记录人姓名']||(p.kind==='lead'?name:''),display('created_at',base.created_at||r.recorded_at||r.created_at||''),'',display('updated_at',base.updated_at||r.progress_at||r.updated_at||''),''];
+  const row=[base.inquiry_no??'',base.target_country||c.country||r.country||'',companyName,c.province||'',c.city||'',display('company_type',c.company_type||''),project.title||r['关联商机主题']||'',base.product_category||'',project.node?.type||'',amount??'',currency,'','','','',c.website||c.domain||'',project.node?.status||'',display('next_follow_up_at',base.next_follow_up_at||''),base.quantity??'',unique([display('source',base.source||r.source||''),base.source_detail||'']),unique(histories),unique([...linked.map(x=>x.full_name),...ls.map(x=>x.contact),base['联系人姓名']]),unique([...linked.flatMap(x=>[x.email,x.phone,x.whatsapp]),...ls.flatMap(x=>[x.email,x.phone])]),unique(linked.map(x=>x.job_title)),base.status==='lost'?base.lost_reason||'':'','',name,r['记录人姓名']||(p.kind==='lead'?name:''),display('created_at',base.created_at||r.recorded_at||r.created_at||''),base['修改人姓名']||'',display('updated_at',base.updated_at||r.progress_at||r.updated_at||''),''];
   metadata.push({key,kind:p.kind,companyId:companyId(p),leadIds:ls.map(x=>x.id),opportunityIds:base.id?[base.id]:[],followupIds:p.followups.map(x=>x.id),quotationIds:p.quotations.map(x=>x.id)});
   return {key,row};
  });

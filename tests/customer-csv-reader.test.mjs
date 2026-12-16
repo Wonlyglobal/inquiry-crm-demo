@@ -1,3 +1,4 @@
+import {systemHeaders} from '../assets/customer-template.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
@@ -30,7 +31,7 @@ test('decoded legacy headers pass the actual customer parser and preserve row va
  const html=await readFile(new URL('../index.html',import.meta.url),'utf8');
  const start=html.indexOf('      const customerImportKeys=');
  const end=html.indexOf('      function downloadCustomerImportTemplate',start);
- const parse=new Function(html.slice(start,end)+'; return parseCustomerCsv;')();
+ const parse=new Function("systemHeaders",html.slice(start,end)+'; return parseCustomerCsv;')(systemHeaders);
  const header=decodeCustomerCsv(Uint8Array.from(Buffer.from('b9abcbbec3fbb3c62cb9fabcd22fb5d8c7f82cc0b4d4b4c7feb5c02cd0e8c7f3d5aad2aa','hex')));
  const rows=parse(header+'\r\n"示例,公司",中国,outbound,"门锁需求\n需核对"');
  assert.equal(rows.length,1);assert.equal(rows[0].company,'示例,公司');

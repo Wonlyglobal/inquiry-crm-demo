@@ -1728,6 +1728,7 @@
     <link rel="stylesheet" href="./assets/customer-directory.css?v=20261202-simple2">
     <link rel="stylesheet" href="./assets/customer-visits.css?v=20261211-2">
   <link rel="stylesheet" href="assets/crm-inputs.css?v=20261216-links1">
+  <link rel="stylesheet" href="assets/scheduled-mail.css?v=20261216-queue1">
   <link rel="stylesheet" href="assets/mail-preview.css?v=20261216-links1">
   <link rel="stylesheet" href="assets/dashboard-action-charts.css?v=owner-dates-20261216">
   <link rel="stylesheet" href="assets/inquiry-mail-conversation.css?v=20261216-insights1">
@@ -3964,7 +3965,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
             });
             tr.append(td);
           }
-          if (onRowClick) { tr.dataset.clickable = "true"; tr.tabIndex = 0; tr.addEventListener("click", () => onRowClick(row)); tr.addEventListener("keydown", (event) => { if (event.key === "Enter") onRowClick(row); }); }
+          if (onRowClick) { tr.dataset.clickable = "true"; tr.tabIndex = 0; tr.addEventListener("click", () => onRowClick(row)); tr.addEventListener("keydown", (event) => { if (event.target===tr && event.key === "Enter") {event.preventDefault();onRowClick(row)} }); }
           body.append(tr);
         });
         $("#module-count").textContent = moduleCountText(rows,filtered);
@@ -4255,6 +4256,8 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         }catch(error){toast("关联询盘失败："+(error?.message||error))}
         finally{button.disabled=false;button.textContent="关联并生成沟通记录"}
       }
+      import {scheduledRow,openScheduledMail} from "./assets/scheduled-mail.mjs?v=20261216-queue1";
+      function viewScheduledMail(id){return openScheduledMail(supabase,profile.id,id)}
       async function cancelScheduledMail(outboxId){
         if(!await appConfirm("确认取消这封定时邮件？取消后不会发送给客户。",{title:"取消定时发送",confirmText:"确认取消"}))return;
         const {error}=await supabase.rpc("cancel_scheduled_mailbox_message",{target_outbox_id:outboxId});
@@ -5726,7 +5729,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
           }else{
             if(mailboxFolder==="scheduled"){
               mailboxScheduledView=true;
-              query=loadModuleRowsPaged((from,to)=>supabase.from("mail_outbox").select("id,inquiry_id,recipient_email,cc_emails,subject,body_text,status,next_attempt_at,sent_at,last_error,created_at,delivery_mode,inquiries(inquiry_no,title)").eq("sender_user_id",profile.id).eq("delivery_mode","scheduled").order("next_attempt_at",{ascending:false}).range(from,to));
+              query=loadModuleRowsPaged((from,to)=>supabase.from("mail_outbox").select("id,inquiry_id,source_lead_id,recipient_email,subject,status,next_attempt_at,attempts,started_at,sent_at,last_error,created_at,inquiries(inquiry_no,title)").eq("sender_user_id",profile.id).eq("delivery_mode","scheduled").order("next_attempt_at",{ascending:false}).range(from,to));
             }else{
               const sentView=mailboxFolder==="sent",selectedBox=boxFilter.value;
               const [messagesResult,readsResult,remindersResult,engagementResult]=await Promise.all([
@@ -5749,8 +5752,13 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
             }
             $("#module-table-context").textContent=`${connection.email} · 最近同步 ${connection.last_synced_at?fmtDate(connection.last_synced_at):"等待首次同步"}`;
           }
-          columns=mailboxTemplateView?["模板名称","分类","语言","邮件主题","正文预览","最后修改","操作"]:mailboxScheduledView?["计划发送","收件人","主题","所属询盘","状态","操作"]:["时间","文件夹","状态","发件人","收件人","主题","所属询盘","附件"];
-          mapper=mailboxTemplateView?(x)=>({id:x.id,cells:[x.name,mailTemplateCategoryNames[x.category]||x.category,x.language,x.subject||"使用时填写",String(x.body_text||"").slice(0,100)+(String(x.body_text||"").length>100?"…":""),fmtDate(x.updated_at||x.created_at)],actions:[{label:"编辑",onClick:()=>openMailTemplateEditor(x)},{label:"删除",onClick:()=>deleteMailTemplate(x)}]}):mailboxScheduledView?(x)=>{const inquiry=Array.isArray(x.inquiries)?x.inquiries[0]:x.inquiries,status={pending:"等待发送",sending:"发送中",sent:"已发送",failed:"发送失败",cancelled:"已取消"}[x.status]||x.status,statusDetail=x.status==="failed"&&x.last_error?`${status}：${x.last_error}`:status;return{id:x.id,cells:[fmtDate(x.next_attempt_at),x.recipient_email,x.subject||"无主题",inquiry?`#${String(inquiry.inquiry_no||"").padStart(6,"0")} · ${inquiry.title||"询盘"}`:"未关联询盘",statusDetail],actions:x.status==="pending"?[{label:"取消发送",onClick:()=>cancelScheduledMail(x.id)}]:[]}}:(x)=>{const inquiry=Array.isArray(x.inquiries)?x.inquiries[0]:x.inquiries,selfAddress=String(connection?.email||"").trim().toLowerCase(),senderAddress=String(x.sender_email||"").trim().toLowerCase(),recipientAddresses=(x.recipient_emails||[]).map(value=>String(value).trim().toLowerCase()),selfSent=Boolean(selfAddress&&senderAddress===selfAddress&&recipientAddresses.includes(selfAddress)),senderLabel=selfSent?`${x.sender_email}（本人自发自收）`:x.sender_email||"—";return{id:x.id,message:x,meta:{risk:x.awaitingReply&&Date.now()-new Date(x.received_at||x.created_at).getTime()>=24*3600000},cells:[fmtDate(x.received_at||x.sent_at||x.created_at),x.direction==="inbound"?"收件箱":"已发送",mailboxMessageState(x),senderLabel,(x.recipient_emails||[]).join(", ")||"—",x.subject||"无主题",inquiry?`#${String(inquiry.inquiry_no||"").padStart(6,"0")} · ${inquiry.title||"询盘"}`:"待关联",x.attachment_count?`${x.attachment_count} 个`:"—"]}};
+          columns=mailboxTemplateView?["模板名称","分类","语言","邮件主题","正文预览","最后修改","操作"]:mailboxScheduledView?["时间（北京时间）","收件人","主题","关联记录","状态","操作"]:["时间","文件夹","状态","发件人","收件人","主题","所属询盘","附件"];
+          mapper=mailboxTemplateView?(x)=>({id:x.id,cells:[x.name,mailTemplateCategoryNames[x.category]||x.category,x.language,x.subject||"使用时填写",String(x.body_text||"").slice(0,100)+(String(x.body_text||"").length>100?"…":""),fmtDate(x.updated_at||x.created_at)],actions:[{label:"编辑",onClick:()=>openMailTemplateEditor(x)},{label:"删除",onClick:()=>deleteMailTemplate(x)}]}):mailboxScheduledView?(x)=>{
+            const row=scheduledRow(x,viewScheduledMail,cancelScheduledMail);
+            const statusDetail=x.status==="failed"&&x.last_error?row.cells[4]+"："+x.last_error:row.cells[4];
+            row.cells[4]=statusDetail;
+            return row;
+          }:(x)=>{const inquiry=Array.isArray(x.inquiries)?x.inquiries[0]:x.inquiries,selfAddress=String(connection?.email||"").trim().toLowerCase(),senderAddress=String(x.sender_email||"").trim().toLowerCase(),recipientAddresses=(x.recipient_emails||[]).map(value=>String(value).trim().toLowerCase()),selfSent=Boolean(selfAddress&&senderAddress===selfAddress&&recipientAddresses.includes(selfAddress)),senderLabel=selfSent?`${x.sender_email}（本人自发自收）`:x.sender_email||"—";return{id:x.id,message:x,meta:{risk:x.awaitingReply&&Date.now()-new Date(x.received_at||x.created_at).getTime()>=24*3600000},cells:[fmtDate(x.received_at||x.sent_at||x.created_at),x.direction==="inbound"?"收件箱":"已发送",mailboxMessageState(x),senderLabel,(x.recipient_emails||[]).join(", ")||"—",x.subject||"无主题",inquiry?`#${String(inquiry.inquiry_no||"").padStart(6,"0")} · ${inquiry.title||"询盘"}`:"待关联",x.attachment_count?`${x.attachment_count} 个`:"—"]}};
           clickable=!mailboxTemplateView;
         } else if (view === "research") {
           const linked=await loadModuleRowsPaged((from,to)=>supabase.from("inquiries").select("company_id").eq("excluded_from_dashboard",false).not("company_id","is",null).range(from,to));
@@ -5879,7 +5887,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         if(showMailReplies){columns.splice(7,0,"邮件回复情况");mappedRows.forEach(row=>row.cells.splice(7,0,"正在核对已同步邮件…"));}
         if(mailboxBulkSelectable)mappedRows.forEach(row=>{const message=row.message;row.selectionId=message?.direction==="inbound"&&!message.mailRead?message.id:null;row.cells.unshift("")});
         if(view==="knowledge")knowledgeRowMapper=mapper;
-        const onRowClick = view === "sales-today" ? (row)=>openSalesTask(row.salesTask) : view === "knowledge" ? (row)=>row.materialAsset?openMaterialAsset(row.materialAsset):row.knowledgeArticle&&openKnowledgeArticle(row.knowledgeArticle) : view === "fulfillment" ? (row)=>row.fulfillmentInquiry&&openFulfillmentManager(row.fulfillmentInquiry) : view === "customers" ? (row)=>row.customerCompanyId&&openCustomerRecord(row.customerCompanyId) : view === "research" ? (row) => row.id && openCompanyResearch(row.id) : view === "email" ? (row) => row.emailIntakeId && openEmailIntakeDetail(row.emailIntakeId) : view === "communications" ? (row)=>row.message&&openCommunicationRecord(row.message) : view === "mailbox" ? (row)=>row.message?.trackingOnly?showEngagement():row.message&&openMailboxMessage(row.message) : clickable ? (row) => row.id && openInquiryDetail(row.id) : null;
+        const onRowClick = view === "sales-today" ? (row)=>openSalesTask(row.salesTask) : view === "knowledge" ? (row)=>row.materialAsset?openMaterialAsset(row.materialAsset):row.knowledgeArticle&&openKnowledgeArticle(row.knowledgeArticle) : view === "fulfillment" ? (row)=>row.fulfillmentInquiry&&openFulfillmentManager(row.fulfillmentInquiry) : view === "customers" ? (row)=>row.customerCompanyId&&openCustomerRecord(row.customerCompanyId) : view === "research" ? (row) => row.id && openCompanyResearch(row.id) : view === "email" ? (row) => row.emailIntakeId && openEmailIntakeDetail(row.emailIntakeId) : view === "communications" ? (row)=>row.message&&openCommunicationRecord(row.message) : view === "mailbox" ? (row)=>row.scheduledId?viewScheduledMail(row.scheduledId):row.message?.trackingOnly?showEngagement():row.message&&openMailboxMessage(row.message) : clickable ? (row) => row.id && openInquiryDetail(row.id) : null;
         renderModuleTable(columns, mappedRows, onRowClick);
         if(view==="research"&&!crmReadOnly&&['owner','marketing','sales'].includes(profile.role)){
           const {needsResearch,runResearchBatch}=await import("./assets/partial-company-research-ui.mjs?v=20261204-candidate1");

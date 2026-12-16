@@ -235,4 +235,48 @@ assert.deepEqual(await snap(),beforeNodes);
 assert.equal(await delivery(),sent);
 assert.equal((await db.query("select count(*)::int n from public.audit_logs where action='project_status_returned'")).rows[0].n,359);
 console.log('Project status creation, deduplication, stale preview, ownership, silent status-only return and replay passed');
+
+// Only the separately authorised marketing importer may return statuses.
+await db.exec(migration('20261216124000_delegated_project_status_return'));
+const workspace37=async()=>(await db.query('select public.customer_table_import_workspace() w')).rows[0].w;
+assert.equal((await workspace37()).can_return_project_status,true);
+await db.exec(`insert into public.inquiries(title,status,validity,owner_id,excluded_from_dashboard,is_test_data,data_environment)
+ select 'Delegated '||i,'received','pending','${target}',false,false,'production' from generate_series(1,360) i;
+ insert into private.project_status_returns(row_digest,inquiry_id,original_no,original_owner,original_title)
+ select 'b'||lpad(split_part(title,' ',2),63,'0'),id,inquiry_no,owner_id,title from public.inquiries where title ~ '^Delegated [0-9]+$'`);
+const delegateRows=nodeRows.map(r=>({...r,digest:'b'+r.digest.slice(1)}));
+const ownerPreview=await back(delegateRows);
+assert.equal(ownerPreview.ready,360);
+await actor(4);
+await db.exec('update private.customer_table_import_grants set active=true,can_archive_imported=true where profile_id=auth.uid()');
+assert.equal((await workspace37()).can_return_project_status,false);
+await assert.rejects(back(delegateRows),/补填权限/);
+await actor(2);
+const delegateGrant=enabled=>db.query('update private.customer_table_import_grants set active=true,can_return_project_status=$1 where profile_id=auth.uid()',[enabled]);
+await delegateGrant(true);
+const protectedBefore=await snap(),notifications=await delivery();
+await db.exec('set role crm_marketing_readonly');
+assert.equal((await workspace37()).can_return_project_status,true);
+const draft=await back(delegateRows);
+assert.equal(draft.ready,360);assert.equal(draft.updated,0);
+await assert.rejects(back(delegateRows,ownerPreview.plan));
+await assert.rejects(db.exec("update public.inquiries set project_status='已送样' where title='Delegated 1'"));
+await assert.rejects(db.query("select * from private.project_status_returns"));
+await db.exec('reset role');
+await delegateGrant(false);
+await assert.rejects(back(delegateRows,draft.plan),/补填权限/);
+await delegateGrant(true);
+await db.exec('insert into public.risk_user_controls(user_id,export_suspended) values(auth.uid(),true)');
+await assert.rejects(back(delegateRows),/风险/);
+await db.exec('update public.risk_user_controls set export_suspended=false where user_id=auth.uid()');
+await db.exec('set role crm_marketing_readonly');
+const again=await back(delegateRows);
+assert.equal((await back(delegateRows,again.plan)).updated,360);
+assert.equal((await back(delegateRows)).ready,0);
+await db.exec('reset role');
+await assert.rejects(db.exec("update public.inquiries set project_status='已送样' where title='Return 2'"));
+assert.deepEqual(await snap(),protectedBefore);
+assert.equal(await delivery(),notifications);
+assert.equal((await db.query("select count(*)::int n from public.audit_logs where action='project_status_returned' and actor_id=auth.uid()")).rows[0].n,360);
+console.log('Delegated project return: isolated 360-row commit, audit, no mixed updates, risk and revocation gates passed');
 await db.close();

@@ -1,0 +1,37 @@
+// Run in an isolated Node 22+ environment with @electric-sql/pglite.
+import {PGlite} from '@electric-sql/pglite';
+import {readFileSync} from 'node:fs';
+import assert from 'node:assert/strict';
+import {decorateMail,allowedLink} from '../supabase/functions/_shared/mail-engagement.ts';
+const mail=await decorateMail('<img> https://www.wonlyglobal.com/a?x=1&y=2 https://other.example/a\n---------- 原始邮件 ----------\nhttps://wonlyglobal.com/old','https://example.org/',async x=>x);
+assert.equal(Object.keys(mail.links).length,1);
+assert.ok(mail.content.includes('&lt;img&gt;') && mail.content.includes('x=1&amp;y=2'));
+assert.equal(allowedLink('https://wonlyglobal.com.bad.example'),false);
+const db=new PGlite();
+const me='11111111-1111-4111-8111-111111111111';
+await db.exec(`create role anon; create role authenticated; create role service_role bypassrls;
+create schema auth; create function auth.uid() returns uuid language sql as $$ select current_setting('test.actor')::uuid $$;
+create table profiles(id uuid primary key,active boolean,role text);
+create table inquiries(id uuid primary key);
+insert into profiles values('${me}',true,'sales'); insert into inquiries values('${me}');
+grant usage on schema auth to authenticated;
+grant select on profiles,inquiries to authenticated;
+set test.actor='${me}';`);
+await db.exec(readFileSync('supabase/migrations/20261216150000_mail_engagement.sql','utf8'));
+await db.exec(`set role service_role;
+insert into mail_engagement(sender,inquiry_id,subject,recipient,pixel_hash,links,sent_at)
+values('${me}','${me}','test','test@example.org','p','{"l":"https://wonlyglobal.com/test?a=2"}',now());
+select record_mail_event('p',true);select record_mail_event('p',true);select record_mail_event('l',false);
+reset role;set role authenticated;`);
+const stats=async()=> (await db.query('select opens,clicks,last_path from mail_engagement')).rows;
+assert.deepEqual(await stats(),[{opens:1,clicks:0,last_path:null}]);
+await assert.rejects(db.query("select record_mail_event('p',true)"));
+await assert.rejects(db.query('select links from mail_engagement'));
+await db.exec("reset role;set role service_role;select record_mail_event('l',true);reset role;set role authenticated");
+assert.deepEqual(await stats(),[{opens:1,clicks:1,last_path:"https://wonlyglobal.com/test"}]);
+await db.exec("reset role;alter table inquiries enable row level security;set role authenticated");
+assert.deepEqual(await stats(),[]);
+await db.exec("reset role;alter table inquiries disable row level security;set test.actor='22222222-2222-4222-8222-222222222222';insert into profiles values(auth.uid(),true,'sales');set role authenticated");
+assert.deepEqual(await stats(),[]);
+await db.close();
+console.log('Mail HTML, counters, permissions OK');

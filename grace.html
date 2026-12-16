@@ -3847,7 +3847,13 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         const head = $("#module-head"), body = $("#module-body");
         body.closest("table")?.classList.toggle("knowledge-table",activeModuleView==="knowledge");
         head.replaceChildren(); body.replaceChildren();
-        columns.forEach((label) => { const th = document.createElement("th"); th.textContent = label; if(activeModuleView==="knowledge")th.classList.add("nowrap-cell"); const definition=inquiryManagementDefinitions[label]; if(activeModuleView==="inquiries"&&definition){const help=document.createElement("button");help.type="button";help.className="metric-help";help.textContent="?";help.title=definition[0];help.addEventListener("click",event=>{event.stopPropagation();openInquiryDefinition(label)});th.append(" ",help)} head.append(th); });
+        columns.forEach((label) => { const th = document.createElement("th"); th.textContent = label;
+          if(activeModuleView==="mailbox"&&mailboxFolder==="sent"){
+            th.style.whiteSpace="nowrap";
+            const icon=({打开:"eye",回复:"reply",点击:"link-2"})[label];
+            if(icon){th.style.textAlign="center";th.innerHTML='<i data-lucide="'+icon+'" style="width:15px;height:15px;vertical-align:middle"></i> '+label}
+          }
+          if(activeModuleView==="knowledge")th.classList.add("nowrap-cell"); const definition=inquiryManagementDefinitions[label]; if(activeModuleView==="inquiries"&&definition){const help=document.createElement("button");help.type="button";help.className="metric-help";help.textContent="?";help.title=definition[0];help.addEventListener("click",event=>{event.stopPropagation();openInquiryDefinition(label)});th.append(" ",help)} head.append(th); });
         rows.forEach((row) => {
           const tr = document.createElement("tr");
           row.cells.forEach((value, index) => {
@@ -3901,6 +3907,17 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
               td.append(action);
             }
             if(activeModuleView==="knowledge"&&["分类 / 类型","上传人","语言","更新时间"].includes(label))td.classList.add("nowrap-cell");
+            if(row.message?.metrics){
+              const m=row.message;
+              if(index===0)td.title="发件人 "+(m.sender_email||"—");
+              if(index>=3&&index<=6){
+                td.title=m.hints[index-3];
+                if(index<6){
+                  td.style.textAlign="center";
+                  if(Number(value)>0)td.style.cssText+=";font-weight:700;color:#087653;background:#edf8f1";
+                }
+              }
+            }
             tr.append(td);
           });
           let actions = activeModuleView === "assignment" ? (row.actions || []).slice(1) : row.actions || (row.action ? [row.action] : []);
@@ -4080,6 +4097,47 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         if(error)return toast("AI 草稿加载失败："+error.message);
         const drafts=data||[];openDashboardModal("最近 AI 邮件草稿",drafts.length?`<div class="dashboard-table-scroll"><table><thead><tr><th>生成时间</th><th>类型</th><th>语言</th><th>主题</th><th>操作</th></tr></thead><tbody>${drafts.map(item=>`<tr><td>${fmtDate(item.created_at)}</td><td>${item.action==="reply"?"智能回复":"草稿翻译"}</td><td>${esc(item.language)}</td><td>${esc(item.subject)}</td><td><button class="table-action" type="button" data-restore-ai-draft="${item.id}">恢复草稿</button></td></tr>`).join("")}</tbody></table></div>`:'<div class="empty">尚未生成 AI 邮件草稿</div>');
         $$('[data-restore-ai-draft]').forEach(button=>button.onclick=async()=>{const item=drafts.find(row=>row.id===button.dataset.restoreAiDraft);if(!item)return;const responseBody=`${stripExistingSignature(item.body_text)}\n\n${mailboxSignature()}`.trim(),quoted=mailComposerMessage?quotedOriginalMail(mailComposerMessage):"";$("#mail-compose-subject").value=item.subject;$("#mail-compose-body").value=quoted?`${responseBody}\n\n${quoted}`:responseBody;$("#mail-compose-language").value=item.language;syncMailComposerDirection();$("#mail-ai-status").textContent=item.rationale_zh?`已恢复草稿 · 生成说明：${item.rationale_zh}`:"已恢复持久化 AI 草稿";$("#mail-ai-status").classList.remove("hidden");$("#dashboard-modal").classList.add("hidden");mailAiDraftId=item.id;mailResponsePlan=item.response_plan||null;renderMailResponsePlan();mailFactCheckState=null;renderMailFactCheck();toast("AI 草稿已恢复，正在事实检查");await runMailFactCheck()});
+      }
+      function sentRows(all,events,failed=false){
+        const norm=v=>String(v||"").trim().replace(/^<|>$/g,"");
+        const key=(box,id)=>box&&norm(id)?box+":"+norm(id):null;
+        const outbound=all.filter(m=>m.direction==="outbound");
+        const byId=new Map(), replies=new Map();
+        for(const m of all){
+          if(m.direction==="outbound"){
+            const k=key(m.mailbox_connection_id,m.message_id);
+            if(k)byId.set(k,m);
+          }else if(m.direction==="inbound"){
+            const k=key(m.mailbox_connection_id,m.in_reply_to);
+            if(k){
+              if(!replies.has(k))replies.set(k,new Map());
+              replies.get(k).set(norm(m.message_id)||m.id,m);
+            }
+          }
+        }
+        for(const e of events){
+          const m=byId.get(key(e.connection_id,e.message_id));
+          if(m){m.engagement=e;continue}
+          outbound.push({id:e.id,direction:"outbound",mailbox_connection_id:e.connection_id,message_id:e.message_id,
+            sender_email:e.from_address,recipient_emails:[e.recipient],subject:e.subject,sent_at:e.sent_at,engagement:e,trackingOnly:true});
+        }
+        for(const m of outbound){
+          const k=key(m.mailbox_connection_id,m.message_id),e=m.engagement;
+          const addresses=new Set((m.recipient_emails||[]).map(a=>String(a||"").toLowerCase()).filter(Boolean));
+          const answers=[...(replies.get(k)?.values()||[])].filter(r=>addresses.has((r.sender_email||"").toLowerCase()));
+          const latest=dates=>dates.filter(Boolean).sort((a,b)=>Date.parse(b)-Date.parse(a))[0];
+          const reply=latest(answers.map(r=>r.received_at||r.created_at));
+          const last=latest([reply,e?.last_open,e?.last_click]);
+          const blank=failed?"加载失败":"—";
+          m.metrics=[e?e.opens:blank,k?answers.length:"—",e?e.clicks:blank,last?fmtDate(last):"—"];
+          const note=failed?"追踪加载失败，请刷新":"没有追踪记录";
+          m.hints=[e?(e.last_open?"最近打开 "+fmtDate(e.last_open):"暂无打开记录"):note,
+            reply?"最近回复 "+fmtDate(reply):k?"暂无已同步的直接回复":"无法关联回复",
+            e?(e.last_click?"最近点击 "+fmtDate(e.last_click)+" · "+e.last_path:"暂无点击记录"):note,
+            last?(last===reply?"回复":last===e?.last_click?"点击":"打开"):"暂无互动记录"];
+        }
+        const time=m=>Date.parse(m.sent_at||m.received_at||m.created_at);
+        return outbound.sort((a,b)=>time(b)-time(a));
       }
       async function showEngagement(id=null){
         openDashboardModal("我的邮件追踪",'<div id="mail-results" role="status">正在查询…</div>');
@@ -5626,15 +5684,20 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
               mailboxScheduledView=true;
               query=loadModuleRowsPaged((from,to)=>supabase.from("mail_outbox").select("id,inquiry_id,recipient_email,cc_emails,subject,body_text,status,next_attempt_at,sent_at,last_error,created_at,delivery_mode,inquiries(inquiry_no,title)").eq("sender_user_id",profile.id).eq("delivery_mode","scheduled").order("next_attempt_at",{ascending:false}).range(from,to));
             }else{
-              const [messagesResult,readsResult,remindersResult]=await Promise.all([
+              const sentView=mailboxFolder==="sent",selectedBox=boxFilter.value;
+              const [messagesResult,readsResult,remindersResult,engagementResult]=await Promise.all([
                 loadAllMailboxMessages(boxes.filter(b=>!boxFilter.value||b.id===boxFilter.value).map(b=>b.id)),
                 loadAllMailboxReads(profile.id),
                 loadAllOpenReplyReminders(profile.id),
+                sentView?loadModuleRowsPaged((from,to)=>{
+                  const q=supabase.from("mail_engagement").select("id,connection_id,message_id,from_address,recipient,subject,sent_at,opens,clicks,last_open,last_click,last_path");
+                  return (selectedBox?q.eq("connection_id",selectedBox):q).order("sent_at",{ascending:false}).order("id").range(from,to);
+                }):null,
               ]);
               if(messagesResult.error)query=Promise.resolve(messagesResult);else{
                 const reads=new Set((readsResult.data||[]).map(item=>item.email_message_id)),openReminders=new Map((remindersResult.data||[]).map(item=>[item.inbound_message_id,item])),all=messagesResult.data||[];
                 all.forEach(item=>{item.mailRead=item.direction!=="inbound"||reads.has(item.id);item.awaitingReply=openReminders.has(item.id);item.replyReminder=openReminders.get(item.id)||null;});
-                const visible=all.filter(item=>mailboxFolder==="inbox"?item.direction==="inbound":mailboxFolder==="sent"?item.direction==="outbound":true);
+                const visible=sentView?sentRows(all,engagementResult.data||[],!!engagementResult.error):all.filter(item=>mailboxFolder==="inbox"?item.direction==="inbound":mailboxFolder==="sent"?item.direction==="outbound":true);
                 const unread=all.filter(item=>item.direction==="inbound"&&!item.mailRead).length,awaiting=all.filter(item=>item.awaitingReply).length,overdue=all.filter(item=>item.awaitingReply&&Date.now()-new Date(item.received_at||item.created_at).getTime()>=24*3600000).length;
                 $("#module-insights").innerHTML=[["未读邮件",unread],["待回复",awaiting],["超过24小时",overdue],["最近同步",connection.last_synced_at?fmtDate(connection.last_synced_at):"等待首次同步"]].map(([label,value])=>`<div class="module-insight"><span>${label}</span><b>${value}</b></div>`).join("");
                 $("#module-insights").classList.remove("hidden");query=Promise.resolve({data:visible,error:null});
@@ -5760,11 +5823,19 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         const mailboxBulkSelectable=view==="mailbox"&&mailboxFolder==="inbox"&&!mailboxTemplateView&&!mailboxScheduledView;
         if(mailboxBulkSelectable)columns.unshift("选择");
         const mappedRows = sourceRows.map(mapper);
+        if(view==="mailbox"&&mailboxFolder==="sent"&&!mailboxTemplateView&&!mailboxScheduledView){
+          columns=["发送时间","收件人","主题","打开","回复","点击","最近互动","所属询盘","附件"];
+          for(const row of mappedRows){
+            const c=row.cells,m=row.message;
+            row.cells=[fmtDate(m.sent_at||m.received_at||m.created_at),c[4],c[5],...m.metrics,c[6],m.trackingOnly?"—":c[7]];
+          }
+          $("#module-table-context").textContent="按发送时间排序 · 打开为图片加载，回复仅统计已同步的直接回复 · — 表示无记录或无法追踪";
+        }
         const showMailReplies=view==="inquiries"&&!activeInquiryArchive;
         if(showMailReplies){columns.splice(7,0,"邮件回复情况");mappedRows.forEach(row=>row.cells.splice(7,0,"正在核对已同步邮件…"));}
         if(mailboxBulkSelectable)mappedRows.forEach(row=>{const message=row.message;row.selectionId=message?.direction==="inbound"&&!message.mailRead?message.id:null;row.cells.unshift("")});
         if(view==="knowledge")knowledgeRowMapper=mapper;
-        const onRowClick = view === "sales-today" ? (row)=>openSalesTask(row.salesTask) : view === "knowledge" ? (row)=>row.materialAsset?openMaterialAsset(row.materialAsset):row.knowledgeArticle&&openKnowledgeArticle(row.knowledgeArticle) : view === "fulfillment" ? (row)=>row.fulfillmentInquiry&&openFulfillmentManager(row.fulfillmentInquiry) : view === "customers" ? (row)=>row.customerCompanyId&&openCustomerRecord(row.customerCompanyId) : view === "research" ? (row) => row.id && openCompanyResearch(row.id) : view === "email" ? (row) => row.emailIntakeId && openEmailIntakeDetail(row.emailIntakeId) : view === "communications" ? (row)=>row.message&&openCommunicationRecord(row.message) : view === "mailbox" ? (row)=>row.message&&openMailboxMessage(row.message) : clickable ? (row) => row.id && openInquiryDetail(row.id) : null;
+        const onRowClick = view === "sales-today" ? (row)=>openSalesTask(row.salesTask) : view === "knowledge" ? (row)=>row.materialAsset?openMaterialAsset(row.materialAsset):row.knowledgeArticle&&openKnowledgeArticle(row.knowledgeArticle) : view === "fulfillment" ? (row)=>row.fulfillmentInquiry&&openFulfillmentManager(row.fulfillmentInquiry) : view === "customers" ? (row)=>row.customerCompanyId&&openCustomerRecord(row.customerCompanyId) : view === "research" ? (row) => row.id && openCompanyResearch(row.id) : view === "email" ? (row) => row.emailIntakeId && openEmailIntakeDetail(row.emailIntakeId) : view === "communications" ? (row)=>row.message&&openCommunicationRecord(row.message) : view === "mailbox" ? (row)=>row.message?.trackingOnly?showEngagement():row.message&&openMailboxMessage(row.message) : clickable ? (row) => row.id && openInquiryDetail(row.id) : null;
         renderModuleTable(columns, mappedRows, onRowClick);
         if(view==="research"&&!crmReadOnly&&['owner','marketing','sales'].includes(profile.role)){
           const {needsResearch,runResearchBatch}=await import("./assets/partial-company-research-ui.mjs?v=20261204-candidate1");
@@ -8098,7 +8169,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
       async function loadAllMailboxMessages(connectionId) {
         const pageSize = 500, all = [];
         for (let from = 0; ; from += pageSize) {
-          const result = await supabase.from("email_messages").select("id,mailbox_connection_id,inquiry_id,message_id,direction,sender_email,recipient_emails,cc_emails,subject,body_text,sent_at,received_at,created_at,attachment_count,association_status,association_method,inquiries(inquiry_no,title)").in("mailbox_connection_id", Array.isArray(connectionId)?connectionId:[connectionId]).order("created_at", { ascending: false }).range(from, from + pageSize - 1);
+          const result = await supabase.from("email_messages").select("id,mailbox_connection_id,inquiry_id,message_id,in_reply_to,direction,sender_email,recipient_emails,cc_emails,subject,body_text,sent_at,received_at,created_at,attachment_count,association_status,association_method,inquiries(inquiry_no,title)").in("mailbox_connection_id", Array.isArray(connectionId)?connectionId:[connectionId]).order("created_at", { ascending: false }).range(from, from + pageSize - 1);
           if (result.error) return { data: null, error: result.error };
           all.push(...(result.data || []));
           if ((result.data || []).length < pageSize) break;

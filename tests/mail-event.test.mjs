@@ -1,0 +1,23 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {stripTypeScriptTypes} from 'node:module';
+test('public mail callback uses opaque keys, ignores scanners and only redirects to company pages',async()=>{
+ const source=readFileSync('supabase/functions/mail-event/index.ts','utf8').replace(/^import .*$/gm,'');
+ const shared=readFileSync('supabase/functions/_shared/mail-engagement.ts','utf8').replaceAll('export ','');
+ let handler,dest=null,args;
+ const deno={serve:f=>handler=f,env:{get:()=>''}};
+ const client=()=>({rpc:async(_,params)=>{args=params;return {data:dest}}});
+ Function('Deno','createClient',stripTypeScriptTypes(shared+source))(deno,client);
+ const call=(token,agent='browser')=>handler(new Request('https://example.org/'+token,{headers:{'user-agent':agent}}));
+ assert.equal((await call('invalid')).status,404);
+ const token=crypto.randomUUID();
+ assert.equal((await call(token)).headers.get('content-type'),'image/gif');
+ assert.equal(args.digest_key.length,64);
+ assert.equal(args.count_hit,true);
+ dest='https://wonlyglobal.com/product';
+ assert.equal((await call(token,'crawler')).headers.get('location'),dest);
+ assert.equal(args.count_hit,false);
+ dest='https://other.example/';
+ assert.equal((await call(token)).headers.get('location'),null);
+});

@@ -1,3 +1,4 @@
+import {decorateMail} from "../_shared/mail-engagement.ts";
 import { selectPersonalMailbox } from "../_shared/mailbox-selection.ts";
 import { withReadOnlyGuard } from "../_shared/read-only.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.4";
@@ -81,10 +82,25 @@ Deno.serve(withReadOnlyGuard(async req=>{if(req.method==="OPTIONS")return new Re
   const connection=await selectPersonalMailbox(admin,user.id,clean(input.mailbox_connection_id,100));
   const {data:password,error:secretError}=await admin.rpc("read_mailbox_secret",{target_connection_id:connection.id});if(secretError||!password)throw new Error("邮箱凭据不可用，请重新连接");
   const transport=nodemailer.createTransport({host:connection.smtp_host,port:connection.smtp_port,secure:Number(connection.smtp_port)===465,auth:{user:connection.email,pass:password},connectionTimeout:15000,greetingTimeout:15000,socketTimeout:30000});
-  const sent=await transport.sendMail({from:`"${caller.full_name||connection.email}" <${connection.email}>`,to,cc:cc.length?cc:undefined,subject,text:body,html:emailHtml(body),attachments,...(inReplyTo?{inReplyTo,references:[inReplyTo]}:{})});
+  let trackingId:string|null=null, outgoing=emailHtml(body);
+  if(input.track===true){
+    if(cc.length||/[,;<>:"\\()\[\]]/.test(to))throw new Error("仅支持单一收件人追踪");
+    const {links,pixel_hash,content}=await decorateMail(body,url+"/functions/v1/mail-event/",sha256);
+    const {data:row,error}=await admin.from("mail_engagement").insert({sender:user.id,inquiry_id:inquiryId||null,subject,recipient:to,pixel_hash,links}).select("id").single();
+    if(error||!row)throw new Error("追踪初始化失败，邮件未发送");
+    trackingId=row.id;
+    outgoing=content;
+  }
+  const sent=await transport.sendMail({from:`"${caller.full_name||connection.email}" <${connection.email}>`,to,cc:cc.length?cc:undefined,subject,text:body,html:outgoing,attachments,...(inReplyTo?{inReplyTo,references:[inReplyTo]}:{})});
   const sentAt=new Date().toISOString();let contactPolicyRecorded=messageKind!=="outreach",quotationRecorded=!quotationId;const warnings:string[]=[];
+  if(trackingId){
+    try {
+      const result=await admin.from("mail_engagement").update({sent_at:sentAt}).eq("id",trackingId).select("id").single();
+      if(result.error)warnings.push("追踪未激活，请勿重复发送");
+    }catch{warnings.push("追踪状态未知，请勿重复发送")}
+  }
   if(messageKind==="outreach"){const result=await userClient.rpc("record_inquiry_marketing_contact",{target_inquiry_id:inquiryId,contact_reason:"CRM 邮箱主动邮件已发送"});contactPolicyRecorded=!result.error;if(result.error)warnings.push(`触达记录更新失败：${result.error.message}`)}
   if(quotationId){const result=await userClient.rpc("mark_quotation_sent",{target_quotation_id:quotationId,target_message_id:null});quotationRecorded=!result.error;if(result.error)warnings.push(`报价状态更新失败：${result.error.message}`)}
-  await admin.from("audit_logs").insert({actor_id:user.id,entity_type:quotationId?"quotation":inquiryId?"inquiry":"profile",entity_id:quotationId||inquiryId||user.id,action:quotationId?"quotation_email_sent":"mailbox_message_sent",after_data:{mailbox_connection_id:connection.id,sender_email:connection.email,recipient:to,cc,subject,message_id:sent.messageId||null,inquiry_id:inquiryId,quotation_id:quotationId,message_kind:messageKind,ai_draft_id:aiDraftId,fact_check_id:factCheckId,contact_policy_recorded:contactPolicyRecorded,quotation_recorded:quotationRecorded,attachment_count:attachments.length,material_asset_ids:materialAssetIds,warnings},reason:quotationId?"报价已通过 CRM 邮箱发送":"业务员从 CRM 邮箱页面发送邮件"});
+  await admin.from("audit_logs").insert({actor_id:user.id,entity_type:quotationId?"quotation":inquiryId?"inquiry":"profile",entity_id:quotationId||inquiryId||user.id,action:quotationId?"quotation_email_sent":"mailbox_message_sent",after_data:{tracking_id:trackingId,mailbox_connection_id:connection.id,sender_email:connection.email,recipient:to,cc,subject,message_id:sent.messageId||null,inquiry_id:inquiryId,quotation_id:quotationId,message_kind:messageKind,ai_draft_id:aiDraftId,fact_check_id:factCheckId,contact_policy_recorded:contactPolicyRecorded,quotation_recorded:quotationRecorded,attachment_count:attachments.length,material_asset_ids:materialAssetIds,warnings},reason:quotationId?"报价已通过 CRM 邮箱发送":"业务员从 CRM 邮箱页面发送邮件"});
   return new Response(JSON.stringify({sent:true,recipient:to,message_id:sent.messageId||null,sent_at:sentAt,contact_policy_recorded:contactPolicyRecorded,quotation_recorded:quotationRecorded,warnings}),{headers:cors});
 }catch(error){return new Response(JSON.stringify({error:errorText(error)}),{status:400,headers:cors})}}));

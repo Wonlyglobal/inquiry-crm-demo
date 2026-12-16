@@ -481,3 +481,6 @@ verify_jwt = false
 [functions.company-research-partial]
 # Real JWT and active actor; original company/inquiry RLS and invoker write permissions.
 verify_jwt = true
+
+[functions.mail-event]
+verify_jwt = false

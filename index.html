@@ -203,6 +203,7 @@
       #customer-import-workbench th,#customer-import-workbench td{padding:10px 12px;text-align:left;border-bottom:1px solid var(--line)}
       #customer-import-workbench [data-actions]{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:16px 0}
       #customer-import-workbench [data-actions]:empty{display:none}
+      #customer-import-workbench [data-steps][hidden]{display:none}
       #customer-import-workbench [data-steps]{display:grid;gap:12px;padding:14px 16px;background:#f3f7f5;border:1px solid #dbe7e1;border-radius:14px;margin:16px 0}
       #customer-import-workbench [data-guide]{color:#38564c;font-size:13px}
       #customer-import-workbench [data-import-controls]{display:flex;align-items:center;flex-wrap:wrap;gap:12px}
@@ -2948,7 +2949,7 @@
       import {systemHeaders} from './assets/customer-template.mjs?v=20261216-city23';
       import {customerTemplateXlsx} from './assets/company-export-workbook.mjs?v=20261216-classic23';
       import {projectNode,normalizeProjectColumns,bindProjectSelector} from './assets/project-nodes.mjs?v=20261216-nodes17';
-      import {mountCustomerTableImport,customerImportRequestAllowed} from "./assets/customer-table-import.mjs?v=20261216-city23";
+      import {mountCustomerTableImport,customerImportRequestAllowed} from "./assets/customer-table-import.mjs?v=20261216-repair1";
       import {emptyMemberWorkspace,allowedMemberRoles,memberCreateRequestAllowed,configureMemberRoles} from "./assets/member-account-access.mjs?v=20261203-members1";
 import {readAnswerStream} from './assets/grace-answer-stream.mjs';
 import {recoveryIntent,recoveryRedirect,cleanRecoveryUrl,observePasswordRecovery} from "./assets/password-recovery.mjs?v=20261116-recovery1";

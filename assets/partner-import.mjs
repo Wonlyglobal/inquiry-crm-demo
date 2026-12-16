@@ -59,3 +59,22 @@ export function showPartnerResults(root,rows,{saved=false,download,initial='' }=
  };
  render();
 }
+
+// Local repair only. Never treat a spreadsheet row number as an opportunity ID.
+export function partnerRepairRows(rows,formula=()=>false){
+ if(partnerHeader(rows))return null;
+ const titles=fields.title.map(header),companies=fields.company.map(header);
+ const i=rows.slice(0,20).findIndex(row=>row.some(v=>titles.includes(header(v)))&&row.some(v=>companies.includes(header(v))));
+ if(i<0)return null;
+ const source=rows.map((row,n)=>[n===i?'商机编号':'',...row]);
+ const data=partnerRows(source,'',(r,c)=>c>0&&formula(r,c-1));
+ return [['商机编号','项目名称','合作方'],...data.map(r=>['',r.title,r.company])];
+}
+export function partnerRepairWorkbook(X,rows){
+ const sheet=X.utils.aoa_to_sheet(rows);
+ sheet['!cols']=[{wch:18},{wch:44},{wch:40}];
+ sheet['!autofilter']={ref:sheet['!ref']};
+ const book=X.utils.book_new();
+ X.utils.book_append_sheet(book,sheet,'合作方补录');
+ return X.write(book,{bookType:'xlsx',type:'array'});
+}

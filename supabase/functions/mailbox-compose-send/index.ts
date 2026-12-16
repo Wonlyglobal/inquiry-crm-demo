@@ -50,6 +50,13 @@ Deno.serve(withReadOnlyGuard(async req=>{if(req.method==="OPTIONS")return new Re
   const attachments=[...rawAttachments.map(decodeAttachment),...await Promise.all(materialAssetIds.map((assetId:string)=>loadMaterialAttachment(assetId,user.id)))];
   if(attachments.reduce((sum,item)=>sum+item.content.length,0)>50*1024*1024)throw new Error("普通附件总大小不能超过 50MB");
   if(!validEmail(to)||cc.some((item:string)=>!validEmail(item))||!subject||!body)throw new Error("收件人、主题或正文格式不正确");
+  const leadId=clean(input.lead_id,100)||null;
+  if(leadId){
+    const {data,error}=await userClient.rpc("personal_sales_lead_detail",{target_id:leadId,history_offset:0});
+    const lead=data?.lead;
+    if(error||lead?.id!==leadId||lead.sales_id!==user.id||clean(lead.email,320).toLowerCase()!==to||
+       (lead.inquiry_id||null)!==inquiryId)throw new Error("线索归属或联系方式已变化，请从线索重新打开写邮件");
+  }
   let messageKind="standalone";
   if(inquiryId){
     const {data:inquiry,error}=await userClient.from("inquiries").select("id,owner_id").eq("id",inquiryId).single();if(error||!inquiry)throw new Error("无权访问关联询盘");if(inquiry.owner_id!==user.id&&!["owner","sales_manager"].includes(caller.role))throw new Error("只能发送本人负责询盘的邮件");
@@ -86,7 +93,7 @@ Deno.serve(withReadOnlyGuard(async req=>{if(req.method==="OPTIONS")return new Re
   if(input.track===true){
     if(cc.length||/[,;<>:"\\()\[\]]/.test(to))throw new Error("仅支持单一收件人追踪");
     const {links,pixel_hash,content}=await decorateMail(body,url+"/functions/v1/mail-event/",sha256);
-    const {data:row,error}=await admin.from("mail_engagement").insert({sender:user.id,connection_id:connection.id,from_address:connection.email,inquiry_id:inquiryId||null,subject,recipient:to,pixel_hash,links}).select("id").single();
+    const {data:row,error}=await admin.from("mail_engagement").insert({sender:user.id,source_lead_id:leadId,connection_id:connection.id,from_address:connection.email,inquiry_id:inquiryId||null,subject,recipient:to,pixel_hash,links}).select("id").single();
     if(error||!row)throw new Error("追踪初始化失败，邮件未发送");
     trackingId=row.id;
     outgoing=content;

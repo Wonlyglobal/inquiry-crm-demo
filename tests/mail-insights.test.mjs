@@ -1,0 +1,63 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {insights} from '../assets/mail-insights.mjs';
+import {composeTracking,showTrackingLeads} from '../assets/tracking-leads.mjs';
+const ctx={available:true,inquiry:{id:'i'},ownEmails:['me@example.org'],customerEmails:['customer@example.org']};
+function mail(id,body_text,out=false){
+ return {id,body_text,inquiry_id:'i',association_status:'matched',at:'2026-01-0'+id,
+   direction:out?'outbound':'inbound',sender_email:out?ctx.ownEmails[0]:ctx.customerEmails[0],recipient_emails:out?ctx.customerEmails:ctx.ownEmails};
+}
+test('separate requests, commitments and possible responses',()=>{
+ const rows=[mail(1,'Please send a quote and samples.'),mail(2,'We will send the quotation tomorrow.',true),mail(3,'Quotation attached.',true)];
+ const items=insights(rows,ctx);
+ assert.equal(items[0].title,'样品');
+ assert.equal(items[0].reply,undefined);
+ assert.equal(items[1].commitment.id,2);
+ assert.equal(items[1].reply.id,3);
+ rows.push(mail(4,'请重新报价'));
+ assert.equal(insights(rows,ctx).find(x=>x.title==='报价').reply,undefined);
+});
+test('skip uncertain sources and quoted history',()=>{
+ const row=mail(1,'Please quote');
+ for(const changes of [{historical:true},{sender_email:'other'},{inquiry_id:'j'},{at:'2099-01-01'},{subject:'Fwd: test'},{body_truncated:true},{body_text:'Thanks\n> Please quote'},{body_text:'无需报价'}])
+   assert.deepEqual(insights([{...row,...changes}],ctx),[]);
+ assert.deepEqual(insights([row],{...ctx,available:false}),[]);
+});
+test('customer intent, objection, exact milestone',()=>{
+ const items=insights([mail(1,'价格太高。准备下单。项目状态：已送样')],ctx);
+ assert.deepEqual(items.map(x=>x.title),['价格异议','采购意向','客户提及节点 · 锅里 / 已送样']);
+});
+test('one-off choice survives CC and scheduling, next compose defaults on',()=>{
+ const [box,cc,schedule,to]=Array.from({length:4},()=>Object.assign(new EventTarget(),{value:''}));
+ const choice=composeTracking(box,{},cc,schedule,to);
+ choice.reset();
+ assert.equal(box.checked,true);
+ for(const field of [cc,schedule,to]){
+   field.value='a,b';field.dispatchEvent(new Event('input'));
+   assert.equal(box.disabled,true);assert.equal(box.checked,false);
+   field.value='';field.dispatchEvent(new Event('change'));
+   assert.equal(box.checked,true);
+ }
+ box.checked=false;box.dispatchEvent(new Event('change'));
+ schedule.value='2026';choice.sync();schedule.value='';
+ assert.equal(choice.sync(),false);
+ choice.reset();assert.equal(box.checked,true);
+});
+test('ambiguous and missing matches and unavailable RPC remain distinct',async()=>{
+ const slots=[{},{}],host={isConnected:true,querySelectorAll:()=>slots},rows=[{id:'a'},{id:'b'}];
+ await showTrackingLeads(host,{rpc:async()=>({data:[{tracking_id:'b',basis:'multiple'}]})},rows);
+ assert.match(slots[0].textContent,/未匹配/);assert.match(slots[1].textContent,/待核对/);
+ await showTrackingLeads(host,{rpc:async()=>{throw Error()}},rows);
+ assert.match(slots[0].textContent,/暂时无法/);
+});
+
+import {leadMailHtml} from '../assets/personal-lead-workflow.mjs';
+test('lead outreach counts distinct messages and highlights a late reply without interpreting clicks as intent',()=>{
+ const rows=[{subject:'<img>',sent_at:'2026-04-02',opens:5,clicks:3,basis:'direct'},
+ {subject:'B',sent_at:'2026-04-01',opens:0,clicks:0,last_reply:'2026-04-03',basis:'email'}];
+ const html=leadMailHtml(rows);
+ assert.match(html,/有打开 1 封 · 有点击 1 封 · 有直接回复 1 封/);
+ assert.match(html,/较早邮件有新回复/);
+ assert.match(html,/&lt;img&gt;/);
+ assert.match(leadMailHtml([]),/暂无可明确关联/);
+});

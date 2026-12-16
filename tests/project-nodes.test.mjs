@@ -105,3 +105,12 @@ test('actual XLSX audit names and Beijing times are distinct, never mapped or gu
  mapping.fill('company',14,19);
  assert.deepEqual(prepareTableImport(matrix,mapping),prepareTableImport(old));
 });
+test('customer header stays dark while all text, amount and timestamp rows use the same white fill',()=>{
+ const source={trace:'test',records:{opportunities:['a','b'].map(id=>({id,company:'公司',project_name:'工程',estimated_amount:30,created_at:'2026-12-15T16:01:02Z'}))}};
+ const b=X.read(companyExportXlsx(source,'customer'),{type:'array',cellStyles:true});
+ const sheet=b.Sheets[b.SheetNames[0]];
+ for(const col of ['A','B','J','Q','V']){
+  assert.equal(sheet[col+'1'].s.fgColor.rgb,'1C473A');
+  for(const row of [2,3])assert.equal(sheet[col+row].s.fgColor.rgb,'FFFFFF');
+ }
+});

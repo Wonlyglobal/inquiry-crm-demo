@@ -23,3 +23,11 @@ test('signature precedes quote without double signoff',()=>{
  assert.equal(signed,'Hello\n\n'+signature+q);
  assert.equal(withSignature(signed,signature),signed);
 });
+import {signatureContact} from '../assets/mail-notes.mjs';
+test('same-name sales address is a contact only, not a change of sender',()=>{
+ const sender='rep@wonlyglobal.com',alt='rep@sales.wonlyglobal.com';
+ assert.equal(signatureContact('Email: '+alt,sender).contact,alt);
+ assert.equal(signatureContact(sender,alt).contact,sender);
+ assert.ok(signatureContact('other@sales.wonlyglobal.com',sender).error);
+ assert.ok(signatureContact('rep@sales.wonlyglobal.com.example.org',sender).error);
+});

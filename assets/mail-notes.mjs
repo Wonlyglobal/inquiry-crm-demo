@@ -1,3 +1,10 @@
+export function signatureContact(text,address){
+ const contacts=(text.match(/[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/gi)||[]).map(x=>x.toLowerCase());
+ const sender=address.toLowerCase().trim();
+ const identity=value=>value.replace(/@sales\.wonlyglobal\.com$/,'@wonlyglobal.com');
+ if(contacts.some(x=>identity(x)!==identity(sender)))return {error:'请使用发件邮箱或同名的公司主邮箱、sales 邮箱'};
+ return {contact:contacts.find(x=>x!==sender)||''};
+}
 const divider=/\n\s*-{10,}\s*原始邮件\s*-{10,}/;
 export function repeatedSignature(rows,address){
  const seen=new Map();
@@ -32,7 +39,7 @@ export function mailNotes(client,$,tracking,getAI,setAI,resetAttachments=()=>{})
  <details><summary style="cursor:pointer">导入或修改阿里签名</summary>
  <p>在阿里邮箱签名预览中复制文字，粘贴到这里。自动配上 WONLY 标志。阿里修改后请重新导入。</p>
  <textarea maxlength="1800" class="input" rows="6" aria-label="签名文字"></textarea>
- <button type="button" data-save>保存并默认使用</button> <button type="button" data-clear>恢复自动识别</button></details>
+ <p data-feedback role="status"></p><button type="button" style="background:#111;color:white;border:0;border-radius:8px;padding:9px 14px" data-save>保存并默认使用</button> <button type="button" style="background:white;color:#111;border:1px solid #ccc;border-radius:8px;padding:9px 14px" data-clear>恢复自动识别</button></details>
  <label><input type="checkbox" checked style="accent-color:black"> 本封使用签名</label>`;
  field('body').parentElement.after(panel);
  const q=s=>panel.querySelector(s), status=document.createElement('div');
@@ -47,6 +54,9 @@ export function mailNotes(client,$,tracking,getAI,setAI,resetAttachments=()=>{})
  }
  function paint(s,text,source){
   if(state!==s)return;
+  q('[data-feedback]').textContent='';
+  const contact=signatureContact(text,s.address).contact;
+  if(contact)source+=' · 签名联系邮箱 '+contact;
   s.signature=text;q('textarea').value=text;q('[data-source]').textContent=source;
   const view=q('[data-preview]');view.replaceChildren();
   if(text){
@@ -127,18 +137,33 @@ export function mailNotes(client,$,tracking,getAI,setAI,resetAttachments=()=>{})
  async function saveSignature(clear){
   const s=state,text=q('textarea').value.trim();
   if(!s||s.loading)return;
-  const emails=text.match(/[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/gi)||[];
-  if(!clear&&emails.some(e=>e.toLowerCase()!==s.address.toLowerCase()))return void(q('[data-source]').textContent='签名中的邮箱与当前发件邮箱不一致');
-  if(!clear&&(!text||text.length>1800||/[<>]/.test(text)))return void(q('[data-source]').textContent='请粘贴纯文字签名');
+  const feedback=q('[data-feedback]');
+  const {error}=signatureContact(text,s.address);
+  if(!clear&&error){feedback.textContent=error;return}
+  if(!clear&&(!text||text.length>1800||/[<>]/.test(text)||text.includes('原始邮件'))){feedback.textContent='请粘贴纯文字签名';return}
+  s.saving=true;
+  feedback.textContent='正在保存…';
+  for(const el of panel.querySelectorAll('button,textarea'))el.disabled=true;
   try{
-   await rpc(s,'signature',clear?'delete':'save',clear?null:{text});
+   if(await rpc(s,'signature',clear?'delete':'save',clear?null:{text})!==true)throw Error();
+   const stored=await rpc(s,'signature');
+   if(clear?stored!=null:stored?.text!==text)throw Error();
    if(state!==s)return;
    if(clear)await start(s.key,false);
-   else paint(s,text,'已保存 · '+s.address);
+   else {q('input').checked=true;paint(s,text,'已保存并默认使用 · '+s.address)}
    q('details').open=false;
-  }catch{q('[data-source]').textContent='签名保存失败'}
+  }catch{if(state===s)feedback.textContent='签名未能确认保存，请重试'}
+  finally{s.saving=false;for(const el of panel.querySelectorAll('button,textarea'))el.disabled=false}
  }
  q('[data-save]').onclick=()=>saveSignature(false);
  q('[data-clear]').onclick=()=>saveSignature(true);
- return {start,changed,persist,signature:()=>q('input').checked?state?.signature||'':'',loading:()=>state?.loading};
+ function checkSignature(){
+  if(!state||state.loading||state.saving||from.value!==state.box)return '请等待发件邮箱和签名加载完成';
+  if(q('input').checked&&q('textarea').value.trim()!==state.signature){
+   q('details').open=true;q('textarea').focus();
+   return '签名有未保存的修改，请先保存，或取消勾选本封使用签名';
+  }
+  return '';
+ }
+ return {start,changed,persist,checkSignature,signature:()=>q('input').checked?state?.signature||'':'',loading:()=>state?.loading};
 }

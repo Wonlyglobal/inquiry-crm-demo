@@ -4185,7 +4185,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
       $("#detail-events").onclick=()=>{if(currentInquiry?.id)showEngagement(currentInquiry.id)};
       import {showTrackingLeads,composeTracking} from "./assets/tracking-leads.mjs?v=channels1";
       const trackingChoice=composeTracking($("#mail-track"),$("#mail-track-caption"),$("#mail-compose-cc"),$("#mail-compose-scheduled-at"),$("#mail-compose-to"));
-      import {mailNotes,withSignature} from "./assets/mail-notes.mjs";
+      import {mailNotes,withSignature,signatureContact} from "./assets/mail-notes.mjs?v=20261216-contact1";
       const composeNotes=mailNotes(supabase,$,trackingChoice,()=>mailAiDraftId,value=>{mailAiDraftId=value;mailFactCheckState=null;renderMailFactCheck()},()=>{$("#mail-compose-files").value="";selectedMaterialAttachments=[];renderSelectedMaterialAttachments();updateMailAttachmentSummary()});
       async function openMailComposer(message=null,lead=null,quotation=false){
         const {data:sendBoxes,error:sendBoxError}=await supabase.from("mailbox_connections").select("id,email,status").eq("user_id",profile.id).eq("mailbox_kind","personal").eq("status","connected").order("created_at");
@@ -10791,7 +10791,9 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         }
         const files=[...($("#mail-compose-files").files||[])],totalBytes=files.reduce((sum,file)=>sum+file.size,0)+selectedMaterialAttachments.reduce((sum,item)=>sum+Number(item.sizeBytes||0),0);if(files.length+selectedMaterialAttachments.length>MAIL_ATTACHMENT_COUNT_LIMIT)return toast("阿里邮箱普通附件最多 100 个");if(totalBytes>MAIL_ATTACHMENT_LIMIT_BYTES)return toast("普通附件总大小不能超过 50MB，请压缩或改用超大附件/下载链接");
         const scheduledValue=$("#mail-compose-scheduled-at").value,scheduledAt=scheduledValue?new Date(scheduledValue):null;
-        if(composeNotes.loading())return toast("请等待发件邮箱和签名加载完成");
+        const issue=composeNotes.checkSignature();
+        if(issue)return toast(issue);
+        const senderBox=$("#mail-compose-from").value,senderEmail=$("#mail-compose-from").selectedOptions[0].textContent.trim();
         const signature=composeNotes.signature(),signedBody=withSignature(body,signature);
         const track=trackingChoice.sync();
         if(scheduledAt&&Number.isNaN(scheduledAt.getTime()))return toast("定时发送时间无效");
@@ -10801,8 +10803,10 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         if(scheduledAt&&mailAiDraftId)return toast("AI 草稿暂不支持定时发送；事实检查通过后请立即发送，避免到期时依据已变更。");
         const factCheck=await runMailFactCheck({silent:true});
         if(mailAiDraftId&&!factCheck.ok){const message=factCheck.verdict==="block"?"AI 草稿包含无依据的高风险事实或承诺，已禁止发送。请按检查建议修改后重新检查。":"AI 草稿尚未完成有效事实检查，暂不能发送。";return toast(message)}
-        const attachmentCount=files.length+selectedMaterialAttachments.length,factWarning=mailAiDraftId&&factCheck.verdict==="warning"?"\n\n事实检查：有一般性待复核项，请确认已人工核对。":"",confirmation=(scheduledAt?`确认安排在 ${fmtDate(scheduledAt.toISOString())} 发送给 ${to}？\n\n主题：${subject}`:`确认从 ${profile.email} 发送邮件给 ${to}？\n\n主题：${subject}${attachmentCount?`\n附件：${attachmentCount} 个`:""}`)+factWarning;
-        if(!await appConfirm(confirmation+"\n签名 · "+(signature?"已附加":"未附加")+"\n互动追踪 · "+(track?"已开启":"未开启"),{title:scheduledAt?"确认定时发送":"发送邮件",confirmText:scheduledAt?"确认安排":"确认发送"}))return;
+        const attachmentCount=files.length+selectedMaterialAttachments.length,factWarning=mailAiDraftId&&factCheck.verdict==="warning"?"\n\n事实检查：有一般性待复核项，请确认已人工核对。":"",confirmation=(scheduledAt?`确认安排在 ${fmtDate(scheduledAt.toISOString())} 从 ${senderEmail} 发送给 ${to}？\n\n主题：${subject}`:`确认从 ${senderEmail} 发送邮件给 ${to}？\n\n主题：${subject}${attachmentCount?`\n附件：${attachmentCount} 个`:""}`)+factWarning;
+        const contact=signatureContact(signature,senderEmail).contact;
+        if(!await appConfirm(confirmation+"\n签名 · "+(signature?"已附加":"未附加")+(contact?"\n签名联系邮箱 · "+contact:"")+"\n互动追踪 · "+(track?"已开启":"未开启"),{title:scheduledAt?"确认定时发送":"发送邮件",confirmText:scheduledAt?"确认安排":"确认发送"}))return;
+        if(senderBox!==$("#mail-compose-from").value||composeNotes.checkSignature()||signature!==composeNotes.signature())return toast("发件邮箱或签名已变化，请重新确认");
         const button=$("#send-mail-compose");button.disabled=true;button.textContent="发送中…";
         if(scheduledAt){
           const ccList=$("#mail-compose-cc").value.split(/[,;，；]/).map(value=>value.trim().toLowerCase()).filter(Boolean);
@@ -10811,7 +10815,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
           await composeNotes.persist(true);$("#mail-compose-modal").classList.add("hidden");mailboxFolder="scheduled";$$('#mailbox-folder-tabs [data-mailbox-folder]').forEach(item=>item.classList.toggle("active",item.dataset.mailboxFolder==="scheduled"));toast("定时邮件已保存，发送前可在“定时发送”中取消");return loadModule("mailbox");
         }
         let attachments=[];try{attachments=await Promise.all(files.map(async file=>({name:file.name,type:file.type,base64:await attachmentBase64(file)})))}catch(readError){button.disabled=false;button.textContent="发送";return toast("附件准备失败："+(readError.message||readError))}
-        const {data,error}=await supabase.functions.invoke("mailbox-compose-send",{body:{track,signature,lead_id:$("#mail-compose-to").dataset.leadId||null,mailbox_connection_id:$("#mail-compose-from").value,to,cc:$("#mail-compose-cc").value.trim(),subject,body,inquiry_id:$("#mail-compose-inquiry").value||null,quotation_id:$("#mail-compose-quotation").value||null,in_reply_to:$("#mail-compose-reply-id").value||null,ai_draft_id:mailAiDraftId,fact_check_id:mailFactCheckState?.suggestionId||null,attachments,material_asset_ids:selectedMaterialAttachments.map(item=>item.id)}});
+        const {data,error}=await supabase.functions.invoke("mailbox-compose-send",{body:{track,signature,lead_id:$("#mail-compose-to").dataset.leadId||null,mailbox_connection_id:senderBox,to,cc:$("#mail-compose-cc").value.trim(),subject,body,inquiry_id:$("#mail-compose-inquiry").value||null,quotation_id:$("#mail-compose-quotation").value||null,in_reply_to:$("#mail-compose-reply-id").value||null,ai_draft_id:mailAiDraftId,fact_check_id:mailFactCheckState?.suggestionId||null,attachments,material_asset_ids:selectedMaterialAttachments.map(item=>item.id)}});
         button.disabled=false;button.textContent="发送";
         if(error||data?.error)return toast("邮件发送失败："+(data?.error||error?.message));
         await composeNotes.persist(true);$("#mail-compose-modal").classList.add("hidden");toast(data?.warnings?.length?`邮件已发送；${data.warnings.join("；")}`:"邮件已发送，正在同步到已发送和客户沟通记录");setTimeout(()=>loadModule(activeModuleView==="quotes"?"quotes":"mailbox"),5000);

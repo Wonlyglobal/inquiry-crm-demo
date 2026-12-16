@@ -117,4 +117,74 @@ assert.match((await partnerPreview([sample(2)])).rows[0].reason,/关联/);
 await actor(3);await assert.rejects(partnerPreview(entries));
 await actor(1);await assert.rejects(download(receipt.batch_id,'view'));
 console.log('Partner supplement: grouped collisions, shared company, stale plan, replay, immutable receipt and rollback passed');
-console.log('Customer import SQL: 1509 synthetic rows, exact grant/revocation/read-only-role ACL, immutable history/file/row downloads, cross-user rejection, stale plan, duplicate reuse, no ownership or delivery, full audit rollback passed');await db.close();
+console.log('Customer import SQL: 1509 synthetic rows, exact grant/revocation/read-only-role ACL, immutable history/file/row downloads, cross-user rejection, stale plan, duplicate reuse, no ownership or delivery, full audit rollback passed');
+
+// A fresh export of both import modes must round-trip the 15 milestones.
+const migration=name=>fs.readFileSync(new URL('../supabase/migrations/'+name+'.sql',import.meta.url),'utf8');
+await db.exec(migration('20261210180000_sales_customer_table_import'));
+await db.exec(migration('20261112130000_company_export_summary_links'));
+const snapshot=migration('20261112141000_company_export_lead_estimate');
+await db.exec(snapshot.slice(snapshot.indexOf('CREATE OR REPLACE FUNCTION private.company_export_snapshot')));
+await db.exec('alter table public.inquiries add column created_at timestamptz default now();alter table public.companies add column created_at timestamptz default now();alter table public.contacts add column created_at timestamptz default now()');
+await db.exec(`create type public.inquiry_status as enum ('received','pending_assignment');
+ alter table public.inquiries add column primary_source text,add column first_contact_due_at timestamptz;
+ create table public.inquiry_marketing_touches(inquiry_id uuid,touch_at timestamptz,channel text,evidence_note text,is_primary boolean,created_by uuid);`);
+await db.exec(migration('20260922190000_multichannel_customer_opportunity'));
+await db.exec(migration('20260922203000_safe_customer_csv_import'));
+await db.exec(migration('20261216110000_project_milestones'));
+const importer=migration('20261210180000_sales_customer_table_import').match(/actor.id not in \('([0-9a-f-]+)'/)[1],target='00000000-0000-0000-0000-000000000003';
+await db.exec(`insert into public.profiles(id,role) values('${importer}','marketing');
+ insert into private.customer_table_import_grants(profile_id,reason) values('${importer}','模拟导入项目节点验证');
+ select set_config('test.uid','${importer}',false);`);
+const {milestones,projectNode}=await import('../assets/project-nodes.mjs');
+const {companyExportXlsx}=await import('../assets/company-export-workbook.mjs');
+const {prepareTableImport}=await import('../assets/customer-table-import.mjs');
+const X=(await import('node:module')).createRequire(import.meta.url)('../assets/vendor/xlsx-0.20.3.full.min.js');
+const wrong=[{...row('Invalid Node'),project_status:'received'}];
+assert.equal((await preview(wrong)).rows[0].status,'error');
+await assert.rejects(preview([{...row(),status:'won'}]));
+await assert.rejects(preview([{...row(),project_type:'锅里'}]));
+const delivery=async()=>(await db.query('select count(*)::int n from public.test_delivery')).rows[0].n;
+const baseline=await delivery();
+for(const sales of [false,true]){
+ const samples=milestones.map((status,i)=>({...row('Milestone '+sales+' '+i),row_number:i+2,email:'',title:'工程'+i,project_status:status}));
+ samples.push({...row('Classic '+sales),row_number:17,title:'旧版工程',email:''});
+ const payload=JSON.stringify(samples);
+ const plan=sales?(await db.query('select public.preview_sales_customer_import($1,$2) p',[payload,target])).rows[0].p:await preview(samples);
+ assert.ok(plan.rows.every(x=>x.status==='new'),JSON.stringify(plan.rows.filter(x=>x.status!=='new').map(x=>x.reason)));
+ const buf=Buffer.from('fixture '+sales);
+ const args=[payload,'synthetic.xlsx',crypto.createHash('sha256').update(buf).digest('hex'),buf.toString('base64'),plan.plan_hash];
+ const result=(await db.query(sales?'select public.commit_sales_customer_import($1,$2,$3,$4,$5,$6) p':'select public.commit_customer_table_import($1,$2,$3,$4,$5) p',sales?[...args,target]:args)).rows[0].p;
+ assert.equal(result.created_count,16);
+ const ids=result.rows.map(r=>r.inquiry_id);
+ const records=(await db.query("select private.company_export_snapshot(array['opportunities','contacts','customers'],null,null) r")).rows[0].r;
+ records.opportunities=records.opportunities.filter(x=>ids.includes(x.id));
+ assert.equal(records.opportunities.length,16);
+ for(const r of records.opportunities){
+  assert.equal(r.status,sales?'received':'pending_assignment');assert.equal(r.owner_id,sales?target:null);
+  assert.equal(r.validity,'pending');assert.equal(r.project_status,samples[ids.indexOf(r.id)].project_status??null);
+ }
+ records.customers=records.customers.filter(c=>records.opportunities.some(o=>c.id===o.company_id));
+ records.contacts=records.contacts.filter(c=>records.opportunities.some(o=>c.id===o.contact_id));
+ const book=X.read(companyExportXlsx({records,trace:'test'},'customer'),{type:'array'});
+ const matrix=X.utils.sheet_to_json(book.Sheets[book.SheetNames[0]],{header:1,raw:false,defval:''});
+ assert.equal(matrix.length,17);
+ const parsed=prepareTableImport(matrix);
+ assert.deepEqual(parsed.errors,[]);
+ for(const s of samples){
+  const r=parsed.rows.find(x=>x.title===s.title);
+  assert.equal(r.company,s.company);assert.equal(r.demand,s.demand);assert.equal(r.project_status,s.project_status);
+  assert.equal(r.raw.类型,projectNode(s.project_status)?.type||'');
+ }
+}
+assert.equal(await delivery(),baseline);
+console.log('Ordinary and sales imports: all 15 nodes and classic blank, snapshots and XLSX verified, no extra delivery');
+await actor(3);
+const selfImport=(status,filename='example.xlsx')=>db.query('select public.import_customer_opportunities($1,$2) r',[
+ JSON.stringify([{...row('Example Project'),email:'',phone:'+123000001',project_status:status,title:'Self service project'}]),filename]);
+assert.equal((await selfImport('已签合同')).rows[0].r.created_count,1);
+assert.equal((await selfImport('未中标','example.csv')).rows[0].r.deduplicated_count,1);
+await assert.rejects(selfImport('未中标','example.xlsm'));
+assert.deepEqual((await db.query("select project_status from public.inquiries where title='Self service project'")).rows,[{project_status:'已签合同'}]);
+console.log('Self-service import: XLSX and CSV, no changes to duplicates');
+await db.close();

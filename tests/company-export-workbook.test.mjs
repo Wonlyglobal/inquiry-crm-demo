@@ -11,7 +11,7 @@ test('compact 22-column grid stays uniform with long multiline descriptions',()=
  const demand='项目需求\n'+'完整保留'.repeat(120);
  const files=unzip(companyExportXlsx({trace:'test',records:{opportunities:[{id:'1',company:'示例',demand_summary:demand},{id:'2',company:'短名称'}]}},'customer'));
  const sheet=files.get('xl/worksheets/sheet1.xml'),styles=files.get('xl/styles.xml');
- assert.deepEqual([...sheet.matchAll(/<row r="\d+" ht="(\d+)"/g)].map(m=>m[1]),['28','22','22']);
+ assert.deepEqual([...sheet.matchAll(/<row r="\d+" ht="(\d+)"/g)].map(m=>m[1]),['24','19','19']);
  assert.ok(sheet.includes(demand));
  assert.match(sheet,/topLeftCell="C2"/);
  assert.match(sheet,/autoFilter ref="A1:V3"/);

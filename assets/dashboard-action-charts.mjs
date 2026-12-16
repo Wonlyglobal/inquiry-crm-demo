@@ -11,7 +11,7 @@ import {countryView} from './country-view.mjs?v=20261130-2';
 const day = v => new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(v));
 const ms=v=>v&&Number.isFinite(Date.parse(v))?Date.parse(v):null;
 const open=r=>!['won','lost'].includes(r.status)&&r.validity!=='invalid'&&!r.archived_at&&!r.merged_into_id&&!r.excluded_from_dashboard;
-const stages={pending_assignment:'待分配',received:'收到询盘',qualified:'有效询盘',contacted:'已联系',quoted:'已报价',sample_sent:'已寄样',negotiating:'谈判',won:'成交',lost:'丢单'};
+const stages={pending_assignment:'待分配',received:'已登记',qualified:'有效询盘',contacted:'已联系',quoted:'已报价',sample_sent:'已寄样',negotiating:'谈判',won:'成交',lost:'丢单'};
 const originName=o=>({official:'官方询盘',personal:'个人商机',lead:'未转化潜客'}[o]||'来源待核对');
 export function buildActionCharts({inquiries=[],origins=new Map(),profiles=[],history=[],leads=[],scope={},now=Date.now()}){
  const allowed=new Set(profiles.filter(p=>p.active!==false&&(!scope.team||p.team===scope.team)&&(!scope.sales||p.id===scope.sales)).map(p=>p.id));

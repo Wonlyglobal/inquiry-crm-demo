@@ -1962,7 +1962,7 @@
           <div class="leaderboards current-dashboard-block" id="dashboard-leaderboards" data-dashboard-widget="leaderboards"></div>
           <div class="dashboard-grid current-dashboard-block" data-dashboard-widget="pipeline-risk">
             <section class="dashboard-panel"><div class="panel-title"><b>商机阶段</b><button class="metric-help" data-metric="stage_pipeline">?</button></div><div class="pipeline" id="pipeline">
-              <div class="stage"><b data-stage="pending_assignment">0</b><span>待分配</span><small data-stage-time="pending_assignment">暂无记录</small></div><div class="stage"><b data-stage="received">0</b><span>收到询盘</span><small data-stage-time="received">暂无记录</small></div><div class="stage"><b data-stage="qualified">0</b><span>有效询盘</span><small data-stage-time="qualified">暂无记录</small></div><div class="stage"><b data-stage="contacted">0</b><span>已联系</span><small data-stage-time="contacted">暂无记录</small></div><div class="stage"><b data-stage="quoted">0</b><span>已报价</span><small data-stage-time="quoted">暂无记录</small></div><div class="stage"><b data-stage="sample_sent">0</b><span>已寄样</span><small data-stage-time="sample_sent">暂无记录</small></div><div class="stage"><b data-stage="negotiating">0</b><span>谈判</span><small data-stage-time="negotiating">暂无记录</small></div><div class="stage"><b data-stage="won">0</b><span>成交</span><small data-stage-time="won">暂无记录</small></div><div class="stage"><b data-stage="lost">0</b><span>丢单</span><small data-stage-time="lost">暂无记录</small></div>
+              <div class="stage"><b data-stage="pending_assignment">0</b><span>待分配</span><small data-stage-time="pending_assignment">暂无记录</small></div><div class="stage"><b data-stage="received">0</b><span>已登记</span><small data-stage-time="received">暂无记录</small></div><div class="stage"><b data-stage="qualified">0</b><span>有效询盘</span><small data-stage-time="qualified">暂无记录</small></div><div class="stage"><b data-stage="contacted">0</b><span>已联系</span><small data-stage-time="contacted">暂无记录</small></div><div class="stage"><b data-stage="quoted">0</b><span>已报价</span><small data-stage-time="quoted">暂无记录</small></div><div class="stage"><b data-stage="sample_sent">0</b><span>已寄样</span><small data-stage-time="sample_sent">暂无记录</small></div><div class="stage"><b data-stage="negotiating">0</b><span>谈判</span><small data-stage-time="negotiating">暂无记录</small></div><div class="stage"><b data-stage="won">0</b><span>成交</span><small data-stage-time="won">暂无记录</small></div><div class="stage"><b data-stage="lost">0</b><span>丢单</span><small data-stage-time="lost">暂无记录</small></div>
             </div></section>
             <section class="dashboard-panel"><div class="panel-title"><b>风险与待办</b><button class="metric-help" data-metric="risk_alerts">?</button></div><div id="dashboard-alerts" class="alert-list"></div></section>
           </div>
@@ -2511,7 +2511,7 @@
             <div class="field"><label>国家/地区</label><input id="detail-smart-country" class="input" /></div>
             <div class="field"><label>姓名</label><input id="detail-smart-name" class="input" /></div>
             <div class="field"><label>职称</label><input id="detail-smart-title" class="input" /></div>
-            <div class="field"><label>项目名</label><input id="detail-smart-project" class="input" /></div>
+            <div class="field"><label>项目名</label><input id="detail-smart-project" class="input" /><small id="project-node-caption"></small></div>
           </div>
           <div class="field"><label>需求</label><textarea id="detail-smart-demand" class="input" rows="4"></textarea></div>
           <div class="field"><label>补充/修改原因（选填）</label><input id="detail-smart-reason" class="input" placeholder="可填写补充或修改说明" /></div>
@@ -2768,7 +2768,7 @@
               <label>当前阶段</label
               ><select id="detail-status" class="input">
                 <option value="pending_assignment">待分配</option>
-                <option value="received">收到询盘</option>
+                <option value="received">已登记</option>
                 <option value="qualified">有效询盘</option>
                 <option value="contacted">已联系</option>
                 <option value="quoted">已报价</option>
@@ -2905,7 +2905,8 @@
     </script>
     <script type="module">
       import {inquiryOwnerName} from "./assets/inquiry-external-owner.mjs?v=20261207-external1";
-      import {mountCustomerTableImport,customerImportRequestAllowed} from "./assets/customer-table-import.mjs?v=20261215-partner2";
+      import {projectNode,projectFields} from './assets/project-nodes.mjs';
+      import {mountCustomerTableImport,customerImportRequestAllowed} from "./assets/customer-table-import.mjs?v=20261216-template";
       import {emptyMemberWorkspace,allowedMemberRoles,memberCreateRequestAllowed,configureMemberRoles} from "./assets/member-account-access.mjs?v=20261203-members1";
 import {readAnswerStream} from './assets/grace-answer-stream.mjs';
 import {recoveryIntent,recoveryRedirect,cleanRecoveryUrl,observePasswordRecovery} from "./assets/password-recovery.mjs?v=20261116-recovery1";
@@ -2953,10 +2954,10 @@ import {recoveryIntent,recoveryRedirect,cleanRecoveryUrl,observePasswordRecovery
       import {inactivityReminder} from './assets/inquiry-inactivity.mjs?v=20261202-1';
       import {followupSource,followupSummaryZh} from './assets/followup-summary-zh.mjs?v=20261201-recorded5';
       import {receiptIndex,ledgerItems} from './assets/dashboard-inquiry-ledger.mjs?v=20261202-coverage1-20261202-compact1';
-      import {mountActionCharts,buildActionCharts} from "./assets/dashboard-action-charts.mjs?v=20261209-owner-dates1";
+      import {mountActionCharts,buildActionCharts} from "./assets/dashboard-action-charts.mjs?v=20261216-nodes";
       import {officialInquiryRows,inquiryOrigins} from './assets/official-inquiries.mjs?v=20261104-directory1';
       import {mountCustomerVisits} from "./assets/customer-visits.mjs?v=20261211-2";
-      import {buildCustomerDirectory,mountCustomerDirectory,customerRecordTitle} from './assets/customer-directory.mjs?v=20261210-pagination1';
+      import {buildCustomerDirectory,mountCustomerDirectory,customerRecordTitle,registrationLabel} from './assets/customer-directory.mjs?v=20261216-template';
       import {createRealtimeClient} from './assets/agent-realtime-client.mjs?v=20261019-connect3';
       import { mountConversation } from './assets/agent-conversation.mjs?v=20261211-new-demand';
       import { crmLiveAnswer } from './assets/agent-crm-live.mjs?v=20261203-question-scope1';
@@ -3186,7 +3187,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
       }
       const statusNames = {
         pending_assignment: "待分配",
-        received: "收到询盘",
+        received: "已登记",
         qualified: "有效询盘",
         contacted: "已联系",
         quoted: "已报价",
@@ -3200,6 +3201,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         if(inquiry.invalid_review_status==="pending")return "无效申请审核中";
         if(inquiry.validity==="pending")return "待确认有效性";
         if(inquiry.validity==="valid"&&!inquiry.owner_id&&!inquiry.external_owner_name&&!['won','lost'].includes(inquiry.status))return "待主管分配";
+        if(inquiry.status==='received')return registrationLabel(inquiry.recordOrigin);
         return statusNames[inquiry.status]||inquiry.status||"—";
       }
       const sourceNames = { email:"企业邮箱",manual:"手工录入（待补充渠道）",website:"官网表单",whatsapp:"WhatsApp",wechat:"微信",phone:"电话",social_media:"社媒",offline_visit:"线下拜访",dealer_referral:"经销商转介绍",customer_referral:"客户转介绍",internal_referral:"部门 / 团队转介绍",google_ads:"Google Ads",meta_ads:"Meta Ads",linkedin:"LinkedIn",exhibition:"展会",outbound:"销售自主开发",referral:"经销商/客户转介绍",other:"其他" };
@@ -3436,7 +3438,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         $("#app").classList.remove("hidden");
         $("#ai-assistant-open").classList.remove("hidden");
         $("#user-name").textContent = profile.full_name;
-        void import('./assets/company-export-ui.mjs?v=20261215-project1').then(({mountCompanyExportButton})=>mountCompanyExportButton({client:supabase,anchor:$('#customer-import'),openModal:openDashboardModal,escapeHtml:esc,saveFile:(filename,text)=>{const url=URL.createObjectURL(new Blob([text],{type:filename.endsWith('.xlsx')?'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet':'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}})).catch(()=>{});
+        void import('./assets/company-export-ui.mjs?v=20261216-template').then(({mountCompanyExportButton})=>mountCompanyExportButton({client:supabase,anchor:$('#customer-import'),openModal:openDashboardModal,escapeHtml:esc,saveFile:(filename,text)=>{const url=URL.createObjectURL(new Blob([text],{type:filename.endsWith('.xlsx')?'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet':'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}})).catch(()=>{});
         $("#user-role").textContent = (profile.job_title || roleNames[profile.role] || profile.role) + (crmReadOnly ? " · 市场部只读" : "");
         applyReadOnlyControls();
         setMemberAvatar($("#avatar"), profile, "王");
@@ -3687,7 +3689,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         "询盘主题":["询盘主题","客户需求或邮件主题的简要标题；不代表系统已确认需求真实性。"],
         "国家/地区":["目标国家/地区","根据客户邮件、公司资料或人工确认记录；自动识别结果允许补充和纠错，但保留审计记录。"],
         "来源":["主来源","销售或市场确认的主要获客来源。MVP 中主来源获得 100% 成交归因，多触点另行保留。"],
-        "阶段":["商机阶段","先独立确认有效性；确认有效后进入待分配→收到询盘→有效询盘→已联系→已报价→已寄样→谈判→成交/丢单。待确认和无效询盘不进入销售流水线；进入时间精确到秒并保留历史。"],
+        "阶段":["商机阶段","先独立确认有效性；确认有效后进入待分配→已登记→有效询盘→已联系→已报价→已寄样→谈判→成交/丢单。待确认和无效询盘不进入销售流水线；进入时间精确到秒并保留历史。"],
         "有效性":["询盘有效性","有效：联系方式可信、需求与门锁业务相关，且有明确产品、数量或项目并符合目标市场；无效必须记录原因。"],
         "创建时间":["创建时间","询盘首次进入 CRM 的系统时间。邮件询盘同时保留原始收件时间，后续修改不覆盖创建时间。"]
       };
@@ -5390,7 +5392,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
           const inquiryResult=await loadModuleRowsPaged(inquiryQuery);if(inquiryResult.error)query=Promise.resolve(inquiryResult);else{const inquiries=inquiryResult.data||[],ids=inquiries.map(item=>item.id),[samplesResult,ordersResult]=ids.length?await Promise.all([loadModuleRowsPaged((from,to)=>supabase.from("sample_shipments").select("id,inquiry_id,status,updated_at").in("inquiry_id",ids).range(from,to)),loadModuleRowsPaged((from,to)=>supabase.from("sales_orders").select("id,inquiry_id,status,total_amount,currency,expected_delivery_at,updated_at").in("inquiry_id",ids).range(from,to))]):[{data:[],error:null},{data:[],error:null}];const relatedError=samplesResult.error||ordersResult.error;if(relatedError)query=Promise.resolve({data:null,error:relatedError});else{const samples=samplesResult.data||[],orders=ordersResult.data||[];query=Promise.resolve({data:inquiries.map(item=>({...item,samples:samples.filter(row=>row.inquiry_id===item.id),orders:orders.filter(row=>row.inquiry_id===item.id)})),error:null});columns=["询盘","客户","国家/地区","商机阶段","样品","订单","当前履约状态","预计交付","操作"];mapper=item=>{const company=Array.isArray(item.companies)?item.companies[0]:item.companies,activeOrder=item.orders.find(order=>!["completed","cancelled"].includes(order.status))||item.orders[0],sampleStatus=item.samples[0]?.status,fulfillmentStatus=activeOrder?orderStatusNames[activeOrder.status]||activeOrder.status:sampleStatus?sampleStatusNames[sampleStatus]||sampleStatus:"待登记";return{id:item.id,fulfillmentInquiry:item,meta:{risk:activeOrder?.expected_delivery_at&&new Date(activeOrder.expected_delivery_at)<new Date()&&!['delivered','completed'].includes(activeOrder.status)},cells:[`#${String(item.inquiry_no||"").padStart(6,"0")} · ${item.title}`,company?.name||"—",displayCountry(item.target_country),displayInquiryStage(item),`${item.samples.length} 条`,`${item.orders.length} 条`,fulfillmentStatus,activeOrder?.expected_delivery_at?fmtDate(activeOrder.expected_delivery_at):"—"],actions:[{label:"管理履约",onClick:()=>openFulfillmentManager(item)}]}};clickable=true;}}
         } else if(view==="customers"){
           try{
-            const inquiryResult=await loadModuleRowsPaged((from,to)=>supabase.from("inquiries").select("id,inquiry_no,title,status,validity,source,owner_id,external_owner_name,company_id,contact_id,target_country,product_category,created_at,updated_at,next_follow_up_at,archived_at,merged_into_id,excluded_from_dashboard,companies(id,name,domain,country,company_type)").not("company_id","is",null).is("archived_at",null).eq("excluded_from_dashboard",false).order("updated_at",{ascending:false}).order("id",{ascending:true}).range(from,to));
+            const inquiryResult=await loadModuleRowsPaged((from,to)=>supabase.from("inquiries").select("id,inquiry_no,title,status,validity,source,owner_id,external_owner_name,company_id,contact_id,target_country,product_category,project_name,created_at,updated_at,next_follow_up_at,archived_at,merged_into_id,excluded_from_dashboard,companies(id,name,domain,country,company_type)").not("company_id","is",null).is("archived_at",null).eq("excluded_from_dashboard",false).order("updated_at",{ascending:false}).order("id",{ascending:true}).range(from,to));
             if(inquiryResult.error)throw inquiryResult.error;
             const inquiries=inquiryResult.data||[],owned=inquiries.filter(i=>!i.merged_into_id),contactIds=[...new Set(owned.map(i=>i.contact_id).filter(Boolean))],ownerIds=[...new Set(owned.map(i=>i.owner_id).filter(Boolean))],inquiryIds=owned.map(i=>i.id);
             const current=()=>loadVersion===moduleLoadVersion&&activeModuleView===view;
@@ -5568,8 +5570,8 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
           clickable = true;
         } else if (view === "legacy-projects") {
           query = (async()=>{const pageSize=500,all=[];for(let from=0;;from+=pageSize){const result=await supabase.from("legacy_engineering_projects").select("legacy_project_id,country,partner_name,partner_province,partner_city,customer_type,project_name,product_type,funnel_bucket,factory_price_amount,contract_no,contract_quantity,contract_amount_wan,website,project_status,next_milestone_at,project_total_quantity,lead_source,follow_up_status,contact_name,contact_details,contact_title,lost_reason,lost_reason_description,legacy_owner_name,legacy_creator_name,source_created_at,legacy_modifier_name,source_updated_at,department").order("legacy_project_id",{ascending:false}).range(from,from+pageSize-1);if(result.error)return result;all.push(...(result.data||[]));if((result.data||[]).length<pageSize)return {data:all,error:null}}})();
-          columns = ["旧 ID", "国家/地区", "合作方", "项目名称", "产品", "分类", "项目状态", "负责人", "下一节点", "合同金额（万元）", "操作"];
-          mapper = (x) => ({ cells: [x.legacy_project_id, x.country, x.partner_name, x.project_name, x.product_type, x.funnel_bucket, x.project_status, x.legacy_owner_name === "石舒" ? "石奕舒" : x.legacy_owner_name, x.next_milestone_at || "—", x.contract_amount_wan ?? "—"], actions: [{ label: "查看", onClick: () => openLegacyProject(x) }] });
+          columns = ["旧 ID", "国家/地区", "合作方", "项目名称", "产品", "类型", "项目状态", "负责人", "下一节点", "合同金额（万元）", "操作"];
+          mapper = (x) => ({ cells: [x.legacy_project_id, x.country, x.partner_name, x.project_name, x.product_type, projectNode(x.project_status)?.type||"待核实", projectNode(x.project_status)?.status||x.project_status, x.legacy_owner_name === "石舒" ? "石奕舒" : x.legacy_owner_name, x.next_milestone_at || "—", x.contract_amount_wan ?? "—"], actions: [{ label: "查看", onClick: () => openLegacyProject(x) }] });
         } else if(delegatedMemberSettings) {
           query=(async()=>{const result=await loadMemberCreationWorkspace();return {data:result.data.can_create?result.data.members:[],error:result.error||(!result.data.can_create?{message:"新增成员授权已失效"}:null)}})();
           columns=["姓名","公司邮箱","职称","部门","角色","状态"];
@@ -5916,7 +5918,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         const amount = rows.reduce((sum, x) => sum + (Number(x.contract_amount_wan) || 0), 0);
         const now = new Date(), next30 = new Date(now.getTime() + 30 * 86400000);
         const upcoming = rows.filter(x => x.next_milestone_at && new Date(x.next_milestone_at) >= new Date(now.toDateString()) && new Date(x.next_milestone_at) <= next30).length;
-        const active = rows.filter(x => !/未中标|已竣工|已验收|已收质保金/.test(x.project_status || "")).length;
+        const active = rows.filter(x => !/未中标|已竣工|已验收|质保金全收/.test(x.project_status || "")).length;
         const items = [["历史项目", rows.length.toLocaleString("zh-CN")], ["合作方", partners.toLocaleString("zh-CN")], ["在推进项目", active.toLocaleString("zh-CN")], ["未来 30 天节点", upcoming.toLocaleString("zh-CN")], ["合同总额（万元）", amount.toLocaleString("zh-CN", { maximumFractionDigits: 2 })]];
         $("#module-insights").innerHTML = items.map(([label,value]) => `<div class="module-insight"><span>${label}</span><b>${value}</b></div>`).join("");
         $("#module-insights").classList.remove("hidden");
@@ -6136,7 +6138,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
       }
       function openLegacyProject(project) {
         const normalizedOwner = project.legacy_owner_name === "石舒" ? "石奕舒" : project.legacy_owner_name;
-        const fields = [["旧系统 ID",project.legacy_project_id],["国家/地区",project.country],["合作方",project.partner_name],["省份 / 城市",[project.partner_province,project.partner_city].filter(Boolean).join(" / ")],["客户类型",project.customer_type],["项目名称",project.project_name],["产品类型",project.product_type],["原系统分类",project.funnel_bucket],["项目状态",project.project_status],["预计下一节点",project.next_milestone_at],["工程总数量",project.project_total_quantity],["合同号",project.contract_no],["合同数量",project.contract_quantity],["合同金额（人民币万元）",project.contract_amount_wan],["工程信息来源",project.lead_source],["负责人",normalizedOwner],["部门",project.department],["联系人",project.contact_name],["联系人职务",project.contact_title],["联系方式",project.contact_details],["跟进情况",project.follow_up_status],["未中标原因",project.lost_reason],["原因描述",project.lost_reason_description],["创建人 / 时间",[project.legacy_creator_name,project.source_created_at ? fmtDate(project.source_created_at) : null].filter(Boolean).join(" · ")],["修改人 / 时间",[project.legacy_modifier_name,project.source_updated_at ? fmtDate(project.source_updated_at) : null].filter(Boolean).join(" · ")]];
+        const fields = [["旧系统 ID",project.legacy_project_id],["国家/地区",project.country],["合作方",project.partner_name],["省份 / 城市",[project.partner_province,project.partner_city].filter(Boolean).join(" / ")],["客户类型",project.customer_type],["项目名称",project.project_name],["产品类型",project.product_type],["类型",projectNode(project.project_status)?.type||"待核实"],["项目状态",projectNode(project.project_status)?.status||project.project_status],["原系统分类",project.funnel_bucket],["预计下一节点",project.next_milestone_at],["工程总数量",project.project_total_quantity],["合同号",project.contract_no],["合同数量",project.contract_quantity],["合同金额（人民币万元）",project.contract_amount_wan],["工程信息来源",project.lead_source],["负责人",normalizedOwner],["部门",project.department],["联系人",project.contact_name],["联系人职务",project.contact_title],["联系方式",project.contact_details],["跟进情况",project.follow_up_status],["未中标原因",project.lost_reason],["原因描述",project.lost_reason_description],["创建人 / 时间",[project.legacy_creator_name,project.source_created_at ? fmtDate(project.source_created_at) : null].filter(Boolean).join(" · ")],["修改人 / 时间",[project.legacy_modifier_name,project.source_updated_at ? fmtDate(project.source_updated_at) : null].filter(Boolean).join(" · ")]];
         let website = "";
         if (project.website && !/^无$/i.test(project.website)) { try { const url = new URL(/^https?:\/\//i.test(project.website) ? project.website : `https://${project.website}`); website = `<a href="${esc(url.href)}" target="_blank" rel="noopener noreferrer">${esc(project.website)} ↗</a>`; } catch {} }
         openDashboardModal(`历史工程 #${project.legacy_project_id} · ${project.partner_name || project.project_name || "项目详情"}`, `<div class="legacy-detail-grid">${fields.map(([label,value]) => `<div class="legacy-detail-item"><span>${esc(label)}</span><div>${value === null || value === undefined || value === "" ? "—" : esc(value)}</div></div>`).join("")}${website ? `<div class="legacy-detail-item"><span>网站</span><div>${website}</div></div>` : ""}</div><p class="hint" style="margin-top:16px">该记录来自旧 CRM 文件，仅用于历史工程管理，不计入新询盘响应率、成交率和渠道 ROI。</p>`);
@@ -6635,7 +6637,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         const {start,end}=dashboardRange(),team=$("#dashboard-team")?.value||"",sales=$("#dashboard-sales")?.value||"",country=$("#dashboard-country")?.value||"",product=$("#dashboard-product")?.value||"";
         const people=(dashboardState.profiles||[]).filter(p=>(!team||p.team===team)&&(!sales||p.id===sales)),ids=new Set(people.map(p=>p.id));
         const rows=legacy.filter(x=>(!sales&&!team||x.owner_id&&ids.has(x.owner_id))&&(!country||x.country===country)&&(!product||x.product_type===product)&&(!x.source_created_at||inRange(x.source_created_at,start,end)));
-        const partners=new Set(rows.map(x=>(x.partner_name||"").trim().toLowerCase()).filter(Boolean)).size,amount=rows.reduce((s,x)=>s+(Number(x.contract_amount_wan)||0),0),active=rows.filter(x=>!/中标|完成|终止|失败|丢单|未中标/.test(x.project_status||"")).length,upcoming=rows.filter(x=>x.next_milestone_at&&new Date(x.next_milestone_at)>=new Date()&&new Date(x.next_milestone_at)<=new Date(Date.now()+30*86400000)).length;
+        const partners=new Set(rows.map(x=>(x.partner_name||"").trim().toLowerCase()).filter(Boolean)).size,amount=rows.reduce((s,x)=>s+(Number(x.contract_amount_wan)||0),0),active=rows.filter(x=>!/完成|终止|失败|丢单|未中标|质保金全收|已竣工|已验收/.test(x.project_status||"")).length,upcoming=rows.filter(x=>x.next_milestone_at&&new Date(x.next_milestone_at)>=new Date()&&new Date(x.next_milestone_at)<=new Date(Date.now()+30*86400000)).length;
         $("#legacy-dashboard-kpis").innerHTML=[["历史项目",rows.length],["合作方",partners],["在推进项目",active],["未来 30 天节点",upcoming],["合同总额（万元）",amount.toLocaleString("zh-CN",{maximumFractionDigits:2})]].map(([l,v])=>`<div class="card"><div class="kpi-label">${l}</div><div class="kpi-value">${v}</div></div>`).join("");
         const group=(key)=>{const m=new Map();rows.forEach(x=>{const k=(x[key]||"未填写").trim()||"未填写";m.set(k,(m.get(k)||0)+1)});return [...m].sort((a,b)=>b[1]-a[1]);};
         const owners=new Map();rows.forEach(x=>{const k=x.legacy_owner_name||"未填写",v=owners.get(k)||{count:0,amount:0};v.count++;v.amount+=Number(x.contract_amount_wan)||0;owners.set(k,v)});
@@ -7596,7 +7598,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
           if(!extraction.error&&extraction.data?.fields){Object.assign(inquiry,extraction.data.fields);inquiry.emailNeedsReport=extraction.data.report;}
           inquiry.emailNeedsExtractionError=extraction.error?.message||"";
         }
-        currentInquiry = inquiry;pendingMailStageReview=null;
+        currentInquiry = inquiry;currentInquiry.recordOrigin=recordOrigins.get(id);pendingMailStageReview=null;
         void refreshDetailMailReply(inquiry);
         inquiryLeadHistory ||= mountInquiryLeadHistory($('#detail-lead-history'),{rpc:async(name,args)=>{const result=await supabase.rpc(name,args);if(result.error)throw result.error;return result.data}});
         void inquiryLeadHistory.refresh({inquiryId:inquiry.id,ownSales:profile.role==='sales'&&inquiry.owner_id===profile.id});
@@ -7622,6 +7624,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         currentInquiry.lostRequest = lostRequest || null;
         currentInquiry.wonRequest = wonRequest || null;
         $("#detail-title").textContent = customerRecordTitle(inquiry,recordOrigins.get(id));
+        $("#detail-status").querySelector('option[value="received"]').textContent=registrationLabel(recordOrigins.get(id));
         $("#detail-status").value = inquiry.status;
         const owner = $("#detail-owner");
         owner.replaceChildren(new Option("暂未分配", ""));
@@ -7692,6 +7695,8 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         $("#detail-smart-title").value = inquiry.contact_job_title || "";
         $("#detail-smart-demand").value = inquiry.demand_summary || "";
         $("#detail-smart-project").value = inquiry.project_name || "";
+        const node=projectFields(inquiry).node;
+        $("#project-node-caption").textContent=node?("类型："+node.type+" · 项目状态："+node.number+". "+node.status):"项目状态待核实";
         $("#detail-smart-reason").value = "";
         const company = inquiry.companies || {};
         $("#company-identity-candidates")?.remove();
@@ -7929,7 +7934,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         let title="继续维护客户关系",detail="检查最新沟通记录，并设置明确的下次跟进时间。",tab="followup",label="记录跟进",urgent=false,actionDisabled=false;
         if(currentInquiry.validity==="invalid"){title="无效询盘已关闭";detail="相关 SLA、销售跟进和商机预警已停止；如需恢复，主管或市场部可重新标记为待核实。";tab="validity";label="查看判定"}
         else if(currentInquiry.invalid_review_status==="pending"){title="无效申请待主管审核";detail="审核完成前保持原流程，不计入无效询盘统计。";tab="validity";label="查看申请";urgent=["owner","sales_manager"].includes(profile?.role)}
-        else if(!currentInquiry.owner_id&&currentInquiry.validity==="valid"&&profile.role==="marketing"&&currentInquiry.email_intake?.registered_at){title="已提交，等待主管分配";detail=`市场部已于 ${fmtDate(currentInquiry.email_intake.registered_at)} 完成登记；主管选择负责人后，流水线将自动进入“收到询盘”。`;label="等待主管";actionDisabled=true}
+        else if(!currentInquiry.owner_id&&currentInquiry.validity==="valid"&&profile.role==="marketing"&&currentInquiry.email_intake?.registered_at){title="已提交，等待主管分配";detail=`市场部已于 ${fmtDate(currentInquiry.email_intake.registered_at)} 完成登记；主管选择负责人后，流水线将自动进入“已登记”。`;label="等待主管";actionDisabled=true}
         else if(!currentInquiry.owner_id&&currentInquiry.validity==="valid"){title=profile.role==="marketing"?"提交主管分配":"分配询盘负责人";detail=profile.role==="marketing"?"询盘已确认有效，提交后进入主管的待分配池。":"询盘已确认有效，主管应指定负责业务员。";label=profile.role==="marketing"?"去提交":"去分配";urgent=true}
         else if(!currentInquiry.owner_id){title="先确认询盘有效性";detail="待核实询盘不会进入主管分配池。";tab="validity";label="判断有效性";urgent=true}
         else if(currentInquiry.validity==="pending"){title="确认询盘有效性";detail="在独立的有效性判断页签确认结果；判为无效时必须记录原因。";tab="validity";label="判断有效性";urgent=true}

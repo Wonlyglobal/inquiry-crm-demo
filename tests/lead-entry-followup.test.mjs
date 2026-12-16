@@ -25,17 +25,31 @@ test('entry fields follow basic demand and single save uses atomic RPC, without 
 
 import {bindLeadNoteRequirement} from '../assets/lead-entry-followup.mjs';
 test('note requirement follows restored, cleared and reset due times',async()=>{
- const form=new EventTarget(),due=new EventTarget(),note={},label={};
- form.elements={progress_note:note,followup_due:due};
+ const form=new EventTarget(),due=new EventTarget(),note={},label={},choice=new EventTarget(),custom={};
+ form.elements={progress_choice:choice,progress_note:note,followup_due:due};
  form.ownerDocument={defaultView:new EventTarget()};
- form.querySelector=()=>label;
+ form.querySelector=s=>s==='[data-note-label]'?label:custom;
  due.value='2026-12-17T09:00';
  bindLeadNoteRequirement(form);
- assert.equal(note.required,true);assert.doesNotMatch(label.textContent,/选填/);
+ assert.equal(choice.required,true);assert.doesNotMatch(label.textContent,/选填/);
  due.value='';due.dispatchEvent(new Event('input'));
- assert.equal(note.required,false);assert.match(label.textContent,/选填/);
+ assert.equal(choice.required,false);assert.match(label.textContent,/选填/);
  due.value='2026-12-17T09:00';due.dispatchEvent(new Event('change'));
- assert.equal(note.required,true);
+ assert.equal(choice.required,true);
+ choice.value='custom';choice.dispatchEvent(new Event('change'));
+ assert.equal(custom.hidden,false);assert.equal(note.required,true);assert.equal(note.disabled,false);
+ choice.value='尚未联系';choice.dispatchEvent(new Event('change'));
+ assert.equal(custom.hidden,true);assert.equal(note.disabled,true);assert.equal(note.required,false);
  form.dispatchEvent(new Event('reset'));due.value='';await Promise.resolve();
- assert.equal(note.required,false);assert.match(label.textContent,/选填/);
+ assert.equal(choice.required,false);assert.match(label.textContent,/选填/);
+});
+test('preset or custom text is saved without leaking a stale draft or custom marker',()=>{
+ const html=readFileSync(new URL('../sales-leads.html',import.meta.url),'utf8');
+ const options=html.match(/<select name="progress_choice">([\s\S]*?)<\/select>/)[1];
+ assert.match(options,/value="custom"/);
+ for(const [,progress_choice] of options.matchAll(/<option>([^<]+)<\/option>/g))
+  assert.equal(initialLeadFollowup({progress_choice,progress_note:'旧的自定义内容',followup_due:'2026-12-17T09:00'}).note,progress_choice);
+ assert.equal(initialLeadFollowup({progress_choice:'custom',progress_note:' 约好明天回电 '}).note,'约好明天回电');
+ assert.throws(()=>initialLeadFollowup({progress_choice:'custom',progress_note:'    '}));
+ assert.throws(()=>initialLeadFollowup({progress_choice:'',followup_due:'2026-12-17T09:00'}));
 });

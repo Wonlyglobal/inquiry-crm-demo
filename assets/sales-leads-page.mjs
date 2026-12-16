@@ -1,4 +1,4 @@
-import {initialLeadFollowup,bindLeadNoteRequirement} from './lead-entry-followup.mjs?v=20261216-note1';
+import {initialLeadFollowup,bindLeadNoteRequirement} from './lead-entry-followup.mjs?v=20261216-note2';
 import {countryView,countryChoices,compareCountries} from './country-view.mjs?v=20261125-1';
 import {mountPersonalLeadWorkflow} from './personal-lead-workflow.mjs?v=20261208-entry1';
 import {visibleLeadRows,receiptDestination,leadInformationHtml} from './lead-detail-ui.mjs?v=20261204-followup1';

@@ -12,3 +12,17 @@ export function initialLeadFollowup(values){
  return {note,next_due_at};
 }
 export function followupAction(action,due){return String(action||'').trim()||(due?'跟进客户':'')}
+
+export function bindLeadNoteRequirement(form){
+ const {progress_note:note,followup_due:due}=form.elements;
+ const label=form.querySelector('[data-note-label]');
+ function sync(){
+  note.required=Boolean(due.value);
+  label.textContent=note.required?'当前跟进情况 *（已安排下次跟进，至少 4 字）':'当前跟进情况（选填，填写时至少 4 字）';
+ }
+ due.addEventListener('input',sync);
+ due.addEventListener('change',sync);
+ form.addEventListener('reset',()=>queueMicrotask(sync));
+ form.ownerDocument.defaultView.addEventListener('pageshow',sync);
+ sync();
+}

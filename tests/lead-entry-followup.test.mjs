@@ -22,3 +22,20 @@ test('entry fields follow basic demand and single save uses atomic RPC, without 
  const migration=readFileSync(new URL('../supabase/migrations/20261204150000_lead_entry_followup.sql',import.meta.url),'utf8');
  assert.match(migration,/security invoker/);assert.match(migration,/public.record_sales_leads/);assert.match(migration,/public.record_personal_lead_activity/);assert.doesNotMatch(migration,/create policy|alter table|set_config|update private\./);
 });
+
+import {bindLeadNoteRequirement} from '../assets/lead-entry-followup.mjs';
+test('note requirement follows restored, cleared and reset due times',async()=>{
+ const form=new EventTarget(),due=new EventTarget(),note={},label={};
+ form.elements={progress_note:note,followup_due:due};
+ form.ownerDocument={defaultView:new EventTarget()};
+ form.querySelector=()=>label;
+ due.value='2026-12-17T09:00';
+ bindLeadNoteRequirement(form);
+ assert.equal(note.required,true);assert.doesNotMatch(label.textContent,/选填/);
+ due.value='';due.dispatchEvent(new Event('input'));
+ assert.equal(note.required,false);assert.match(label.textContent,/选填/);
+ due.value='2026-12-17T09:00';due.dispatchEvent(new Event('change'));
+ assert.equal(note.required,true);
+ form.dispatchEvent(new Event('reset'));due.value='';await Promise.resolve();
+ assert.equal(note.required,false);assert.match(label.textContent,/选填/);
+});

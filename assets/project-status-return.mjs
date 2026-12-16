@@ -1,5 +1,5 @@
 import {mountWorkbookPicker} from './workbook-picker.mjs';
-import {customerHeaders} from './customer-template.mjs?v=20261216-nodes17';
+import {customerHeaders,inputHeaders} from './customer-template.mjs?v=20261216-template22';
 import {projectNode} from './project-nodes.mjs?v=20261216-nodes17';
 
 const text = x => String(x ?? '').replace(/\r\n?/g,'\n').trim();
@@ -12,16 +12,17 @@ export async function identity(row) {
 }
 export async function readReturns(X,bytes) {
  const book=X.read(bytes,{type:'array',cellFormula:true,cellDates:false,sheetRows:501});
- if(book.SheetNames.length!==1)throw Error('请使用一张工作表的原始 17 列 Excel');
+ if(book.SheetNames.length!==1)throw Error('请使用一张工作表的原始 17 或 22 列 Excel');
  const s=book.Sheets[book.SheetNames[0]];
  const rect=X.utils.decode_range(s['!fullref']||s['!ref']||'A1');
- if(rect.e.r>498||rect.e.c!==16||rect.s.r||rect.s.c)throw Error('需要原表 17 列，最多 498 条商机');
+ const headers=[inputHeaders,customerHeaders].find(h=>h.length===rect.e.c+1);
+ if(rect.e.r>498||!headers||rect.s.r||rect.s.c)throw Error('需要原表 17 或 22 列，最多 498 条商机');
  if(Object.values(s).some(c=>c?.f||c?.F||c?.t==='e'))throw Error('请先移除公式和错误值，保留原表数据');
  const [head,...rows]=X.utils.sheet_to_json(s,{header:1,range:0,defval:'',raw:true,blankrows:true});
- if(customerHeaders.some((key,j)=>text(head?.[j])!==key))throw Error('表头或列顺序不符，请使用原始 17 列文件');
+ if(headers.some((key,j)=>text(head?.[j])!==key))throw Error('表头或列顺序不符，请使用原始 17 或 22 列文件');
  const items=[],lines=[];
  for(const [i,row] of rows.entries()){
-  if(!row.some(v=>text(v)))continue;
+  if(!row.slice(0,inputHeaders.length).some(v=>text(v)))continue;
   const line=i+2,node=projectNode(row[16]),type=text(row[15]);
   if(!node&&text(row[16]))throw Error('第 '+line+' 行项目状态不在 15 个选项中');
   if(node&&type&&type!==node.type)throw Error('第 '+line+' 行类型不符，请清空 P 列或改为'+node.type);
@@ -33,7 +34,7 @@ export async function readReturns(X,bytes) {
 export function mountReturns(root,{client,loadXlsx,afterSave}){
  root.innerHTML=`<div style="display:grid;grid-template-columns:minmax(0,1fr);gap:14px;padding:18px;border:1px solid #dce5df;border-radius:16px;background:white">
  <strong>仅补填项目状态</strong>
- <span>支持本次 498 条总表或按业务员拆分的原表。只填 Q 列，类型自动匹配。前 15 列用于核对原商机，请勿改动。</span>
+ <span>支持本次 498 条总表或按业务员拆分的原表。只填 Q 列，类型自动匹配。前 15 列用于核对原商机，请勿改动。兼容 17 列和 22 列，R–V 列只读，回导时忽略。</span>
  <input type="file" accept=".xlsx">
  <p class="hint">仅处理本次 360 条清单中状态仍为空的商机。不会新建商机、变更阶段、有效性或负责人，也不会发通知。</p>
  <div role="status" aria-live="polite">选择文件后自动核对，确认前不会写入。</div>
@@ -41,7 +42,7 @@ export function mountReturns(root,{client,loadXlsx,afterSave}){
  </div>`;
  const file=root.querySelector('input'),msg=root.querySelector('[role=status]'),box=root.querySelector('[data-results]'),btn=document.createElement('button');
  btn.className='primary';btn.type='button';
- mountWorkbookPicker(file,'17 列 Excel 原表','XLSX');
+ mountWorkbookPicker(file,'17 或 22 列 Excel 原表','XLSX');
  let pending;
  async function request(payload){
   const {data,error}=await client.rpc('return_project_statuses',payload);

@@ -1,3 +1,4 @@
+import {mountWorkbookPicker} from './workbook-picker.mjs';
 import {projectNode,normalizeProjectColumns} from './project-nodes.mjs?v=20261216-nodes17';
 import {partnerHeader,partnerRows,showPartnerResults} from './partner-import.mjs?v=20261215-2';
 import {decodeCustomerCsv} from './customer-csv-reader.mjs';
@@ -147,6 +148,7 @@ export async function mountCustomerTableImport(root,{client,workspace,loadXlsx,o
  let spreadsheet;
  mode.onchange=()=>{if(!isPartner()&&q('[data-sheet]').value===allSheets)q('[data-sheet]').selectedIndex=0;modeUI();if(bytes)refreshMatrix(false);else resetPreview()};
  modeUI();
+ if(!historyOnly)mountWorkbookPicker(q('[data-file]'),'客户表格','XLSX / XLS / CSV');
  q('[data-file]').onchange=async e=>{
   if(busy)return;
   resetPreview();file=e.target.files?.[0];bytes=null;book=null;matrix=[];

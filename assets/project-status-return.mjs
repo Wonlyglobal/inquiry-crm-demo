@@ -1,3 +1,4 @@
+import {mountWorkbookPicker} from './workbook-picker.mjs';
 import {customerHeaders} from './customer-template.mjs?v=20261216-nodes17';
 import {projectNode} from './project-nodes.mjs?v=20261216-nodes17';
 
@@ -30,16 +31,17 @@ export async function readReturns(X,bytes) {
  return {lines,items,file_digest:await digest(bytes)};
 }
 export function mountReturns(root,{client,loadXlsx,afterSave}){
- root.innerHTML=`<div style="display:grid;gap:14px;padding:18px;border:1px solid #dce5df;border-radius:16px;background:white">
+ root.innerHTML=`<div style="display:grid;grid-template-columns:minmax(0,1fr);gap:14px;padding:18px;border:1px solid #dce5df;border-radius:16px;background:white">
  <strong>仅补填项目状态</strong>
  <span>支持本次 498 条总表或按业务员拆分的原表。只填 Q 列，类型自动匹配。前 15 列用于核对原商机，请勿改动。</span>
- <label>选择 17 列 Excel<input class="input" type="file" accept=".xlsx"></label>
+ <input type="file" accept=".xlsx">
  <p class="hint">仅处理本次 360 条清单中状态仍为空的商机。不会新建商机、变更阶段、有效性或负责人，也不会发通知。</p>
  <div role="status" aria-live="polite">选择文件后自动核对，确认前不会写入。</div>
  <div style="max-height:35vh;overflow:auto" data-results hidden></div>
  </div>`;
  const file=root.querySelector('input'),msg=root.querySelector('[role=status]'),box=root.querySelector('[data-results]'),btn=document.createElement('button');
  btn.className='primary';btn.type='button';
+ mountWorkbookPicker(file,'17 列 Excel 原表','XLSX');
  let pending;
  async function request(payload){
   const {data,error}=await client.rpc('return_project_statuses',payload);

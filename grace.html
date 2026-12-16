@@ -2922,7 +2922,7 @@
       import {inquiryOwnerName} from "./assets/inquiry-external-owner.mjs?v=20261207-external1";
       import {customerTemplateXlsx} from './assets/company-export-workbook.mjs?v=20261216-nodes17';
       import {projectNode,normalizeProjectColumns,bindProjectSelector} from './assets/project-nodes.mjs?v=20261216-nodes17';
-      import {mountCustomerTableImport,customerImportRequestAllowed} from "./assets/customer-table-import.mjs?v=20261216-nodes17";
+      import {mountCustomerTableImport,customerImportRequestAllowed} from "./assets/customer-table-import.mjs?v=20261216-picker1";
       import {emptyMemberWorkspace,allowedMemberRoles,memberCreateRequestAllowed,configureMemberRoles} from "./assets/member-account-access.mjs?v=20261203-members1";
 import {readAnswerStream} from './assets/grace-answer-stream.mjs';
 import {recoveryIntent,recoveryRedirect,cleanRecoveryUrl,observePasswordRecovery} from "./assets/password-recovery.mjs?v=20261116-recovery1";
@@ -5075,7 +5075,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
           button.onclick=async()=>{
             button.disabled=true;
             try{
-              const {mountReturns}=await import("./assets/project-status-return.mjs?v=20261216-return2");
+              const {mountReturns}=await import("./assets/project-status-return.mjs?v=20261216-picker1");
               if(!root.isConnected)return;
               openDashboardModal("补填项目状态",'<div id="project-return-panel"></div>');
               mountReturns($("#project-return-panel"),{client:supabase,loadXlsx:loadCustomerImportXlsx,

@@ -5083,7 +5083,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
           button.onclick=async()=>{
             button.disabled=true;
             try{
-              const {mountReturns}=await import("./assets/project-status-return.mjs?v=20261216-return1");
+              const {mountReturns}=await import("./assets/project-status-return.mjs?v=20261216-return2");
               if(!root.isConnected)return;
               openDashboardModal("补填项目状态",'<div id="project-return-panel"></div>');
               mountReturns($("#project-return-panel"),{client:supabase,loadXlsx:loadCustomerImportXlsx,

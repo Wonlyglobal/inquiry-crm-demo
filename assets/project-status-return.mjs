@@ -37,8 +37,9 @@ export function mountReturns(root,{client,loadXlsx,afterSave}){
  <p class="hint">仅处理本次 360 条清单中状态仍为空的商机。不会新建商机、变更阶段、有效性或负责人，也不会发通知。</p>
  <div role="status" aria-live="polite">选择文件后自动核对，确认前不会写入。</div>
  <div style="max-height:35vh;overflow:auto" data-results hidden></div>
- <button type="button" class="primary" hidden>确认补填</button></div>`;
- const file=root.querySelector('input'),msg=root.querySelector('[role=status]'),box=root.querySelector('[data-results]'),btn=root.querySelector('button');
+ </div>`;
+ const file=root.querySelector('input'),msg=root.querySelector('[role=status]'),box=root.querySelector('[data-results]'),btn=document.createElement('button');
+ btn.className='primary';btn.type='button';
  let pending;
  async function request(payload){
   const {data,error}=await client.rpc('return_project_statuses',payload);
@@ -68,7 +69,7 @@ export function mountReturns(root,{client,loadXlsx,afterSave}){
   msg.textContent='共 '+lines.length+' 条 · '+(done?'已补填 '+data.updated:'可补填 '+data.ready)+' 条 · 跳过 '+(lines.length-data.ready)+' 条';
  }
  file.onchange=async()=>{
-  pending=null;btn.hidden=true;box.hidden=true;
+  pending=null;btn.remove();box.hidden=true;
   const f=file.files[0];if(!f)return;
   file.disabled=true;msg.textContent='正在读取 Excel…';
   try{
@@ -79,19 +80,19 @@ export function mountReturns(root,{client,loadXlsx,afterSave}){
    show(lines,data,false);
    if(data.ready){
     pending={lines,payload:{items,file_digest,confirmed_plan:data.plan}};
-    btn.hidden=false;btn.textContent='确认补填 '+data.ready+' 条项目状态';
+    btn.textContent='确认补填 '+data.ready+' 条项目状态';box.after(btn);
    }
-  }catch(e){msg.textContent='未写入。'+e.message}
-  finally{file.disabled=false;file.value=''}
+  }catch(e){file.value='';msg.textContent='未写入。'+e.message}
+  finally{file.disabled=false}
  };
  btn.onclick=async()=>{
   if(!pending)return;
-  const {lines,payload}=pending;pending=null;btn.hidden=true;file.disabled=true;
+  const {lines,payload}=pending;pending=null;btn.remove();file.disabled=true;
   msg.textContent='正在复核并保存项目状态…';
   try{
    const data=await request(payload);show(lines,data,true);
    try{await afterSave()}catch{msg.textContent+='。请刷新客户列表查看。'}
   }catch(e){msg.textContent=e.message+'。请重新选表核对，已填状态不会被覆盖。'}
-  finally{file.disabled=false}
+  finally{file.disabled=false;file.value=''}
  };
 }

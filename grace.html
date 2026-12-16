@@ -1722,7 +1722,7 @@
     <link rel="stylesheet" href="./assets/customer-visits.css?v=20261211-2">
   <link rel="stylesheet" href="assets/crm-inputs.css?v=20261216-bw1">
   <link rel="stylesheet" href="assets/dashboard-action-charts.css?v=owner-dates-20261216">
-  <link rel="stylesheet" href="assets/inquiry-mail-conversation.css?v=20261202-workspace1">
+  <link rel="stylesheet" href="assets/inquiry-mail-conversation.css?v=20261216-insights1">
 </head>
   <body>
     <section id="boot" class="boot-shell">
@@ -2465,7 +2465,7 @@
           <span id="mail-compose-files-summary" role="status" aria-live="polite">未选择附件</span>
           <label><span>选择附件</span><input id="mail-compose-files" aria-describedby="mail-compose-files-summary" type="file" multiple accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.jpg,.jpeg,.png,.webp,.zip,.gz" /></label></div>
           <div class="mail-file-actions"><button id="mail-compress-files" class="secondary" type="button">一键压缩附件</button><button id="mail-select-material" class="secondary" type="button">从物料库选择</button></div><div id="mail-material-attachments" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"></div><small class="hint">与阿里邮箱普通附件默认规则一致。压缩后仍超过 50MB 时，请改用超大附件或安全下载链接。</small></div>
-          <label><input type="checkbox" id="mail-track"> 互动追踪（仅单人立即发送）</label>
+          <label><input type="checkbox" id="mail-track" checked style="accent-color:#111"> 互动追踪（<span id="mail-track-caption">单人立即发送，可取消</span>）</label>
           <small class="hint">确认获准后勾选。90 天内记录图片加载和正文中王力官网 HTTPS 链接的点击。纯文本、附件不追踪。</small>
           <div class="field"><label>定时发送（可选）</label><input id="mail-compose-scheduled-at" class="input" type="datetime-local" /><small class="hint">留空立即发送；可安排 2 分钟后至 30 天内。定时邮件暂不支持附件。</small></div>
           <p class="hint">邮件将从当前登录业务员已连接的阿里邮箱发出，并同步到“已发送”和客户沟通记录。</p>
@@ -2940,7 +2940,7 @@ import {recoveryIntent,recoveryRedirect,cleanRecoveryUrl,observePasswordRecovery
       import {loadBrowserScript} from "./assets/browser-dependency.mjs?v=20261105-local1";
       import {trendPointText,bindTrendTooltips} from "./assets/trend-tooltip.mjs?v=20261125-2";
       import {paintManualNotes} from "./assets/inquiry-note-history.mjs?v=20261202-notes1";
-      import {mountInquiryConversation,historyBackfillQueue} from "./assets/inquiry-mail-conversation.mjs?v=20261202-workspace2";
+      import {mountInquiryConversation,historyBackfillQueue} from "./assets/inquiry-mail-conversation.mjs?v=20261216-insights1";
       import {signalCustomerEmails} from "./assets/mail-pipeline-signals.mjs?v=20261202-concise1";
       import {loadInquiryMailReplies,mailReplyText} from "./assets/inquiry-mail-replies.mjs?v=20261207-history3-external1";
       import {countryView,countryChoices,compareCountries} from "./assets/country-view.mjs?v=20261130-2";
@@ -4045,7 +4045,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         (plan.clarifying_questions||[]).forEach(text=>add("warn","? 待澄清",text));
         (plan.do_not_promise||[]).forEach(text=>add("fail","× 不可承诺",text));
         if(!items.children.length)add("warn","!","未返回结构化建议，请人工核对原始来信");
-        $("[data-apply-send-time]")?.addEventListener("click",()=>{if(!validTime)return;const minimum=new Date(Date.now()+2*60000),maximum=new Date(Date.now()+30*86400000);if(recommended<minimum||recommended>maximum)return toast("建议时间不在可安排的 2 分钟至 30 天范围内，请手工选择");$("#mail-compose-scheduled-at").value=localDateTimeInputValue(recommended.toISOString());toast("已填入建议发送时间，邮件仍需人工确认后提交")});
+        $("[data-apply-send-time]")?.addEventListener("click",()=>{if(!validTime)return;const minimum=new Date(Date.now()+2*60000),maximum=new Date(Date.now()+30*86400000);if(recommended<minimum||recommended>maximum)return toast("建议时间不在可安排的 2 分钟至 30 天范围内，请手工选择");$("#mail-compose-scheduled-at").value=localDateTimeInputValue(recommended.toISOString());trackingChoice.sync();toast("已填入建议发送时间，邮件仍需人工确认后提交")});
       }
       function renderMailFactCheck(){
         const panel=$("#mail-fact-check-panel"),badge=$("#mail-fact-check-badge"),summary=$("#mail-fact-check-summary"),claims=$("#mail-fact-check-claims");
@@ -4149,7 +4149,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
       async function showEngagement(id=null){
         openDashboardModal("我的邮件追踪",'<div id="mail-results" role="status">正在查询…</div>');
         const host=$("#mail-results");
-        let query=supabase.from("mail_engagement").select("subject,recipient,sent_at,opens,clicks,last_open,last_click,last_path");
+        let query=supabase.from("mail_engagement").select("id,subject,recipient,sent_at,opens,clicks,last_open,last_click,last_path");
         if(id)query=query.eq("inquiry_id",id);
         const {data,error}=await query.order("sent_at",{ascending:false}).limit(100);
         if(!host.isConnected)return;
@@ -4158,14 +4158,18 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         host.innerHTML='<button type="button" class="ghost" id="refresh-events">刷新</button> 最近 100 封 · 记录发送后 90 天内的互动<p class="hint">打开代表图片加载，可能受拦截或预加载影响。自动扫描也可能触发点击，请结合回复判断。</p>'+
           (data.map(r=>`<article style="padding:14px 0;border-top:1px solid #ddd;overflow-wrap:anywhere">
             <strong>${esc(r.subject)}</strong> · ${esc(r.recipient)} · ${date(r.sent_at)}
+            <div data-tracking-lead>正在核对客户线索…</div>
             <p>打开 ${r.opens} 次（最近 ${date(r.last_open)}） · 点击 ${r.clicks} 次（最近 ${date(r.last_click)}）</p>
             ${r.clicks?'<b>建议核实回复后跟进</b> · 最近链接 '+esc(r.last_path||""):""}
           </article>`).join("")||"<p>暂无追踪记录。写邮件时勾选互动追踪即可开始。</p>");
         $("#refresh-events").onclick=()=>showEngagement(id);
+        if(data.length)void showTrackingLeads(host,supabase,data);
       }
       $("#mail-events").onclick=()=>showEngagement();
       $("#detail-events").onclick=()=>{if(currentInquiry?.id)showEngagement(currentInquiry.id)};
-      async function openMailComposer(message=null){
+      import {showTrackingLeads,composeTracking} from "./assets/tracking-leads.mjs";
+      const trackingChoice=composeTracking($("#mail-track"),$("#mail-track-caption"),$("#mail-compose-cc"),$("#mail-compose-scheduled-at"),$("#mail-compose-to"));
+      async function openMailComposer(message=null,lead=null){
         const {data:sendBoxes,error:sendBoxError}=await supabase.from("mailbox_connections").select("id,email,status").eq("user_id",profile.id).eq("mailbox_kind","personal").eq("status","connected").order("created_at");
         if(sendBoxError||!sendBoxes?.length)return toast("请先连接本人邮箱");
         const from=$("#mail-compose-from");from.replaceChildren(...sendBoxes.map(b=>new Option(b.email,b.id)));
@@ -4174,21 +4178,23 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         const replying=Boolean(message);
         const replyingInArabic=/[\u0600-\u06ff\u0750-\u077f\u08a0-\u08ff]/u.test(`${message?.subject||""}\n${message?.body_text||""}`);
         mailComposerMessage=message;
-        $("#mail-compose-title").textContent=replying?"回复邮件":"写邮件";
-        $("#mail-compose-inquiry").value=message?.inquiry_id||"";
+        $("#mail-compose-title").textContent=replying?"回复邮件":lead?"写邮件 · "+(lead.company||lead.contact||"客户线索"):"写邮件";
+        $("#mail-compose-to").readOnly=!!lead;
+        $("#mail-compose-to").dataset.leadId=lead?.id||"";
+        $("#mail-compose-inquiry").value=message?.inquiry_id||lead?.inquiry_id||"";
         $("#mail-compose-reply-id").value=message?.message_id||"";
         $("#mail-compose-quotation").value="";
-        $("#mail-compose-to").value=replying?(message.direction==="inbound"?message.sender_email:(message.recipient_emails||[])[0]||""):"";
-        $("#mail-track").checked=false;
+        $("#mail-compose-to").value=replying?(message.direction==="inbound"?message.sender_email:(message.recipient_emails||[])[0]||""):lead?.email?.trim()||"";
         $("#mail-compose-cc").value="";
         $("#mail-compose-subject").value=replying&&message.subject&&!/^re:/i.test(message.subject)?`Re: ${message.subject}`:(message?.subject||"");
         $("#mail-compose-body").value=replying?`\n\n${quotedOriginalMail(message)}`:"";
         $("#mail-compose-files").value="";selectedMaterialAttachments=[];renderSelectedMaterialAttachments();updateMailAttachmentSummary();$("#mail-compose-scheduled-at").value="";$("#mail-template-name").value="";$("#mail-compose-language").value=replyingInArabic?"Arabic":"English";syncMailComposerDirection();$("#mail-ai-instruction").value="";$("#mail-ai-status").classList.add("hidden");mailAiDraftId=null;mailResponsePlan=null;renderMailResponsePlan();mailFactCheckState=null;mailFactCheckRunning=false;renderMailFactCheck();
         ["#mail-ai-reply","#mail-ai-minimum"].forEach(selector=>{$(selector).disabled=!(message?.direction==="inbound"&&message?.inquiry_id);$(selector).title=$(selector).disabled?"只有已关联客户询盘的来信才能生成上下文回复":""});
         const minimum=new Date(Date.now()+2*60000);minimum.setSeconds(0,0);$("#mail-compose-scheduled-at").min=localDateTimeInputValue(minimum.toISOString());
+        trackingChoice.reset();
         await loadMailTemplates();$("#mail-template-select").value="";
         $("#mail-compose-modal").classList.remove("hidden");
-        setTimeout(()=>$(replying?"#mail-compose-body":"#mail-compose-to").focus(),0);
+        setTimeout(()=>$(lead?"#mail-compose-subject":replying?"#mail-compose-body":"#mail-compose-to").focus(),0);
       }
       async function openMailboxMessage(message){
         if(message.direction==="inbound" && !crmReadOnly){
@@ -10763,8 +10769,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         }
         const files=[...($("#mail-compose-files").files||[])],totalBytes=files.reduce((sum,file)=>sum+file.size,0)+selectedMaterialAttachments.reduce((sum,item)=>sum+Number(item.sizeBytes||0),0);if(files.length+selectedMaterialAttachments.length>MAIL_ATTACHMENT_COUNT_LIMIT)return toast("阿里邮箱普通附件最多 100 个");if(totalBytes>MAIL_ATTACHMENT_LIMIT_BYTES)return toast("普通附件总大小不能超过 50MB，请压缩或改用超大附件/下载链接");
         const scheduledValue=$("#mail-compose-scheduled-at").value,scheduledAt=scheduledValue?new Date(scheduledValue):null;
-        const track=$("#mail-track").checked;
-        if(track&&(scheduledAt||$("#mail-compose-cc").value.trim()))return toast("追踪只支持单人立即发送，请取消追踪或移除抄送和定时");
+        const track=trackingChoice.sync();
         if(scheduledAt&&Number.isNaN(scheduledAt.getTime()))return toast("定时发送时间无效");
         if(scheduledAt&&scheduledAt.getTime()<Date.now()+115000)return toast("定时发送至少安排在 2 分钟后");
         if(scheduledAt&&scheduledAt.getTime()>Date.now()+30*86400000)return toast("定时发送最多可安排在 30 天内");
@@ -10773,7 +10778,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         const factCheck=await runMailFactCheck({silent:true});
         if(mailAiDraftId&&!factCheck.ok){const message=factCheck.verdict==="block"?"AI 草稿包含无依据的高风险事实或承诺，已禁止发送。请按检查建议修改后重新检查。":"AI 草稿尚未完成有效事实检查，暂不能发送。";return toast(message)}
         const attachmentCount=files.length+selectedMaterialAttachments.length,factWarning=mailAiDraftId&&factCheck.verdict==="warning"?"\n\n事实检查：有一般性待复核项，请确认已人工核对。":"",confirmation=(scheduledAt?`确认安排在 ${fmtDate(scheduledAt.toISOString())} 发送给 ${to}？\n\n主题：${subject}`:`确认从 ${profile.email} 发送邮件给 ${to}？\n\n主题：${subject}${attachmentCount?`\n附件：${attachmentCount} 个`:""}`)+factWarning;
-        if(!await appConfirm(confirmation,{title:scheduledAt?"确认定时发送":"发送邮件",confirmText:scheduledAt?"确认安排":"确认发送"}))return;
+        if(!await appConfirm(confirmation+"\n互动追踪 · "+(track?"已开启":"未开启"),{title:scheduledAt?"确认定时发送":"发送邮件",confirmText:scheduledAt?"确认安排":"确认发送"}))return;
         const button=$("#send-mail-compose");button.disabled=true;button.textContent="发送中…";
         if(scheduledAt){
           const ccList=$("#mail-compose-cc").value.split(/[,;，；]/).map(value=>value.trim().toLowerCase()).filter(Boolean);
@@ -10782,7 +10787,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
           $("#mail-compose-modal").classList.add("hidden");mailboxFolder="scheduled";$$('#mailbox-folder-tabs [data-mailbox-folder]').forEach(item=>item.classList.toggle("active",item.dataset.mailboxFolder==="scheduled"));toast("定时邮件已保存，发送前可在“定时发送”中取消");return loadModule("mailbox");
         }
         let attachments=[];try{attachments=await Promise.all(files.map(async file=>({name:file.name,type:file.type,base64:await attachmentBase64(file)})))}catch(readError){button.disabled=false;button.textContent="发送";return toast("附件准备失败："+(readError.message||readError))}
-        const {data,error}=await supabase.functions.invoke("mailbox-compose-send",{body:{track,mailbox_connection_id:$("#mail-compose-from").value,to,cc:$("#mail-compose-cc").value.trim(),subject,body,inquiry_id:$("#mail-compose-inquiry").value||null,quotation_id:$("#mail-compose-quotation").value||null,in_reply_to:$("#mail-compose-reply-id").value||null,ai_draft_id:mailAiDraftId,fact_check_id:mailFactCheckState?.suggestionId||null,attachments,material_asset_ids:selectedMaterialAttachments.map(item=>item.id)}});
+        const {data,error}=await supabase.functions.invoke("mailbox-compose-send",{body:{track,lead_id:$("#mail-compose-to").dataset.leadId||null,mailbox_connection_id:$("#mail-compose-from").value,to,cc:$("#mail-compose-cc").value.trim(),subject,body,inquiry_id:$("#mail-compose-inquiry").value||null,quotation_id:$("#mail-compose-quotation").value||null,in_reply_to:$("#mail-compose-reply-id").value||null,ai_draft_id:mailAiDraftId,fact_check_id:mailFactCheckState?.suggestionId||null,attachments,material_asset_ids:selectedMaterialAttachments.map(item=>item.id)}});
         button.disabled=false;button.textContent="发送";
         if(error||data?.error)return toast("邮件发送失败："+(data?.error||error?.message));
         $("#mail-compose-modal").classList.add("hidden");toast(data?.warnings?.length?`邮件已发送；${data.warnings.join("；")}`:"邮件已发送，正在同步到已发送和客户沟通记录");setTimeout(()=>loadModule(activeModuleView==="quotes"?"quotes":"mailbox"),5000);
@@ -11050,6 +11055,17 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
           : "重置链接未完成验证，可能已过期或已使用。请点击忘记密码，重新申请最新邮件链接。";
       }
       if (!sessionReady && !recoveryActive) $("#login").classList.remove("hidden");
+      const composeLead=location.hash.match(/^#compose-lead\/([a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})$/i);
+      if(sessionReady&&composeLead){
+        history.replaceState(null,"",location.pathname+location.search);
+        if(!crmReadOnly&&profile.role==="sales"&&canAccessView("mailbox")){
+          await switchView("mailbox");
+          const {data,error}=await supabase.rpc("personal_sales_lead_detail",{target_id:composeLead[1],history_offset:0});
+          const lead=data?.lead;
+          if(error||lead?.id!==composeLead[1]||lead.sales_id!==profile.id||!lead.email?.trim())toast("未找到本人可发信的线索，请核对联系方式");
+          else await openMailComposer(null,lead);
+        }else toast("仅负责业务员可从本人的线索写邮件");
+      }
       const initialInquiry = location.hash.match(/^#inquiry\/(.+)$/);
       if (sessionReady && !isGraceApp() && initialInquiry)
         await openInquiryDetail(initialInquiry[1]);

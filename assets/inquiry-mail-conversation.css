@@ -8,3 +8,9 @@
 .inquiry-manual-history{margin-top:22px;border-top:1px solid #d6e2dc;padding-top:12px}.inquiry-manual-note{padding:14px 0;border-bottom:1px solid #e4ece7}.inquiry-manual-note small{display:block;margin-top:5px;color:#60756a;font-size:12px}.inquiry-manual-note p,.inquiry-manual-note pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;line-height:1.6}.inquiry-manual-note pre{max-height:300px;overflow:auto}.inquiry-manual-note summary{cursor:pointer;font-size:13px;color:#60756a}#follow-save-status{color:#315b47;font-size:13px}
 
 #detail-stage-editor .field[hidden]{display:none!important}
+[data-mail-insights] details{margin:12px 0;border:1px solid #ccc;border-radius:12px;padding:14px;background:#fff;color:#171717;overflow-wrap:anywhere}
+[data-mail-insights] summary{cursor:pointer;font-weight:700}
+[data-mail-insights] details>div{border-top:1px solid #ddd;padding-top:12px}
+[data-mail-insights] p{color:#444;line-height:1.6;margin:8px 0 12px}
+[data-mail-insights] button{background:white;color:#111;border:1px solid #aaa;border-radius:6px;padding:5px 9px;cursor:pointer}
+[data-mail-insights] button:hover{background:#111;color:white}

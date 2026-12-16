@@ -1,3 +1,4 @@
+import {paintInsights} from './mail-insights.mjs';
 import {splitMailText,detectMailSignals,paintMailSignals} from './mail-pipeline-signals.mjs?v=20261202-concise1';
 export const conversationTime=m=>{const value=m.raw_headers?.date_source==='unavailable'?null:m.raw_headers?.original_date||(m.direction==='outbound'?m.sent_at:m.received_at)|| (m.historical?m.event_at:null);return value&&Number.isFinite(Date.parse(value))?value:''};
 const time=conversationTime;
@@ -48,7 +49,7 @@ export function paintConversation(host,messages,{formatDate=v=>new Date(v).toLoc
 }
 export function mountInquiryConversation(host,{client,role,isCurrent=()=>true,getContext=()=>({}),onReviewSignal=()=>{}}={}){
  let inquiryId=null,offset=0,live=[],history=[],liveMore=true,historyMore=true,sequence=0,busy=false,filter='all',ready=false,loadError=false,partial=false;
- host.innerHTML='<div class="inquiry-conversation-tools"><h4>邮件沟通记录</h4><button type="button" class="ghost" data-conversation-refresh>重新核对</button></div><div class="inquiry-conversation-filters" role="group" aria-label="邮件类型"><button type="button" class="ghost" data-mail-filter="all" aria-pressed="true">全部</button><button type="button" class="ghost" data-mail-filter="customer" aria-pressed="false">客户来信</button><button type="button" class="ghost" data-mail-filter="outbound" aria-pressed="false">我方发件</button><button type="button" class="ghost" data-mail-filter="internal" aria-pressed="false">内部转发</button></div><p data-conversation-status role="status"></p><section data-mail-signals aria-label="邮件进展"></section><div data-conversation-messages></div><button type="button" class="ghost" data-conversation-more>加载更早记录</button>';
+ host.innerHTML='<div class="inquiry-conversation-tools"><h4>邮件沟通记录</h4><button type="button" class="ghost" data-conversation-refresh>重新核对</button></div><div class="inquiry-conversation-filters" role="group" aria-label="邮件类型"><button type="button" class="ghost" data-mail-filter="all" aria-pressed="true">全部</button><button type="button" class="ghost" data-mail-filter="customer" aria-pressed="false">客户来信</button><button type="button" class="ghost" data-mail-filter="outbound" aria-pressed="false">我方发件</button><button type="button" class="ghost" data-mail-filter="internal" aria-pressed="false">内部转发</button></div><p data-conversation-status role="status"></p><section data-mail-insights aria-label="业务判断"></section><section data-mail-signals aria-label="邮件进展"></section><div data-conversation-messages></div><button type="button" class="ghost" data-conversation-more>加载更早记录</button>';
  const $=s=>host.querySelector(s);
  function render(){
   const view=conversationView(mergeConversation(live,history),filter);
@@ -64,7 +65,7 @@ export function mountInquiryConversation(host,{client,role,isCurrent=()=>true,ge
  for(const button of host.querySelectorAll('[data-mail-filter]'))button.onclick=()=>{filter=button.getAttribute('data-mail-filter');render()};
  async function load(reset=false){
   if(busy||!inquiryId)return;busy=true;$('[data-conversation-refresh]').disabled=true;$('[data-conversation-more]').disabled=true;const seq=++sequence,id=inquiryId;
-  if(reset){offset=0;live=[];history=[];ready=false;loadError=false;partial=false;liveMore=historyMore=true;render();$('[data-mail-signals]').replaceChildren()}
+  if(reset){offset=0;live=[];history=[];ready=false;loadError=false;partial=false;liveMore=historyMore=true;render();$('[data-mail-insights]')?.replaceChildren();$('[data-mail-signals]').replaceChildren()}
   $('[data-conversation-status]').textContent='正在读取已授权邮件记录…';
   try{
    if(!['owner','sales_manager','sales'].includes(role))throw Error('邮件沟通内容仅负责人、主管及老板可查看');
@@ -91,11 +92,14 @@ export function mountInquiryConversation(host,{client,role,isCurrent=()=>true,ge
    }catch{signalContext.available=false}
    if(seq!==sequence||!isCurrent(id))return;
    const signals=detectMailSignals(records,signalContext);
-   paintMailSignals($('[data-mail-signals]'),signals,{partial:!!errors||!signalContext.available,loadedCount:records.length,onReview:signal=>onReviewSignal(signal,signalContext),onOpenMessage:messageId=>{
-    if(!isCurrent(id))return;
+   const onOpenMessage=messageId=>{
+    if(seq!==sequence||!isCurrent(id))return;
+    if(filter!=='all'){filter='all';render()}
     const row=[...host.querySelectorAll('[data-conversation-record]')].find(item=>item.getAttribute('data-conversation-record')===String(messageId));
     if(row){row.querySelector('details').open=true;row.scrollIntoView({block:'center',behavior:'smooth'})}
-   }});
+   };
+   paintMailSignals($('[data-mail-signals]'),signals,{partial:!!errors||!signalContext.available,loadedCount:records.length,onReview:signal=>onReviewSignal(signal,signalContext),onOpenMessage});
+   paintInsights($('[data-mail-insights]'),records.map(m=>({...m,at:conversationTime(m)})),signalContext,base.inquiry,!!errors||liveMore||historyMore,onOpenMessage);
    $('[data-conversation-status]').textContent=errors?'部分邮件未加载，请重试':`已加载 ${records.length} 封已关联邮件${liveMore||historyMore?'，更早记录请继续加载':''}`;
    if(!errors)offset+=25;
    $('[data-conversation-more]').hidden=!liveMore&&!historyMore;
@@ -103,7 +107,7 @@ export function mountInquiryConversation(host,{client,role,isCurrent=()=>true,ge
   finally{if(seq===sequence){busy=false;$('[data-conversation-refresh]').disabled=false;$('[data-conversation-more]').disabled=false;}}
  }
  $('[data-conversation-refresh]').onclick=()=>load(true);$('[data-conversation-more]').onclick=()=>load();
- return {open(id){if(id!==inquiryId){inquiryId=id;sequence++;busy=false;filter='all';}return load(true)},clear(){sequence++;inquiryId=null;busy=false;live=[];history=[];ready=false;loadError=false;partial=false;render();$('[data-conversation-messages]').replaceChildren();$('[data-mail-signals]').replaceChildren()}};
+ return {open(id){if(id!==inquiryId){inquiryId=id;sequence++;busy=false;filter='all';}return load(true)},clear(){sequence++;inquiryId=null;busy=false;live=[];history=[];ready=false;loadError=false;partial=false;render();$('[data-conversation-messages]').replaceChildren();$('[data-mail-insights]')?.replaceChildren();$('[data-mail-signals]').replaceChildren()}};
 }
 export function historyBackfillQueue({client,role,actorId,onUpdate=()=>{}}){
  const states=new Map(),entries=new Map(),pending=[];let running=0;

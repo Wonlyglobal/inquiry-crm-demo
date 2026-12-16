@@ -31,6 +31,8 @@ export function mountPersonalLeadWorkflow(host,{rpc,names,onChanged=async()=>{},
   if(!selected)return;const l=selected.lead,panel=$('[data-personal-detail]');panel.hidden=false;
   const draft=drafts.get(l.id)||{note:'',next_action:l.next_action||'',due:beijingInput(l.next_due_at),done:!!l.next_done_at,request_id:crypto.randomUUID()};
   panel.innerHTML=leadInformationHtml(l,{actor:{role:'sales',id:'readonly'},names,sources,stage:l.inquiry_id?'已转为个人商机':'待转化'}).replace('<p>当前为只读查看，跟进及转化由负责业务员完成。</p>','')+`
+  ${/^[^@,;<>\s]+@[^@,;<>\s]+\.[^@,;<>\s]+$/.test(String(l.email||'').trim())?`<a href="/#compose-lead/${encodeURIComponent(l.id)}" target="_blank" rel="noopener noreferrer" style="display:inline-block;background:#111;color:white;padding:10px 18px;border-radius:9px;text-decoration:none;margin:10px 0">写邮件 ↗</a>`:'<p>补齐有效邮箱后可直接写邮件。</p>'}
+  <section data-lead-mail aria-live="polite" style="background:white;color:#171717;border:1px solid #ccc;border-radius:12px;padding:14px;margin:10px 0"></section>
   ${!l.inquiry_id?`<div class="lead-detail-actions"><div class="lead-maintenance-actions" role="group" aria-label="维护客户资料"><button type="button" data-toggle-edit class="button-secondary">修订基础资料</button><button type="button" data-toggle-contact class="button-secondary">补充联系方式</button><button type="button" data-toggle-estimate class="button-secondary">维护预计金额</button></div><div class="lead-conversion-action">${l.email||l.phone?'<button type="button" data-start-convert>转为个人商机</button>':'<span>补齐邮箱或电话后可转商机。</span>'}</div></div>
   <form data-profile-form class="grid" hidden><label>客户名称<input name="company" maxlength="300" value="${esc(l.company)}"></label><label>联系人<input name="contact" maxlength="200" value="${esc(l.contact)}"></label><label>国家/地区<input name="country" required maxlength="300" value="${esc(l.country)}"></label><label class="wide">需求<textarea name="demand" required minlength="4" maxlength="10000">${esc(l.demand)}</textarea></label><p>保留来源、获取日期、实际录入时间及修订记录。</p><button type="submit">保存基础资料</button></form>
   <form data-contact-form class="grid" hidden><label>邮箱<input name="email" type="email" maxlength="320" value="${esc(l.email)}"></label><label>电话/WhatsApp<input name="phone" maxlength="300" value="${esc(l.phone)}"></label><button type="submit">保存联系方式</button></form>
@@ -38,6 +40,7 @@ export function mountPersonalLeadWorkflow(host,{rpc,names,onChanged=async()=>{},
   <div data-convert-review hidden class="lead-convert-review"><p>确认已形成询价或会议等商机后转化，归属本人。保留原线索、来源、录入时间与线索跟进历史；商机私有沟通仍在商机中记录。</p><button type="button" data-confirm-convert>确认转为个人商机</button><button type="button" data-cancel-convert class="button-secondary">暂不转化</button></div>`:''}
   <section data-lead-history><h4>跟进记录（${selected.history_total} 条）</h4><ol class="lead-activity-history">${selected.history.map(e=>`<li><strong>${esc(stamp(e.at))}</strong><p class="lead-long-text">${esc(e.note)}</p>${e.next_action?`<p>下一步：${esc(e.next_action)} · ${esc(stamp(e.next_due_at))} ${e.next_done_at?'已完成':'待完成'}</p>`:''}</li>`).join('')||'<li>尚无线索跟进记录</li>'}</ol><div class="button-group"><button type="button" data-history-prev ${historyOffset===0?'disabled':''}>较新记录</button><span>${selected.history_total?historyOffset+1:0}—${Math.min(historyOffset+50,selected.history_total)} / ${selected.history_total}</span><button type="button" data-history-next ${historyOffset+50>=selected.history_total?'disabled':''}>较早记录</button></div></section>
   <p data-activity-save-status role="status"></p><form data-activity-form><label>当前跟进情况<textarea name="note" required minlength="4" maxlength="2000">${esc(draft.note)}</textarea></label><div class="grid"><label>下一步行动（选填）<input name="next_action" maxlength="1000" value="${esc(draft.next_action)}"></label><label>预计下次跟进时间（北京时间）<input name="due" type="datetime-local" value="${esc(draft.due)}"></label></div><label><input type="checkbox" name="done" ${draft.done?'checked':''}>该行动已完成</label><small>仅填共享跟进摘要，勿填私有邮件、合同或付款资料。</small><div class="button-group"><button type="submit">保存本次跟进</button><button type="button" class="button-secondary" data-discard>放弃未保存跟进</button></div><small data-draft-status>${drafts.has(l.id)?'有未保存跟进':''}</small></form>`;
+  mountLeadMail(panel.querySelector('[data-lead-mail]'),rpc,l.id);
   panel.querySelector('[data-close-lead]').onclick=async()=>{if(!await mayReplace())return;dirtyForms.clear();selected=null;panel.hidden=true};
   for(const kind of ['profile','contact','estimate']){const form=panel.querySelector(`[data-${kind}-form]`);if(!form)continue;panel.querySelector(`[data-toggle-${kind==='profile'?'edit':kind}]`).onclick=()=>{form.hidden=!form.hidden};form.oninput=()=>dirtyForms.add(kind);form.onsubmit=e=>{e.preventDefault();const v=Object.fromEntries(new FormData(form));run(async()=>{if(kind==='profile')await rpc('correct_personal_sales_lead',{target_id:l.id,expected:profileFields(l),changes:v});if(kind==='contact')await rpc('update_sales_lead_contact',{target_id:l.id,email_value:v.email,phone_value:v.phone});if(kind==='estimate'){const errors=estimateIssues(v);if(errors.length)throw Error(errors.join('；'));await rpc('update_sales_lead_estimate',{target_id:l.id,amount_value:v.estimated_amount,currency_value:v.currency})}dirtyForms.delete(kind);await reloadSaved(l.id,'资料已保存，原录入时间不变。')})}}
   const activity=panel.querySelector('[data-activity-form]'),history=panel.querySelector('[data-lead-history]'),saveStatus=panel.querySelector('[data-activity-save-status]');
@@ -53,4 +56,38 @@ export function mountPersonalLeadWorkflow(host,{rpc,names,onChanged=async()=>{},
  async function reloadSaved(id,message){setStatus(message);try{dirtyForms.clear();await refresh();await open(id,0);await onChanged();setStatus(message)}catch(e){setStatus(message+' 回读或周期统计暂未完成，请刷新核对：'+e.message)}}
  $('[data-personal-refresh]').onclick=()=>run(()=>refresh(0));$('[data-personal-search]').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();run(()=>refresh(0))}};$('[data-personal-grade]').onchange=$('[data-personal-state]').onchange=$('[data-personal-country]').onchange=$('[data-personal-sort]').onchange=()=>run(()=>refresh(0));$('[data-personal-prev]').onclick=()=>run(()=>refresh(page.offset-50));$('[data-personal-next]').onclick=()=>run(()=>refresh(page.offset+50));
  return {refresh,open:id=>run(()=>open(id)),render:()=>{},hasUnsaved:()=>drafts.size>0||dirtyForms.size>0};
+}
+
+export function leadMailHtml(rows){
+ const heading='<strong>开发信跟进</strong> <button type="button" data-refresh-mail style="color:#111;background:#fff;border:1px solid #bbb;border-radius:7px;padding:5px 10px">刷新</button>';
+ if(!rows.length)return heading+'<p>暂无可明确关联的追踪邮件。未开启追踪的邮件不会显示在这里。</p>';
+ const count=key=>rows.filter(r=>r[key]).length;
+ const latest=rows[0];
+ const advice=latest.last_reply?'最近一封有直接回复，请查看内容并记录下一步。':
+ rows.some(r=>Date.parse(r.last_reply)>Date.parse(latest.sent_at))?'较早邮件有新回复，先核对往来内容。':
+ latest.clicks?'最近一封有点击记录，可核对客户关注的产品和资料。':'最近一封未见直接回复，请结合约定日期安排跟进。';
+ return heading+`<p>最近追踪 ${rows.length} 封 · 有打开 ${count('opens')} 封 · 有点击 ${count('clicks')} 封 · 有直接回复 ${count('last_reply')} 封</p>
+ <p>${advice}</p>
+ <details><summary style="cursor:pointer">查看逐封记录</summary>${rows.map(r=>`<div style="padding:12px 0;border-top:1px solid #ddd;overflow-wrap:anywhere">
+ <strong>${esc(r.subject||'无主题')}</strong> · ${r.basis==='direct'?'从本线索发起':r.basis==='inquiry'?'商机与邮箱一致':'按邮箱匹配'}
+ <p>发送 ${stamp(r.sent_at)} · 打开 ${Number(r.opens)} 次 · 点击 ${Number(r.clicks)} 次</p>
+ ${r.last_open?'最近打开 '+stamp(r.last_open)+'<br>':''}${r.last_click?'最近点击 '+stamp(r.last_click)+'<br>':''}
+ ${r.last_reply?'最近直接回复 '+stamp(r.last_reply):'未见已同步的直接回复'}</div>`).join('')}</details>
+ <small>最多显示 20 封。打开或点击可能来自预加载或安全扫描，不能据此确认客户意向。</small>`;
+}
+
+function mountLeadMail(host,rpc,id){
+ if(!host)return;
+ async function refresh(){
+  host.textContent='正在核对开发信记录…';
+  try{
+   const rows=await rpc('personal_lead_mail',{target_id:id});
+   if(!host.isConnected)return;
+   host.innerHTML=leadMailHtml(rows);
+  }catch{
+   host.innerHTML='开发信记录暂时无法读取。<button type="button" data-refresh-mail>重试</button>';
+  }
+  host.querySelector('[data-refresh-mail]').onclick=refresh;
+ }
+ void refresh();
 }

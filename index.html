@@ -10756,6 +10756,16 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         event.preventDefault();
         const to=$("#mail-compose-to").value.trim(),subject=$("#mail-compose-subject").value.trim(),body=$("#mail-compose-body").value.trim();
         if(!to||!subject||!body)return toast("请完整填写收件人、主题和正文");
+        for(const selector of ["#mail-compose-subject","#mail-compose-body"]){
+          const field=$(selector);
+          const content=selector==="#mail-compose-body"&&mailComposerMessage?field.value.split(/\n\s*-{10,}\s*原始邮件\s*-{10,}\s*\n/)[0]:field.value;
+          const token=/\{\{\s*[a-z_][a-z_0-9]*\s*\}\}/i.exec(content);
+          if(token){
+            field.focus();
+            field.setSelectionRange(token.index,token.index+token[0].length);
+            return toast("请先填写选中的模板字段，再发送邮件");
+          }
+        }
         const files=[...($("#mail-compose-files").files||[])],totalBytes=files.reduce((sum,file)=>sum+file.size,0)+selectedMaterialAttachments.reduce((sum,item)=>sum+Number(item.sizeBytes||0),0);if(files.length+selectedMaterialAttachments.length>MAIL_ATTACHMENT_COUNT_LIMIT)return toast("阿里邮箱普通附件最多 100 个");if(totalBytes>MAIL_ATTACHMENT_LIMIT_BYTES)return toast("普通附件总大小不能超过 50MB，请压缩或改用超大附件/下载链接");
         const scheduledValue=$("#mail-compose-scheduled-at").value,scheduledAt=scheduledValue?new Date(scheduledValue):null;
         const track=$("#mail-track").checked;

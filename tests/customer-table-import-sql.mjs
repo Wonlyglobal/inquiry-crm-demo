@@ -171,7 +171,7 @@ for(const sales of [false,true]){
  const book=X.read(companyExportXlsx({records,trace:'test'},'customer'),{type:'array'});
  const matrix=X.utils.sheet_to_json(book.Sheets[book.SheetNames[0]],{header:1,raw:false,defval:''});
  assert.equal(matrix.length,17);
- assert.equal(matrix[0].length,22);
+ assert.equal(matrix[0].length,23);assert.deepEqual(matrix[0].slice(0,3),['公司名称','合作方所在城市','工程 / 项目名称（商机标题）']);
  for(const row of records.opportunities)assert.ok('修改人姓名' in row && !('updated_by' in row));
  const parsed=prepareTableImport(matrix);
  assert.deepEqual(parsed.errors,[]);

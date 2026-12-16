@@ -34,15 +34,42 @@ export function withSignature(body,signature){
 export function mailNotes(client,$,tracking,getAI,setAI,resetAttachments=()=>{}){
  const field=k=>$('#mail-compose-'+k), form=field('form'),from=field('from');
  const panel=document.createElement('section');
- panel.style.cssText='background:white;color:#111;padding:14px;border:1px solid #ccc;border-radius:12px;overflow-wrap:anywhere';
- panel.innerHTML=`<strong>邮件签名</strong> <span data-source></span><div data-preview style="white-space:pre-line;margin:10px 0"></div>
- <details><summary style="cursor:pointer">导入或修改阿里签名</summary>
- <p>在阿里邮箱签名预览中复制文字，粘贴到这里。自动配上 WONLY 标志。阿里修改后请重新导入。</p>
- <textarea maxlength="1800" class="input" rows="6" aria-label="签名文字"></textarea>
- <p data-feedback role="status"></p><button type="button" style="background:#111;color:white;border:0;border-radius:8px;padding:9px 14px" data-save>保存并默认使用</button> <button type="button" style="background:white;color:#111;border:1px solid #ccc;border-radius:8px;padding:9px 14px" data-clear>恢复自动识别</button></details>
- <label><input type="checkbox" checked style="accent-color:black"> 本封使用签名</label>`;
+ panel.className='mail-signature';
+ panel.setAttribute('aria-label','邮件签名');
+ panel.innerHTML=`
+ <div class="mail-signature-head">
+  <strong><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="m4 16 12-12a2.83 2.83 0 0 1 4 4L8 20l-5 1zM14 6l4 4m-6 10h9"/></svg>邮件签名</strong>
+  <label>本封使用签名<input type="checkbox" class="crm-switch" checked></label>
+ </div>
+ <div data-source role="status"></div>
+ <div data-preview dir="auto"></div>
+ <details>
+  <summary>导入或修改阿里签名</summary>
+  <div class="mail-signature-editor">
+   <p id="signature-tip">从阿里邮箱复制签名文字即可，系统会添加 WONLY 标志。阿里签名修改后需重新导入。</p>
+   <div class="mail-signature-meta"><label for="signature-text">签名文字</label><span data-count></span></div>
+   <textarea id="signature-text" dir="auto" maxlength="1800" class="input" rows="7" aria-label="签名文字" aria-describedby="signature-tip signature-feedback" placeholder="在这里粘贴签名文字"></textarea>
+   <p id="signature-feedback" data-feedback role="status"></p>
+   <div class="crm-control-actions">
+    <button type="button" class="primary" data-save>保存并默认使用</button>
+    <button type="button" class="secondary" data-clear>恢复自动识别</button>
+   </div>
+  </div>
+ </details>`;
  field('body').parentElement.after(panel);
  const q=s=>panel.querySelector(s), status=document.createElement('div');
+ const editor=q('textarea'),feedback=q('[data-feedback]');
+ function editorFeedback(message='',invalid=false){
+  editor.setAttribute('aria-invalid',String(invalid));
+  feedback.textContent=message;
+  q('[data-count]').textContent=editor.value.length+' / '+editor.maxLength;
+ }
+ editor.addEventListener('input',()=>editorFeedback());
+ function setBusy(busy){
+  panel.setAttribute('aria-busy',String(busy));
+  for(const el of panel.querySelectorAll('button,textarea,input'))el.disabled=busy;
+ }
+ status.className='mail-draft-status';
  status.setAttribute('role','status');
  field('from').parentElement.after(status);
  let state,timer,queue=Promise.resolve();
@@ -54,13 +81,12 @@ export function mailNotes(client,$,tracking,getAI,setAI,resetAttachments=()=>{})
  }
  function paint(s,text,source){
   if(state!==s)return;
-  q('[data-feedback]').textContent='';
   const contact=signatureContact(text,s.address).contact;
   if(contact)source+=' · 签名联系邮箱 '+contact;
-  s.signature=text;q('textarea').value=text;q('[data-source]').textContent=source;
+  s.signature=text;editor.value=text;editorFeedback();q('[data-source]').textContent=source;
   const view=q('[data-preview]');view.replaceChildren();
   if(text){
-   const logo=document.createElement('img');logo.src='./assets/wonly-gold.png';logo.width=152;logo.alt='WONLY';logo.style.display='block';
+   const logo=document.createElement('img');logo.src='./assets/wonly-gold.png';logo.width=152;logo.alt='WONLY';
    view.append(logo,document.createTextNode(text));
   }
  }
@@ -90,6 +116,7 @@ export function mailNotes(client,$,tracking,getAI,setAI,resetAttachments=()=>{})
   queue=queue.then(()=>true);
   const s=state={key,box:from.value,signature:'',address:from.selectedOptions[0].textContent.trim()};
   q('input').checked=true;
+  setBusy(true);
   paint(s,'','正在读取…');status.textContent='';s.loading=true;
   const readSig=async()=>{
    try{
@@ -117,6 +144,7 @@ export function mailNotes(client,$,tracking,getAI,setAI,resetAttachments=()=>{})
    }catch{if(state===s)status.textContent='暂时无法恢复草稿'}
   })()]);
   s.loading=false;
+  if(state===s)setBusy(false);
  }
  from.addEventListener('change',()=>{
   if(!state)return;
@@ -136,24 +164,23 @@ export function mailNotes(client,$,tracking,getAI,setAI,resetAttachments=()=>{})
  });
  async function saveSignature(clear){
   const s=state,text=q('textarea').value.trim();
-  if(!s||s.loading)return;
-  const feedback=q('[data-feedback]');
+  if(!s||s.loading||s.saving)return;
   const {error}=signatureContact(text,s.address);
-  if(!clear&&error){feedback.textContent=error;return}
-  if(!clear&&(!text||text.length>1800||/[<>]/.test(text)||text.includes('原始邮件'))){feedback.textContent='请粘贴纯文字签名';return}
+  if(!clear&&error){editorFeedback(error+'。当前发件邮箱为 '+s.address,true);editor.focus();return}
+  if(!clear&&(!text||text.length>1800||/[<>]/.test(text)||text.includes('原始邮件'))){editorFeedback('请粘贴纯文字签名',true);editor.focus();return}
   s.saving=true;
-  feedback.textContent='正在保存…';
-  for(const el of panel.querySelectorAll('button,textarea'))el.disabled=true;
+  editorFeedback(clear?'正在恢复自动识别…':'正在保存…');
+  setBusy(true);
   try{
    if(await rpc(s,'signature',clear?'delete':'save',clear?null:{text})!==true)throw Error();
    const stored=await rpc(s,'signature');
    if(clear?stored!=null:stored?.text!==text)throw Error();
    if(state!==s)return;
-   if(clear)await start(s.key,false);
+   if(clear){q('details').open=false;await start(s.key,false);return}
    else {q('input').checked=true;paint(s,text,'已保存并默认使用 · '+s.address)}
    q('details').open=false;
-  }catch{if(state===s)feedback.textContent='签名未能确认保存，请重试'}
-  finally{s.saving=false;for(const el of panel.querySelectorAll('button,textarea'))el.disabled=false}
+  }catch{if(state===s)editorFeedback(clear?'未能确认恢复结果，请重试':'签名未能确认保存，请重试')}
+  finally{s.saving=false;if(state===s)setBusy(false)}
  }
  q('[data-save]').onclick=()=>saveSignature(false);
  q('[data-clear]').onclick=()=>saveSignature(true);

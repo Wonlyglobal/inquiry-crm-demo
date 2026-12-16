@@ -86,7 +86,7 @@ Deno.serve(withReadOnlyGuard(async req=>{if(req.method==="OPTIONS")return new Re
   if(input.track===true){
     if(cc.length||/[,;<>:"\\()\[\]]/.test(to))throw new Error("仅支持单一收件人追踪");
     const {links,pixel_hash,content}=await decorateMail(body,url+"/functions/v1/mail-event/",sha256);
-    const {data:row,error}=await admin.from("mail_engagement").insert({sender:user.id,inquiry_id:inquiryId||null,subject,recipient:to,pixel_hash,links}).select("id").single();
+    const {data:row,error}=await admin.from("mail_engagement").insert({sender:user.id,connection_id:connection.id,from_address:connection.email,inquiry_id:inquiryId||null,subject,recipient:to,pixel_hash,links}).select("id").single();
     if(error||!row)throw new Error("追踪初始化失败，邮件未发送");
     trackingId=row.id;
     outgoing=content;
@@ -95,7 +95,7 @@ Deno.serve(withReadOnlyGuard(async req=>{if(req.method==="OPTIONS")return new Re
   const sentAt=new Date().toISOString();let contactPolicyRecorded=messageKind!=="outreach",quotationRecorded=!quotationId;const warnings:string[]=[];
   if(trackingId){
     try {
-      const result=await admin.from("mail_engagement").update({sent_at:sentAt}).eq("id",trackingId).select("id").single();
+      const result=await admin.from("mail_engagement").update({sent_at:sentAt,message_id:sent.messageId||null}).eq("id",trackingId).select("id").single();
       if(result.error)warnings.push("追踪未激活，请勿重复发送");
     }catch{warnings.push("追踪状态未知，请勿重复发送")}
   }

@@ -100,9 +100,9 @@ Deno.serve(withReadOnlyGuard(async req=>{if(req.method==="OPTIONS")return new Re
   const core=append?main:body;
   let trackingId:string|null=null, outgoing=emailHtml(core);
   if(input.track===true){
-    if(cc.length||/[,;<>:"\\()\[\]]/.test(to))throw new Error("仅支持单一收件人追踪");
+    if(/[,;<>:"\\()\[\]]/.test(to))throw new Error("请填写一个主收件人，其他地址放在抄送栏");
     const {links,pixel_hash,content}=await decorateMail(core,url+"/functions/v1/mail-event/",sha256);
-    const {data:row,error}=await admin.from("mail_engagement").insert({sender:user.id,source_lead_id:leadId,connection_id:connection.id,from_address:connection.email,inquiry_id:inquiryId||null,subject,recipient:to,pixel_hash,links}).select("id").single();
+    const {data:row,error}=await admin.from("mail_engagement").insert({sender:user.id,has_cc:cc.length>0,source_lead_id:leadId,connection_id:connection.id,from_address:connection.email,inquiry_id:inquiryId||null,subject,recipient:to,pixel_hash,links}).select("id").single();
     if(error||!row)throw new Error("追踪初始化失败，邮件未发送");
     trackingId=row.id;
     outgoing=content;

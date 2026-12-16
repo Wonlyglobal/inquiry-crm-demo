@@ -34,16 +34,46 @@ const lookup=async()=> (await db.query(`select * from mail_tracking_leads(array[
 const first=await lookup();
 assert.equal(first.length,1);
 assert.equal(first[0].label,'One');
+await db.exec(`reset role;
+create table mail_outbox(created_at timestamptz default now(),id uuid default gen_random_uuid(),sender_user_id uuid,status text,delivery_mode text,inquiry_id uuid,recipient_email text);
+create table mailbox_connections(id uuid,user_id uuid,email text,mailbox_kind text);
+insert into mailbox_connections values('${a}','${a}','me@example.org','personal');
+grant select on mailbox_connections to authenticated;
+alter table email_messages add column subject text,add column cc_emails text[], add column recipient_emails text[],add column sent_at timestamptz,add column message_id text,add column inquiry_id uuid;
+create function public.schedule_mailbox_message_from(uuid,uuid,text,text[],text,text,text,timestamptz,uuid) returns uuid language sql security definer as $$
+insert into public.mail_outbox(sender_user_id,status,delivery_mode,inquiry_id,recipient_email) values(auth.uid(),'pending','scheduled',$2,$3) returning id
+$$;`);
+await db.exec(readFileSync('supabase/migrations/20261216180000_mail_channels.sql','utf8'));
+await db.exec(`insert into email_messages(direction,mailbox_connection_id,sender_email,recipient_emails,sent_at,message_id) values
+('outbound','${a}','me@example.org',array['a@example.org'],now(),'test'),
+('outbound','${a}','me@example.org',array['a@example.org'],now(),'ali');
+set role authenticated`);
+const channels=async()=> (await db.query('select * from personal_lead_mail_channels($1)',[first[0].lead_id])).rows;
+assert.equal((await channels()).length,3);
+await db.exec(`reset role; insert into email_messages(direction,mailbox_connection_id,sender_email,in_reply_to,received_at)
+ values ('inbound','${a}','a@example.org','<ali>',now());set role authenticated`);
+const synced=(await channels()).find(x=>x.basis==='sync'&&x.last_reply);
+assert.ok(synced);
+assert.equal(synced.opens,null);
+assert.equal(synced.clicks,null);
+const schedule=recipient=>db.query("select schedule_mailbox_message_from_tracked($1,null,$2,'{}','test','body',null,now(),null,true,$3)",[a,recipient,first[0].lead_id]);
+await schedule('a@example.org');
+await assert.rejects(schedule('other@example.org'));
+await db.exec('reset role');
+assert.deepEqual((await db.query('select edge_scheduled,track_interactions from mail_outbox')).rows,[{edge_scheduled:true,track_interactions:true}]);
+await db.exec('set role authenticated');
 const timeline=async()=> (await db.query('select * from personal_lead_mail($1)',[first[0].lead_id])).rows;
 await db.exec(`reset role;update mail_engagement set connection_id='${a}',message_id='<test>';
 insert into email_messages values ('inbound','${b}',now(),'a@example.org','test'),('inbound','${a}',now(),'wrong@example.org','test');set role authenticated`);
 assert.equal((await timeline())[0].last_reply,null);
+assert.equal((await channels()).length,2);
 await db.exec(`reset role;insert into email_messages values ('inbound','${a}',now(),'a@example.org','test');set role authenticated`);
 assert.ok((await timeline())[0].last_reply);
 await db.exec('reset role;alter table email_messages enable row level security;set role authenticated');
 assert.equal((await timeline())[0].last_reply,null);
 await db.exec(`reset role; insert into private.sales_leads(sales_id,company,email,recorded_at) values ('${a}','Two','a@example.org',now()-interval '1 day');set role authenticated`);
 assert.deepEqual(await timeline(),[]);
+assert.deepEqual(await channels(),[]);
 assert.deepEqual(await lookup(),[{tracking_id:a,lead_id:null,label:null,recorded:null,basis:'multiple'}]);
 await db.exec(`reset role; update mail_engagement set source_lead_id=(select id from private.sales_leads where company='Two') where id='${a}';set role authenticated`);
 assert.equal((await lookup())[0].basis,'direct');
@@ -53,6 +83,7 @@ assert.equal((await lookup())[0].basis,'inquiry');
 await db.exec('reset role;alter table inquiries enable row level security;set role authenticated');
 assert.deepEqual(await lookup(),[]);
 assert.deepEqual(await timeline(),[]);
+assert.deepEqual(await channels(),[]);
 await db.exec('reset role;set role anon');
 await assert.rejects(lookup);
 await db.close();

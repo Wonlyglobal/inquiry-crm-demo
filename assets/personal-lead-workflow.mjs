@@ -60,20 +60,20 @@ export function mountPersonalLeadWorkflow(host,{rpc,names,onChanged=async()=>{},
 
 export function leadMailHtml(rows){
  const heading='<strong>开发信跟进</strong> <button type="button" data-refresh-mail style="color:#111;background:#fff;border:1px solid #bbb;border-radius:7px;padding:5px 10px">刷新</button>';
- if(!rows.length)return heading+'<p>暂无可明确关联的追踪邮件。未开启追踪的邮件不会显示在这里。</p>';
+ if(!rows.length)return heading+'<p>暂无可明确关联的发信。邮箱对应多条线索时，未指定线索的邮件不会自动归入。</p>';
  const count=key=>rows.filter(r=>r[key]).length;
  const latest=rows[0];
  const advice=latest.last_reply?'最近一封有直接回复，请查看内容并记录下一步。':
  rows.some(r=>Date.parse(r.last_reply)>Date.parse(latest.sent_at))?'较早邮件有新回复，先核对往来内容。':
  latest.clicks?'最近一封有点击记录，可核对客户关注的产品和资料。':'最近一封未见直接回复，请结合约定日期安排跟进。';
- return heading+`<p>最近追踪 ${rows.length} 封 · 有打开 ${count('opens')} 封 · 有点击 ${count('clicks')} 封 · 有直接回复 ${count('last_reply')} 封</p>
+ return heading+`<p>最近发信 ${rows.length} 封 · 可追踪 ${rows.filter(r=>r.opens!=null).length} 封 · 有打开 ${count('opens')} 封 · 有点击 ${count('clicks')} 封 · 有直接回复 ${count('last_reply')} 封</p>
  <p>${advice}</p>
  <details><summary style="cursor:pointer">查看逐封记录</summary>${rows.map(r=>`<div style="padding:12px 0;border-top:1px solid #ddd;overflow-wrap:anywhere">
- <strong>${esc(r.subject||'无主题')}</strong> · ${r.basis==='direct'?'从本线索发起':r.basis==='inquiry'?'商机与邮箱一致':'按邮箱匹配'}
- <p>发送 ${stamp(r.sent_at)} · 打开 ${Number(r.opens)} 次 · 点击 ${Number(r.clicks)} 次</p>
+ <strong>${esc(r.subject||'无主题')}</strong> · ${r.basis==='sync'?'邮箱同步 · 按邮箱匹配':r.basis==='direct'?'从本线索发起':r.basis==='inquiry'?'商机与邮箱一致':'按邮箱匹配'}
+ <p>发送 ${stamp(r.sent_at)} · ${r.opens==null?"无追踪数据":(r.has_cc?"含抄送 · 整封合计 ":"")+"打开 "+Number(r.opens)+" 次 · 点击 "+Number(r.clicks)+" 次"}</p>
  ${r.last_open?'最近打开 '+stamp(r.last_open)+'<br>':''}${r.last_click?'最近点击 '+stamp(r.last_click)+'<br>':''}
  ${r.last_reply?'最近直接回复 '+stamp(r.last_reply):'未见已同步的直接回复'}</div>`).join('')}</details>
- <small>最多显示 20 封。打开或点击可能来自预加载或安全扫描，不能据此确认客户意向。</small>`;
+ <small>最多显示 20 封。含抄送的打开和点击无法区分人员。打开或点击可能来自预加载或安全扫描，不能据此确认客户意向。</small>`;
 }
 
 function mountLeadMail(host,rpc,id){
@@ -81,7 +81,7 @@ function mountLeadMail(host,rpc,id){
  async function refresh(){
   host.textContent='正在核对开发信记录…';
   try{
-   const rows=await rpc('personal_lead_mail',{target_id:id});
+   const rows=await rpc('personal_lead_mail_channels',{target_id:id});
    if(!host.isConnected)return;
    host.innerHTML=leadMailHtml(rows);
   }catch{

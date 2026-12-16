@@ -1,3 +1,4 @@
+import {prepareScheduledTracking,activateTracking} from './scheduled-tracking.mjs';
 import {applyCentralForwardRoute,reconcileCentralForwardRoutes,isCentralMailbox} from './central-forward-routing.mjs';
 import { originalMailTime } from './message-time.mjs';
 import { classifySystemNotice } from './system-notices.mjs';
@@ -123,9 +124,9 @@ async function recordScheduledMarketingContact(job,sentAt){
   });
 }
 
-async function recoverStaleOutboxJobs(){
+async function recoverStaleOutboxJobs(edge=false){
   const cutoff=new Date(Date.now()-10*60000).toISOString();
-  const {data:stale,error}=await db.from('mail_outbox').select('*').eq('status','sending').lte('started_at',cutoff).order('started_at').limit(50);
+  const {data:stale,error}=await db.from('mail_outbox').select('*').eq('edge_scheduled',edge).eq('status','sending').lte('started_at',cutoff).order('started_at').limit(50);
   if(error)throw error;
   for(const job of stale||[]){
     // SMTP delivery may already have succeeded before the worker stopped. Do
@@ -141,16 +142,22 @@ async function recoverStaleOutboxJobs(){
   }
 }
 
-async function processOutbox(){
-  await recoverStaleOutboxJobs();
-  const {data:jobs,error}=await db.from('mail_outbox').select('*').eq('status','pending').lte('next_attempt_at',new Date().toISOString()).order('created_at').limit(20);
+async function processOutbox(edge=false){
+  if(edge)await recoverStaleOutboxJobs(true);else await recoverStaleOutboxJobs();
+  const {data:jobs,error}=await db.from('mail_outbox').select('*').eq('edge_scheduled',edge).eq('status','pending').lte('next_attempt_at',new Date().toISOString()).order('next_attempt_at').limit(edge?1:20);
   if(error)throw error;
   for(const job of jobs||[]){
     const claimedAt=new Date().toISOString();
     const {data:claimed}=await db.from('mail_outbox').update({status:'sending',started_at:claimedAt,attempts:Number(job.attempts||0)+1}).eq('id',job.id).eq('status','pending').select('*').maybeSingle();
     if(!claimed)continue;
+    let accepted=false;
     try{
       const {sender,messageKind}=await validateOutboxSend(job);
+      if(job.source_lead_id){
+        const valid=await db.rpc('scheduled_lead_valid',{job_id:job.id});
+        if(valid.error)throw valid.error;
+        if(valid.data!==true)throw permanentError('定时邮件已取消：线索归属、邮箱或商机已变化');
+      }
       const intakePromise=job.inquiry_id?db.from('email_intake').select('message_id').eq('inquiry_id',job.inquiry_id).order('created_at',{ascending:false}).limit(1).maybeSingle():Promise.resolve({data:null,error:null});
       const [{data:connection,error:connectionError},{data:intake,error:intakeError}]=await Promise.all([
         selectPersonalMailbox(db,job.sender_user_id,job.mailbox_connection_id||'').then(data=>({data,error:null})),
@@ -161,8 +168,11 @@ async function processOutbox(){
       const password=await secretFor(connection.id);
       const transport=nodemailer.createTransport({host:connection.smtp_host,port:connection.smtp_port,secure:Number(connection.smtp_port)===465,auth:{user:connection.email,pass:password},connectionTimeout:15000,greetingTimeout:15000,socketTimeout:30000});
       const threadId=headerId(job.in_reply_to||intake?.message_id);
-      const sent=await transport.sendMail({from:`"${sender.full_name||connection.email}" <${connection.email}>`,to:job.recipient_email,...(job.cc_emails?.length?{cc:job.cc_emails}:{}),subject:job.subject,text:job.body_text,html:emailHtml(job.body_text),...(threadId?{inReplyTo:threadId,references:[threadId]}:{})});
+      const tracking=await prepareScheduledTracking(db,job,connection,url);
+      const sent=await transport.sendMail({from:`"${sender.full_name||connection.email}" <${connection.email}>`,to:job.recipient_email,...(job.cc_emails?.length?{cc:job.cc_emails}:{}),subject:job.subject,text:job.body_text,html:tracking?.content||emailHtml(job.body_text),...(threadId?{inReplyTo:threadId,references:[threadId]}:{})});
+      accepted=true;
       const sentAt=new Date().toISOString();
+      const active=await activateTracking(db,tracking,sentAt,sent.messageId);
       await db.from('mail_outbox').update({status:'sent',sent_at:sentAt,message_id:sent.messageId||null,last_error:null}).eq('id',job.id);
       if(job.quotation_id){
         const {error:quoteError}=await db.rpc('finalize_scheduled_quotation',{target_outbox_id:job.id,target_sent_at:sentAt});
@@ -173,8 +183,9 @@ async function processOutbox(){
       if(messageKind==='outreach'){
         try{await recordScheduledMarketingContact(job,sentAt);contactPolicyRecorded=true}catch(error){console.error(`outbox contact policy ${job.id}:`,error?.message||error)}
       }
-      await writeOutboxAudit(job,'mailbox_scheduled_message_sent','CRM 定时邮件已发送',{message_id:sent.messageId||null,message_kind:messageKind,contact_policy_recorded:contactPolicyRecorded});
+      await writeOutboxAudit(job,'mailbox_scheduled_message_sent','CRM 定时邮件已发送',{tracking_id:tracking?.id||null,tracking_active:active,message_id:sent.messageId||null,message_kind:messageKind,contact_policy_recorded:contactPolicyRecorded});
     }catch(error){
+      if(accepted){console.error('SMTP 已接受，禁止自动重发',job.id);continue}
       const attempts=Number(claimed.attempts||1),terminal=Boolean(error?.permanent)||attempts>=3,errorMessage=String(error?.message||error).slice(0,1000);
       await db.from('mail_outbox').update({status:terminal?'failed':'pending',last_error:errorMessage,next_attempt_at:new Date(Date.now()+Math.min(15,attempts*5)*60000).toISOString()}).eq('id',job.id);
       if(terminal&&job.draft_id)await db.from('outreach_drafts').update({status:'failed',last_error:errorMessage,updated_at:new Date().toISOString()}).eq('id',job.draft_id);
@@ -435,6 +446,7 @@ export async function runEdgeCycle(){
     db,
     log:message=>console.error(message),
     run:async()=>{
+      await runOptionalCycleStage('scheduled mail',()=>processOutbox(true));
       await runOptionalCycleStage('daily lead report',sendDailyLeadReport);
       return runEdgeMailCycle({
       db,

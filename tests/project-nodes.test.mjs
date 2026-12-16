@@ -110,7 +110,7 @@ test('customer header stays dark while all text, amount and timestamp rows use t
  const b=X.read(companyExportXlsx(source,'customer'),{type:'array',cellStyles:true});
  const sheet=b.Sheets[b.SheetNames[0]];
  for(const col of ['A','B','J','Q','V']){
-  assert.equal(sheet[col+'1'].s.fgColor.rgb,'1C473A');
+  assert.equal(sheet[col+'1'].s.fgColor.rgb,'202020');
   for(const row of [2,3])assert.equal(sheet[col+row].s.fgColor.rgb,'FFFFFF');
  }
 });

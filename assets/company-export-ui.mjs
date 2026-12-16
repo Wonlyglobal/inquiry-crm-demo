@@ -1,4 +1,4 @@
-import {companyExportXlsx} from './company-export-workbook.mjs?v=20261216-template';
+import {companyExportXlsx} from './company-export-workbook.mjs?v=20261216-nodes17';
 const exportErrorMessage=error=>/请求超时|statement timeout/i.test(error.message)
  ?'导出请求超时。请先刷新导出记录，确认是否已生成申请，再尝试提交。'
  :error.message;
@@ -77,8 +77,8 @@ export async function mountCompanyExportButton({client,anchor,openModal,escapeHt
   }).join('');
   openModal('客户全范围导出',`
    <section id="company-export-workbench">
-    <label>领取文件格式<select class="input" id="export-layout"><option value="customer">CRM客户导入模板（15 列）</option><option value="detail">国际工程管控表（含跟进与报价）</option></select></label>
-    <p>客户模板只含客户和商机字段，类型与项目状态写在需求摘要。需要跟进、报价或补录合作方时请选择工程表。仅有跟进或报价时自动使用工程表。每次只能领取一种格式。</p>
+    <label>下载格式<select class="input" id="export-layout"><option value="customer">CRM客户导入模板（17 列）</option><option value="detail">国际工程管控表（含跟进与报价）</option></select></label>
+    <p>客户模板只含客户和商机字段，末两列为类型和项目状态。需要跟进、报价或补录合作方时请选择工程表。仅有跟进或报价时自动使用工程表。每次只能领取一种格式。</p>
     <div id="company-export-message" role="status"></div>
     ${data.requester?`
      <form id="company-export-request" class="import-history-card">
@@ -127,6 +127,8 @@ export async function mountCompanyExportButton({client,anchor,openModal,escapeHt
    };
    const reviewed=form.elements.namedItem('reviewed');
    if(reviewed)reviewed.onchange=()=>{
+    const layout=document.getElementById('export-layout');
+    if(layout){layout.disabled=reviewed.checked;if(reviewed.checked)layout.value='detail';}
     for(const el of form.querySelectorAll('fieldset,.company-export-periods,[name=from],[name=to]')){
      const block=el.closest('label')||el;
      block.style.display=reviewed.checked?'none':'';
@@ -153,12 +155,12 @@ export async function mountCompanyExportButton({client,anchor,openModal,escapeHt
     const fields=new FormData(form);
     const purpose=fields.get('reason');
     const reason=purpose==='other'?fields.get('otherReason'):purpose;
+    const layout=fields.get('reviewed')?'detail':document.getElementById('export-layout')?.value||'customer';
     created=await call('request',fields.get('reviewed')
       ?{categories:['opportunities','followups'],reviewed_projects:true,reason}
       :{categories:fields.getAll('kind'),from:fields.get('from'),to:fields.get('to'),reason});
     if(created.direct){
      status.textContent='申请已生成，正在生成 Excel，请稍候。';
-     const layout=document.getElementById('export-layout')?.value||'customer';
      const file=await call('download',{id:created.id,format:'xlsx_snapshot'});
      saveWorkbook(file,layout);
      showReady();

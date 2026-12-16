@@ -2070,7 +2070,7 @@
               <button id="customer-import-batch-purge" class="ghost hidden" type="button">清理 12 月 8 日导入批次</button>
               <button id="customer-company-batch-purge" class="ghost hidden" type="button">清理 12 月 8 日公司与联系人</button>
               <button id="customer-import" class="ghost hidden" type="button">导入现有客户</button>
-              <input id="customer-import-file" class="hidden" type="file" accept=".csv,text/csv" />
+              <input id="customer-import-file" class="hidden" type="file" accept=".csv,.xlsx,text/csv" />
               <button id="operations-settings" class="ghost hidden">区域与分配规则</button><button id="followup-settings" class="ghost hidden">我的跟进默认值</button>
               <button id="module-primary" class="primary hidden"></button>
             </div>
@@ -2519,7 +2519,8 @@
             <div class="field"><label>国家/地区</label><input id="detail-smart-country" class="input" /></div>
             <div class="field"><label>姓名</label><input id="detail-smart-name" class="input" /></div>
             <div class="field"><label>职称</label><input id="detail-smart-title" class="input" /></div>
-            <div class="field"><label>项目名</label><input id="detail-smart-project" class="input" /><small id="project-node-caption"></small></div>
+            <div class="field"><label>项目名</label><input id="detail-smart-project" class="input" /></div>
+            <div class="field"><label for="detail-project-status">项目状态</label><select class="input" id="detail-project-status"></select><small id="project-node-caption"></small></div>
           </div>
           <div class="field"><label>需求</label><textarea id="detail-smart-demand" class="input" rows="4"></textarea></div>
           <div class="field"><label>补充/修改原因（选填）</label><input id="detail-smart-reason" class="input" placeholder="可填写补充或修改说明" /></div>
@@ -2913,8 +2914,9 @@
     </script>
     <script type="module">
       import {inquiryOwnerName} from "./assets/inquiry-external-owner.mjs?v=20261207-external1";
-      import {projectNode,projectFields} from './assets/project-nodes.mjs';
-      import {mountCustomerTableImport,customerImportRequestAllowed} from "./assets/customer-table-import.mjs?v=20261216-template";
+      import {customerTemplateXlsx} from './assets/company-export-workbook.mjs?v=20261216-nodes17';
+      import {projectNode,normalizeProjectColumns,bindProjectSelector} from './assets/project-nodes.mjs?v=20261216-nodes17';
+      import {mountCustomerTableImport,customerImportRequestAllowed} from "./assets/customer-table-import.mjs?v=20261216-nodes17";
       import {emptyMemberWorkspace,allowedMemberRoles,memberCreateRequestAllowed,configureMemberRoles} from "./assets/member-account-access.mjs?v=20261203-members1";
 import {readAnswerStream} from './assets/grace-answer-stream.mjs';
 import {recoveryIntent,recoveryRedirect,cleanRecoveryUrl,observePasswordRecovery} from "./assets/password-recovery.mjs?v=20261116-recovery1";
@@ -2965,7 +2967,7 @@ import {recoveryIntent,recoveryRedirect,cleanRecoveryUrl,observePasswordRecovery
       import {mountActionCharts,buildActionCharts} from "./assets/dashboard-action-charts.mjs?v=20261216-nodes";
       import {officialInquiryRows,inquiryOrigins} from './assets/official-inquiries.mjs?v=20261104-directory1';
       import {mountCustomerVisits} from "./assets/customer-visits.mjs?v=20261211-2";
-      import {buildCustomerDirectory,mountCustomerDirectory,customerRecordTitle,registrationLabel} from './assets/customer-directory.mjs?v=20261216-template';
+      import {buildCustomerDirectory,mountCustomerDirectory,customerRecordTitle,registrationLabel} from './assets/customer-directory.mjs?v=20261216-nodes17';
       import {createRealtimeClient} from './assets/agent-realtime-client.mjs?v=20261019-connect3';
       import { mountConversation } from './assets/agent-conversation.mjs?v=20261211-new-demand';
       import { crmLiveAnswer } from './assets/agent-crm-live.mjs?v=20261203-question-scope1';
@@ -3446,7 +3448,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         $("#app").classList.remove("hidden");
         $("#ai-assistant-open").classList.remove("hidden");
         $("#user-name").textContent = profile.full_name;
-        void import('./assets/company-export-ui.mjs?v=20261216-template').then(({mountCompanyExportButton})=>mountCompanyExportButton({client:supabase,anchor:$('#customer-import'),openModal:openDashboardModal,escapeHtml:esc,saveFile:(filename,text)=>{const url=URL.createObjectURL(new Blob([text],{type:filename.endsWith('.xlsx')?'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet':'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}})).catch(()=>{});
+        void import('./assets/company-export-ui.mjs?v=20261216-nodes17').then(({mountCompanyExportButton})=>mountCompanyExportButton({client:supabase,anchor:$('#customer-import'),openModal:openDashboardModal,escapeHtml:esc,saveFile:(filename,text)=>{const url=URL.createObjectURL(new Blob([text],{type:filename.endsWith('.xlsx')?'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet':'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}})).catch(()=>{});
         $("#user-role").textContent = (profile.job_title || roleNames[profile.role] || profile.role) + (crmReadOnly ? " · 市场部只读" : "");
         applyReadOnlyControls();
         setMemberAvatar($("#avatar"), profile, "王");
@@ -5060,25 +5062,50 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         await mountCustomerTableImport(root,{client:supabase,workspace:customerImportWorkspace,loadXlsx:loadCustomerImportXlsx,historyOnly,onOpen:id=>{$("#dashboard-modal").classList.add("hidden");openInquiryDetail(id)},afterImport:async()=>{await loadCustomerImportWorkspace();if(activeModuleView==="customers")await loadModule("customers");}});
         if(historyOnly)addImportRecycleForm(root);
       }
-      const customerImportColumns=["公司名称","联系人","客户邮箱（选填）","电话","WhatsApp","国家/地区","来源渠道","渠道明细","需求摘要","产品品类","数量","工程 / 项目名称（商机标题）","预计金额","币种","预计采购日期"];
-      const customerImportKeys={"客户邮箱（选填）":"email","工程 / 项目名称（商机标题）":"title","工程名称":"title","项目名称":"title","工程项目名称":"title","合作方":"company","客户名称":"company","国家":"country","邮箱":"email","来源":"source","需求简述":"demand","获取日期":"acquired_on","acquired_on":"acquired_on","公司名称":"company","company":"company","客户类型":"company_type","公司类型":"company_type","company_type":"company_type","联系人":"contact","contact":"contact","客户邮箱":"email","email":"email","电话":"phone","phone":"phone","WhatsApp":"whatsapp","whatsapp":"whatsapp","国家/地区":"country","country":"country","来源渠道":"source","source":"source","渠道明细":"source_detail","source_detail":"source_detail","需求摘要":"demand","demand":"demand","产品品类":"product","product":"product","数量":"quantity","quantity":"quantity","商机标题":"title","title":"title","预计金额":"estimated_value","estimated_value":"estimated_value","币种":"currency","currency":"currency","预计采购日期":"expected_purchase_date","expected_purchase_date":"expected_purchase_date"};
+      const customerImportKeys={"类型":"project_type","项目状态":"project_status","客户邮箱（选填）":"email","工程 / 项目名称（商机标题）":"title","工程名称":"title","项目名称":"title","工程项目名称":"title","合作方":"company","客户名称":"company","国家":"country","邮箱":"email","来源":"source","需求简述":"demand","获取日期":"acquired_on","acquired_on":"acquired_on","公司名称":"company","company":"company","客户类型":"company_type","公司类型":"company_type","company_type":"company_type","联系人":"contact","contact":"contact","客户邮箱":"email","email":"email","电话":"phone","phone":"phone","WhatsApp":"whatsapp","whatsapp":"whatsapp","国家/地区":"country","country":"country","来源渠道":"source","source":"source","渠道明细":"source_detail","source_detail":"source_detail","需求摘要":"demand","demand":"demand","产品品类":"product","product":"product","数量":"quantity","quantity":"quantity","商机标题":"title","title":"title","预计金额":"estimated_value","estimated_value":"estimated_value","币种":"currency","currency":"currency","预计采购日期":"expected_purchase_date","expected_purchase_date":"expected_purchase_date"};
       function parseCustomerCsv(text){
         const rows=[];let row=[],cell="",quoted=false;
         for(let i=0;i<text.length;i+=1){const char=text[i],next=text[i+1];if(char==='"'&&quoted&&next==='"'){cell+='"';i+=1}else if(char==='"'){quoted=!quoted}else if(char===','&&!quoted){row.push(cell.trim());cell=""}else if((char==='\n'||char==='\r')&&!quoted){if(char==='\r'&&next==='\n')i+=1;row.push(cell.trim());if(row.some(Boolean))rows.push(row);row=[];cell=""}else cell+=char}
         row.push(cell.trim());if(row.some(Boolean))rows.push(row);if(rows.length<2)throw new Error("文件没有可导入的数据行");
+        return mapCustomerImportRows(rows);
+      }
+      function mapCustomerImportRows(rows){
         const headers=rows[0].map(value=>String(value).replace(/^\uFEFF/,"").trim()),mapped=headers.map(value=>customerImportKeys[value]);
+        if(new Set(mapped).size!==mapped.length)throw new Error("请检查重复表头");
         if(mapped.some(value=>!value))throw new Error(`存在不支持的表头：${headers.filter((_,index)=>!mapped[index]).join("、")}`);
         const required=["country","source","demand"],missing=required.filter(key=>!mapped.includes(key));if(missing.length)throw new Error("模板缺少国家/地区、来源渠道或需求摘要列");
         const data=rows.slice(1).map((values,rowIndex)=>{const item={row_number:rowIndex+2};mapped.forEach((key,index)=>item[key]=String(values[index]||"").trim());return item;});
         if(data.length>500)throw new Error("单次最多导入 500 行，请拆分文件");return data;
       }
       function downloadCustomerImportTemplate(){
-        const example=["示例客户公司（酒店集团）","Maria Garcia","maria@example.com","+34910000000","+34910000000","西班牙","exhibition","2026 Madrid 展会","酒店翻新项目，需要核对防火门五金配置","防火门五金","120 套","Madrid 酒店翻新项目","85000","USD","2026-12-15"];
-        const csv=`\uFEFF${customerImportColumns.join(",")}\n${example.map(value=>`"${String(value).replaceAll('"','""')}"`).join(",")}\n`;const link=document.createElement("a");link.href=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"}));link.download="CRM客户导入模板.csv";link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+        const link=document.createElement("a");
+        link.href=URL.createObjectURL(new Blob([customerTemplateXlsx()],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}));
+        link.download="CRM客户导入模板.xlsx";
+        link.click();
+        setTimeout(()=>URL.revokeObjectURL(link.href),30000);
       }
       async function previewCustomerImport(file){
         if(!file)return;if(file.size>2*1024*1024)return toast("客户导入文件不能超过 2MB");
-        try{const {readCustomerCsv}=await import("./assets/customer-csv-reader.mjs?v=20261029-encoding1");const {normalizeCustomerImports}=await import("./assets/customer-import-normalize.mjs?v=20261029-cross1");const {rows,warnings}=normalizeCustomerImports(parseCustomerCsv(await readCustomerCsv(file))),preview=rows.slice(0,10),confirmed=await appConfirm(`文件：${file.name}\n共 ${rows.length} 行。\n${warnings.length?"\n兼容处理（请逐条确认）：\n"+warnings.join("\n")+"\n":""}\n前 ${preview.length} 行预览：\n${preview.map(row=>`${row.row_number}. ${row.company||row.contact||"未命名客户"}｜${row.country}｜${row.source}｜${row.demand}`).join("\n")}\n\n确认后将整批校验并写入；任一行失败会全部回滚。`,{title:"确认导入现有客户",confirmText:`确认导入 ${rows.length} 行`});if(!confirmed)return;
+        try{
+          let input;
+          if(/\.xlsx$/i.test(file.name)){
+            const X=await loadCustomerImportXlsx(),book=X.read(await file.arrayBuffer(),{type:"array"}),sheet=book.Sheets[book.SheetNames[0]];
+            if(!sheet?.["!ref"]||book.SheetNames.length!==1)throw Error("请使用单张客户模板工作表");
+            const range=X.utils.decode_range(sheet["!ref"]);
+            if(range.e.r>500||range.e.c>250)throw Error("请保留表头及最多 500 行数据");
+            if(Object.values(sheet).some(cell=>cell?.f))throw Error("请将公式转为数值后导入");
+            input=mapCustomerImportRows(X.utils.sheet_to_json(sheet,{header:1,range:0,raw:false,blankrows:true,defval:""})).filter(row=>Object.entries(row).some(([k,v])=>k!=="row_number"&&v));
+          }else{
+            const {readCustomerCsv}=await import("./assets/customer-csv-reader.mjs?v=20261029-encoding1");
+            input=parseCustomerCsv(await readCustomerCsv(file));
+          }
+          if(!input.length)throw Error("文件没有可导入的数据行");
+          for(const item of input){
+            const issue=normalizeProjectColumns(item);
+            if(issue)throw Error("第 "+item.row_number+" 行 "+issue);
+            if(projectNode(item.title))throw Error("第 "+item.row_number+" 行项目名称填成了进度，请将进度放入项目状态");
+          }
+          const {normalizeCustomerImports}=await import("./assets/customer-import-normalize.mjs?v=20261029-cross1");const {rows,warnings}=normalizeCustomerImports(input),preview=rows.slice(0,10),confirmed=await appConfirm(`文件：${file.name}\n共 ${rows.length} 行。\n${warnings.length?"\n兼容处理（请逐条确认）：\n"+warnings.join("\n")+"\n":""}\n前 ${preview.length} 行预览：\n${preview.map(row=>`${row.row_number}. ${row.company||row.contact||"未命名客户"}｜${row.country}｜${row.source}｜${row.demand}${row.project_status?"｜"+projectNode(row.project_status).type+" · "+row.project_status:""}`).join("\n")}\n\n确认后将整批校验并写入；任一行失败会全部回滚。`,{title:"确认导入现有客户",confirmText:`确认导入 ${rows.length} 行`});if(!confirmed)return;
           const button=$("#customer-import");button.disabled=true;button.textContent="正在安全导入…";const {data,error}=await supabase.rpc("import_customer_opportunities",{import_rows:rows,source_file:file.name});button.disabled=false;button.textContent="导入现有客户";if(error)return toast("导入失败，未写入任何数据："+error.message);toast(`导入完成：新建 ${Number(data?.created_count||0)} 条，幂等复用 ${Number(data?.deduplicated_count||0)} 条`);await loadModule("customers");
         }catch(error){toast("导入失败："+error.message)}finally{$("#customer-import-file").value="";$("#customer-import").disabled=false;$("#customer-import").textContent="导入现有客户"}
       }
@@ -5400,7 +5427,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
           const inquiryResult=await loadModuleRowsPaged(inquiryQuery);if(inquiryResult.error)query=Promise.resolve(inquiryResult);else{const inquiries=inquiryResult.data||[],ids=inquiries.map(item=>item.id),[samplesResult,ordersResult]=ids.length?await Promise.all([loadModuleRowsPaged((from,to)=>supabase.from("sample_shipments").select("id,inquiry_id,status,updated_at").in("inquiry_id",ids).range(from,to)),loadModuleRowsPaged((from,to)=>supabase.from("sales_orders").select("id,inquiry_id,status,total_amount,currency,expected_delivery_at,updated_at").in("inquiry_id",ids).range(from,to))]):[{data:[],error:null},{data:[],error:null}];const relatedError=samplesResult.error||ordersResult.error;if(relatedError)query=Promise.resolve({data:null,error:relatedError});else{const samples=samplesResult.data||[],orders=ordersResult.data||[];query=Promise.resolve({data:inquiries.map(item=>({...item,samples:samples.filter(row=>row.inquiry_id===item.id),orders:orders.filter(row=>row.inquiry_id===item.id)})),error:null});columns=["询盘","客户","国家/地区","商机阶段","样品","订单","当前履约状态","预计交付","操作"];mapper=item=>{const company=Array.isArray(item.companies)?item.companies[0]:item.companies,activeOrder=item.orders.find(order=>!["completed","cancelled"].includes(order.status))||item.orders[0],sampleStatus=item.samples[0]?.status,fulfillmentStatus=activeOrder?orderStatusNames[activeOrder.status]||activeOrder.status:sampleStatus?sampleStatusNames[sampleStatus]||sampleStatus:"待登记";return{id:item.id,fulfillmentInquiry:item,meta:{risk:activeOrder?.expected_delivery_at&&new Date(activeOrder.expected_delivery_at)<new Date()&&!['delivered','completed'].includes(activeOrder.status)},cells:[`#${String(item.inquiry_no||"").padStart(6,"0")} · ${item.title}`,company?.name||"—",displayCountry(item.target_country),displayInquiryStage(item),`${item.samples.length} 条`,`${item.orders.length} 条`,fulfillmentStatus,activeOrder?.expected_delivery_at?fmtDate(activeOrder.expected_delivery_at):"—"],actions:[{label:"管理履约",onClick:()=>openFulfillmentManager(item)}]}};clickable=true;}}
         } else if(view==="customers"){
           try{
-            const inquiryResult=await loadModuleRowsPaged((from,to)=>supabase.from("inquiries").select("id,inquiry_no,title,status,validity,source,owner_id,external_owner_name,company_id,contact_id,target_country,product_category,project_name,created_at,updated_at,next_follow_up_at,archived_at,merged_into_id,excluded_from_dashboard,companies(id,name,domain,country,company_type)").not("company_id","is",null).is("archived_at",null).eq("excluded_from_dashboard",false).order("updated_at",{ascending:false}).order("id",{ascending:true}).range(from,to));
+            const inquiryResult=await loadModuleRowsPaged((from,to)=>supabase.from("inquiries").select("id,inquiry_no,title,status,validity,source,owner_id,external_owner_name,company_id,contact_id,target_country,product_category,project_name,project_status,created_at,updated_at,next_follow_up_at,archived_at,merged_into_id,excluded_from_dashboard,companies(id,name,domain,country,company_type)").not("company_id","is",null).is("archived_at",null).eq("excluded_from_dashboard",false).order("updated_at",{ascending:false}).order("id",{ascending:true}).range(from,to));
             if(inquiryResult.error)throw inquiryResult.error;
             const inquiries=inquiryResult.data||[],owned=inquiries.filter(i=>!i.merged_into_id),contactIds=[...new Set(owned.map(i=>i.contact_id).filter(Boolean))],ownerIds=[...new Set(owned.map(i=>i.owner_id).filter(Boolean))],inquiryIds=owned.map(i=>i.id);
             const current=()=>loadVersion===moduleLoadVersion&&activeModuleView===view;
@@ -5782,13 +5809,18 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
       $("#module-stale-retry").addEventListener("click", () => activeModuleView && loadModule(activeModuleView));
       async function downloadLegacyProjectTemplate(){
         const XLSX=await import("https://cdn.jsdelivr.net/npm/xlsx@0.18.5/+esm");
-        const headers=["旧 ID","国家/地区","合作方","省份","城市","客户类型","项目名称","产品","分类","工厂价","合同号","合同数量","合同金额（万元）","官网","项目状态","下一节点日期","项目总数量","线索来源","跟进状态","联系人","联系方式","联系人职务","丢单原因","丢单说明","负责人","创建人","创建时间","修改人","更新时间","部门"];
-        const sheet=XLSX.utils.aoa_to_sheet([headers,["","墨西哥","示例客户","","","终端客户","示例项目","防火门","碗里","","","","","https://example.com","跟进中","2026-12-31","","官网","待跟进","张三","sales@example.com","采购负责人"]]);
+        const headers=["旧 ID","国家/地区","合作方","省份","城市","客户类型","项目名称","产品","类型","工厂价","合同号","合同数量","合同金额（万元）","官网","项目状态","下一节点日期","项目总数量","线索来源","跟进状态","联系人","联系方式","联系人职务","丢单原因","丢单说明","负责人","创建人","创建时间","修改人","更新时间","部门"];
+        const sheet=XLSX.utils.aoa_to_sheet([headers,["","墨西哥","示例客户","","","终端客户","示例项目","防火门","碗里","","","","","https://example.com","已签合同","2026-12-31","","官网","待跟进","张三","sales@example.com","采购负责人"]]);
         const book=XLSX.utils.book_new();XLSX.utils.book_append_sheet(book,sheet,"历史工程项目");const output=XLSX.write(book,{bookType:"xlsx",type:"array"});const href=URL.createObjectURL(new Blob([output],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}));const link=document.createElement("a");link.href=href;link.download="WONLY-历史工程项目导入模板.xlsx";link.click();setTimeout(()=>URL.revokeObjectURL(href),1000);toast("导入模板已下载");
       }
       async function importLegacyProjectsFromFile(file){
         if(!file)return;const button=$("#legacy-project-import");button.disabled=true;button.textContent="解析中…";
-        try{const XLSX=await import("https://cdn.jsdelivr.net/npm/xlsx@0.18.5/+esm"),buffer=await file.arrayBuffer(),book=XLSX.read(buffer,{type:"array",cellDates:true}),sheet=book.Sheets[book.SheetNames[0]],rows=XLSX.utils.sheet_to_json(sheet,{defval:"",raw:false});if(!rows.length)return toast("Excel 中没有可导入的数据");const usable=rows.filter(row=>Object.values(row).some(value=>String(value).trim()));if(!usable.length)return toast("Excel 中没有有效行");if(!await appConfirm(`将导入 ${usable.length} 条历史工程项目；相同旧 ID 会更新，未填写旧 ID 的行会自动编号。确认继续？`,{title:"导入历史工程项目",confirmText:"确认导入"}))return;button.textContent="保存中…";const {data,error}=await supabase.rpc("import_legacy_engineering_projects",{p_rows:usable,p_source_file:file.name});if(error)throw error;toast(`已导入 ${Number(data)||0} 条历史工程项目`);await loadModule("legacy-projects");}catch(error){toast("导入失败："+(error?.message||error));}finally{button.disabled=false;button.textContent="导入 Excel";$("#legacy-project-import-file").value=""}
+        try{const XLSX=await import("https://cdn.jsdelivr.net/npm/xlsx@0.18.5/+esm"),buffer=await file.arrayBuffer(),book=XLSX.read(buffer,{type:"array",cellDates:true}),sheet=book.Sheets[book.SheetNames[0]],rows=XLSX.utils.sheet_to_json(sheet,{defval:"",raw:false});if(!rows.length)return toast("Excel 中没有可导入的数据");const usable=rows.map((row,i)=>{
+          const node=projectNode(row.项目状态||row.project_status);
+          if(!node)return row;
+          if(row.类型&&row.类型.trim()!==node.type)throw Error("第 "+(i+2)+" 行类型应为"+node.type);
+          return {...row,funnel_bucket:node.type,project_status:node.status};
+        }).filter(row=>Object.values(row).some(value=>String(value).trim()));if(!usable.length)return toast("Excel 中没有有效行");if(!await appConfirm(`将导入 ${usable.length} 条历史工程项目；相同旧 ID 会更新，未填写旧 ID 的行会自动编号。确认继续？`,{title:"导入历史工程项目",confirmText:"确认导入"}))return;button.textContent="保存中…";const {data,error}=await supabase.rpc("import_legacy_engineering_projects",{p_rows:usable,p_source_file:file.name});if(error)throw error;toast(`已导入 ${Number(data)||0} 条历史工程项目`);await loadModule("legacy-projects");}catch(error){toast("导入失败："+(error?.message||error));}finally{button.disabled=false;button.textContent="导入 Excel";$("#legacy-project-import-file").value=""}
       }
       $("#legacy-project-template").addEventListener("click",downloadLegacyProjectTemplate);
       $("#legacy-project-import").addEventListener("click",()=>$("#legacy-project-import-file").click());
@@ -7573,7 +7605,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
           supabase
             .from("inquiries")
             .select(
-              "id,inquiry_no,title,status,source,owner_id,external_owner_name,external_assigned_at,validity,invalid_reason,invalid_review_status,invalid_requested_by,invalid_requested_at,invalid_request_reason,lost_reason,estimated_amount,currency,won_amount,won_currency,won_exchange_rate,won_at,probability,expected_close_date,deal_type,primary_source,risk_flag,created_at,updated_at,assigned_at,first_valid_contact_at,first_contact_due_at,quoted_at,next_follow_up_at,retained_until,public_pool_entered_at,original_message,product_category,quantity,target_country,contact_name,contact_job_title,demand_summary,project_name,company_id,qualification_identity,qualification_need,qualification_role,qualification_value,qualification_timing,qualification_fit,qualification_next_step,qualification_score,lead_priority,qualification_manager_confirmed_at,qualification_manager_confirmed_by,sales_disposition,sales_disposition_at,sales_disposition_by,recycle_reason,nurture_status,nurture_next_at,nurture_note,nurture_updated_at,nurture_updated_by,companies(id,name,domain,updated_at,country,company_type,main_business,risk_level,ai_summary,value_score,value_grade,purchase_likelihood,recommended_strategy,risk_forced_downgrade,research_status,match_method,match_confidence,confirmed_facts,demand_signals,likely_needs,risks_counterevidence,research_contacts,research_sales_brief,research_evidence_sources,researched_at,source_updated_at,research_health,research_checked_at,research_refresh_due_at,news_signals,seo_focus_categories,project_category_signals,map_address,google_maps_url,openstreetmap_url,map_provider,map_place_id,map_verified_at,company_photo_sources)",
+              "id,inquiry_no,title,status,source,owner_id,external_owner_name,external_assigned_at,validity,invalid_reason,invalid_review_status,invalid_requested_by,invalid_requested_at,invalid_request_reason,lost_reason,estimated_amount,currency,won_amount,won_currency,won_exchange_rate,won_at,probability,expected_close_date,deal_type,primary_source,risk_flag,created_at,updated_at,assigned_at,first_valid_contact_at,first_contact_due_at,quoted_at,next_follow_up_at,retained_until,public_pool_entered_at,original_message,product_category,quantity,target_country,contact_name,contact_job_title,demand_summary,project_name,project_status,company_id,qualification_identity,qualification_need,qualification_role,qualification_value,qualification_timing,qualification_fit,qualification_next_step,qualification_score,lead_priority,qualification_manager_confirmed_at,qualification_manager_confirmed_by,sales_disposition,sales_disposition_at,sales_disposition_by,recycle_reason,nurture_status,nurture_next_at,nurture_note,nurture_updated_at,nurture_updated_by,companies(id,name,domain,updated_at,country,company_type,main_business,risk_level,ai_summary,value_score,value_grade,purchase_likelihood,recommended_strategy,risk_forced_downgrade,research_status,match_method,match_confidence,confirmed_facts,demand_signals,likely_needs,risks_counterevidence,research_contacts,research_sales_brief,research_evidence_sources,researched_at,source_updated_at,research_health,research_checked_at,research_refresh_due_at,news_signals,seo_focus_categories,project_category_signals,map_address,google_maps_url,openstreetmap_url,map_provider,map_place_id,map_verified_at,company_photo_sources)",
             )
             .eq("id", id)
             .single(),
@@ -7703,8 +7735,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         $("#detail-smart-title").value = inquiry.contact_job_title || "";
         $("#detail-smart-demand").value = inquiry.demand_summary || "";
         $("#detail-smart-project").value = inquiry.project_name || "";
-        const node=projectFields(inquiry).node;
-        $("#project-node-caption").textContent=node?("类型："+node.type+" · 项目状态："+node.number+". "+node.status):"项目状态待核实";
+        bindProjectSelector($("#detail-project-status"),$("#project-node-caption"),inquiry);
         $("#detail-smart-reason").value = "";
         const company = inquiry.companies || {};
         $("#company-identity-candidates")?.remove();
@@ -7987,7 +8018,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         el.textContent=`已停留 ${exactDuration(entered)}${limit?` · 建议时限 ${limit<1?`${limit*60}分钟`:`${limit}小时`}`:''}${overdue?' · 已超时':''}`;
         el.classList.toggle("danger-text",Boolean(overdue));
       }
-      const auditFieldLabels={status:"当前阶段",requested_status:"申请阶段",owner_id:"负责人",assigned_at:"分配时间",retained_until:"客户保留截止日",public_pool_entered_at:"进入公海时间",validity:"询盘有效性",invalid_reason:"无效原因",invalid_review_status:"无效申请状态",invalid_request_reason:"无效申请原因",invalid_requested_by:"无效申请人",invalid_requested_at:"无效申请时间",lost_reason:"丢单原因",estimated_amount:"预计金额",currency:"预计币种",won_amount:"成交金额",won_currency:"成交币种",evidence_name:"成交凭证",evidence_reviewed:"凭证已核验",probability:"成交概率",expected_close_date:"预计成交日期",deal_type:"商机类型",primary_source:"主来源",risk_flag:"高风险标识",target_country:"国家/地区",contact_name:"联系人姓名",contact_job_title:"联系人职称",demand_summary:"需求",project_name:"项目名"};
+      const auditFieldLabels={status:"当前阶段",requested_status:"申请阶段",owner_id:"负责人",assigned_at:"分配时间",retained_until:"客户保留截止日",public_pool_entered_at:"进入公海时间",validity:"询盘有效性",invalid_reason:"无效原因",invalid_review_status:"无效申请状态",invalid_request_reason:"无效申请原因",invalid_requested_by:"无效申请人",invalid_requested_at:"无效申请时间",lost_reason:"丢单原因",estimated_amount:"预计金额",currency:"预计币种",won_amount:"成交金额",won_currency:"成交币种",evidence_name:"成交凭证",evidence_reviewed:"凭证已核验",probability:"成交概率",expected_close_date:"预计成交日期",deal_type:"商机类型",primary_source:"主来源",risk_flag:"高风险标识",target_country:"国家/地区",contact_name:"联系人姓名",contact_job_title:"联系人职称",demand_summary:"需求",project_name:"项目名",project_status:"项目状态"};
       function auditValue(key,value){if(value===null||value===undefined||value==="")return "—";if(key==="status"||key==="requested_status")return statusNames[value]||value;if(key==="owner_id"||key==="invalid_requested_by")return dashboardState.profiles.find(x=>x.id===value)?.full_name||"未分配";if(key==="validity")return {pending:"待确认",valid:"有效",invalid:"无效"}[value]||value;if(key==="invalid_review_status")return {pending:"待主管审核",approved:"已通过",rejected:"已驳回"}[value]||value;if(key==="invalid_requested_at")return fmtDate(value);if(key==="risk_flag"||key==="evidence_reviewed")return value?"是":"否";if(key==="deal_type")return {new:"首次成交",first_order:"首次成交",repeat:"复购",repeat_order:"复购"}[value]||value;if(key==="invalid_reason"||key==="invalid_request_reason"||key==="lost_reason"){const parsed=parseOutcomeReason(value);return [outcomeReasonNames[parsed.type],parsed.detail].filter(Boolean).join("：")||String(value)}if(typeof value==="object")return "已更新";return String(value)}
       function renderAuditTrail(audits=[]){const list=$("#detail-audit-list"),visibleFields=Object.keys(auditFieldLabels);$("#detail-audit-count").textContent=`${audits.length} 条`;list.innerHTML=audits.length?audits.map(a=>{const before=a.before_data||{},after=a.after_data||{},changes=visibleFields.filter(key=>JSON.stringify(before[key])!==JSON.stringify(after[key])&&(key in before||key in after));const actor=dashboardState.profiles.find(x=>x.id===a.actor_id)?.full_name||(a.actor_id===profile?.id?profile.full_name:"系统/未知成员"),action={update:"更新询盘",research_completed:"完成背调",smart_summary:"保存智能整理",assignment:"分配询盘",reassignment:"转派询盘",retention_requested:"申请客户保留",retention_approved:"批准客户保留",retention_rejected:"驳回客户保留",released_to_public_pool:"释放到客户公海",public_pool_claim_requested:"申请领取公海客户",public_pool_release_requested:"申请释放到公海",public_pool_request_approved:"批准公海申请",public_pool_request_rejected:"驳回公海申请",won_requested:"提交成交申请",won_approved:"确认成交",won_rejected:"驳回成交申请",lost_requested:"提交丢单申请",lost_approved:"确认丢单",lost_rejected:"驳回丢单申请"}[a.action]||"更新记录";return `<article><strong>${esc(action)} · ${esc(actor)}</strong><small>${fmtDate(a.created_at)} · 原因：${esc(a.reason||"未填写")}</small>${changes.length?`<div class="dashboard-table-scroll" style="margin-top:10px"><table><thead><tr><th>字段</th><th>修改前</th><th>修改后</th></tr></thead><tbody>${changes.map(key=>`<tr><td>${auditFieldLabels[key]}</td><td>${esc(auditValue(key,before[key]))}</td><td>${esc(auditValue(key,after[key]))}</td></tr>`).join("")}</tbody></table></div>`:`<p class="hint" style="margin:8px 0 0">该操作已留痕，未涉及可公开展示的业务字段。</p>`}</article>`}).join(""):`<div class="empty">暂无修改记录</div>`}
       async function openWonEvidence(path){if(!path)return toast("该申请没有可查看的成交凭证");const preview=window.open("","_blank");if(!preview)return toast("浏览器阻止了凭证窗口，请允许本站打开新窗口后重试");preview.opener=null;preview.document.body.textContent="正在生成安全查看链接…";const {data,error}=await supabase.storage.from("research-attachments").createSignedUrl(path,60);if(error||!data?.signedUrl){preview.close();return toast("成交凭证暂时无法打开："+(error?.message||"未生成安全链接"))}currentInquiry.wonEvidenceReviewed=true;preview.location.replace(data.signedUrl);toast("成交凭证已打开，请核验后再确认成交")}
@@ -9146,6 +9177,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
           contact_job_title: valueOrNull("#detail-smart-title"),
           demand_summary: valueOrNull("#detail-smart-demand"),
           project_name: valueOrNull("#detail-smart-project"),
+          ...($("#detail-project-status").value!==(currentInquiry.project_status||"")?{project_status:valueOrNull("#detail-project-status")}:{}),
           last_change_reason: reason,
           updated_by: profile.id,
           updated_at: new Date().toISOString(),

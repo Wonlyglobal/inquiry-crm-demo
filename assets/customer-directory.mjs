@@ -1,4 +1,4 @@
-import {projectFields} from './project-nodes.mjs';
+import {projectFields} from './project-nodes.mjs?v=20261216-nodes17';
 import {countryView,countryChoices,compareCountries} from './country-view.mjs?v=20261125-1';
 // A view over already-authorized CRM rows. No ownership, lifecycle or ledger writes.
 export const customerOrigins={official:'官方分配',personal:'自主开发 / 登记',referral:'转介绍',unknown:'来源待核对'};

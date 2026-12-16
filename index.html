@@ -203,6 +203,13 @@
       #customer-import-workbench th,#customer-import-workbench td{padding:10px 12px;text-align:left;border-bottom:1px solid var(--line)}
       #customer-import-workbench [data-actions]{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:16px 0}
       #customer-import-workbench [data-actions]:empty{display:none}
+      #customer-import-workbench [data-steps]{display:grid;gap:12px;padding:14px 16px;background:#f3f7f5;border:1px solid #dbe7e1;border-radius:14px;margin:16px 0}
+      #customer-import-workbench [data-guide]{color:#38564c;font-size:13px}
+      #customer-import-workbench [data-import-controls]{display:flex;align-items:center;flex-wrap:wrap;gap:12px}
+      #customer-import-workbench [data-actions]:not(:empty){margin:0;padding:0;flex:1 1 275px}
+      #customer-import-workbench [data-actions]:not(:empty)+[data-waiting]{display:none}
+      #customer-import-workbench [data-steps] button:disabled,#project-return-panel button:disabled{opacity:1;background:#e0e8e4;color:#54685e;cursor:not-allowed;box-shadow:none}
+
       #customer-import-workbench [data-actions] label{display:flex;align-items:flex-start;gap:8px;font-size:12px;color:var(--muted)}
       #customer-import-workbench [data-actions] input{width:auto;flex:none;margin-top:4px}
       @media(max-width:640px){:is(#customer-import-workbench,#company-export-workbench) .import-history-card{padding:14px}:is(#customer-import-workbench,#company-export-workbench) .import-history-foot{align-items:flex-start;flex-direction:column}:is(#customer-import-workbench,#company-export-workbench) .import-history-actions{width:100%}:is(#customer-import-workbench,#company-export-workbench) .import-history-actions button{flex:1 1 auto}#customer-import-workbench [data-mapping]>div{grid-template-columns:1fr!important}.customer-import-tabs{width:100%}.customer-import-tabs button{flex:1}}
@@ -2939,7 +2946,7 @@
       import {systemHeaders} from './assets/customer-template.mjs?v=20261216-order22';
       import {customerTemplateXlsx} from './assets/company-export-workbook.mjs?v=20261216-order22';
       import {projectNode,normalizeProjectColumns,bindProjectSelector} from './assets/project-nodes.mjs?v=20261216-nodes17';
-      import {mountCustomerTableImport,customerImportRequestAllowed} from "./assets/customer-table-import.mjs?v=20261216-order22";
+      import {mountCustomerTableImport,customerImportRequestAllowed} from "./assets/customer-table-import.mjs?v=20261216-confirm22";
       import {emptyMemberWorkspace,allowedMemberRoles,memberCreateRequestAllowed,configureMemberRoles} from "./assets/member-account-access.mjs?v=20261203-members1";
 import {readAnswerStream} from './assets/grace-answer-stream.mjs';
 import {recoveryIntent,recoveryRedirect,cleanRecoveryUrl,observePasswordRecovery} from "./assets/password-recovery.mjs?v=20261116-recovery1";
@@ -5182,7 +5189,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
           button.onclick=async()=>{
             button.disabled=true;
             try{
-              const {mountReturns}=await import("./assets/project-status-return.mjs?v=20261216-order22");
+              const {mountReturns}=await import("./assets/project-status-return.mjs?v=20261216-confirm22");
               if(!root.isConnected)return;
               openDashboardModal("补填项目状态",'<div id="project-return-panel"></div>');
               mountReturns($("#project-return-panel"),{client:supabase,loadXlsx:loadCustomerImportXlsx,

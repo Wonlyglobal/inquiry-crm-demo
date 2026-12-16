@@ -23,10 +23,10 @@ export async function showTrackingLeads(host,client,rows){
 export function composeTracking(box,caption,cc,schedule,to){
   let preferred=true;
   function sync(){
-    const reason=schedule.value?'定时发送':cc.value.trim()?'含抄送':/[,;，；]/.test(to.value)?'多人收件':'';
+    const reason=/[,;，；]/.test(to.value)?'多人收件':'';
     box.disabled=!!reason;
     box.checked=preferred&&!reason;
-    caption.textContent=reason?reason+'，本封不追踪':'单人立即发送，可取消';
+    caption.textContent=reason?reason+'，本封不追踪':(schedule.value?'实际发出后开始 · ':'')+(cc.value.trim()?'含抄送，整封统计，无法区分谁打开或点击':'可取消');
     return box.checked;
   }
   box.addEventListener('change',()=>{if(!box.disabled)preferred=box.checked});

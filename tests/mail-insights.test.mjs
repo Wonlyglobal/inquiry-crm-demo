@@ -34,7 +34,7 @@ test('one-off choice survives CC and scheduling, next compose defaults on',()=>{
  assert.equal(box.checked,true);
  for(const field of [cc,schedule,to]){
    field.value='a,b';field.dispatchEvent(new Event('input'));
-   assert.equal(box.disabled,true);assert.equal(box.checked,false);
+   assert.equal(box.disabled,field===to);assert.equal(box.checked,field!==to);
    field.value='';field.dispatchEvent(new Event('change'));
    assert.equal(box.checked,true);
  }

@@ -2480,7 +2480,7 @@
           <span id="mail-compose-files-summary" role="status" aria-live="polite">未选择附件</span>
           <label><span>选择附件</span><input id="mail-compose-files" aria-describedby="mail-compose-files-summary" type="file" multiple accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.jpg,.jpeg,.png,.webp,.zip,.gz" /></label></div>
           <div class="mail-file-actions"><button id="mail-compress-files" class="secondary" type="button">一键压缩附件</button><button id="mail-select-material" class="secondary" type="button">从物料库选择</button></div><div id="mail-material-attachments" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"></div><small class="hint">与阿里邮箱普通附件默认规则一致。压缩后仍超过 50MB 时，请改用超大附件或安全下载链接。</small></div>
-          <label><input type="checkbox" id="mail-track" checked style="accent-color:#111"> 互动追踪（<span id="mail-track-caption">单人立即发送，可取消</span>）</label>
+          <label><input type="checkbox" id="mail-track" checked style="accent-color:#111"> 互动追踪（<span id="mail-track-caption">发出后开始，可取消</span>）</label>
           <small class="hint">确认获准后勾选。90 天内记录图片加载和正文中王力官网 HTTPS 链接的点击。纯文本、附件不追踪。</small>
           <div class="field"><label>定时发送（可选）</label><input id="mail-compose-scheduled-at" class="input" type="datetime-local" /><small class="hint">留空立即发送；可安排 2 分钟后至 30 天内。定时邮件暂不支持附件。</small></div>
           <p class="hint">邮件将从当前登录业务员已连接的阿里邮箱发出，并同步到“已发送”和客户沟通记录。</p>
@@ -4157,6 +4157,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
             reply?"最近回复 "+fmtDate(reply):k?"暂无已同步的直接回复":"无法关联回复",
             e?(e.last_click?"最近点击 "+fmtDate(e.last_click)+" · "+e.last_path:"暂无点击记录"):note,
             last?(last===reply?"回复":last===e?.last_click?"点击":"打开"):"暂无互动记录"];
+          if(e?.has_cc)for(const i of [0,2])m.hints[i]="含抄送，整封统计 · "+m.hints[i];
         }
         const time=m=>Date.parse(m.sent_at||m.received_at||m.created_at);
         return outbound.sort((a,b)=>time(b)-time(a));
@@ -4164,7 +4165,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
       async function showEngagement(id=null){
         openDashboardModal("我的邮件追踪",'<div id="mail-results" role="status">正在查询…</div>');
         const host=$("#mail-results");
-        let query=supabase.from("mail_engagement").select("id,subject,recipient,sent_at,opens,clicks,last_open,last_click,last_path");
+        let query=supabase.from("mail_engagement").select("id,subject,recipient,sent_at,opens,clicks,last_open,last_click,last_path,has_cc");
         if(id)query=query.eq("inquiry_id",id);
         const {data,error}=await query.order("sent_at",{ascending:false}).limit(100);
         if(!host.isConnected)return;
@@ -4174,7 +4175,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
           (data.map(r=>`<article style="padding:14px 0;border-top:1px solid #ddd;overflow-wrap:anywhere">
             <strong>${esc(r.subject)}</strong> · ${esc(r.recipient)} · ${date(r.sent_at)}
             <div data-tracking-lead>正在核对客户线索…</div>
-            <p>打开 ${r.opens} 次（最近 ${date(r.last_open)}） · 点击 ${r.clicks} 次（最近 ${date(r.last_click)}）</p>
+            <p>${r.has_cc?'含抄送 · 以下为整封邮件合计，无法区分人员<br>':''}打开 ${r.opens} 次（最近 ${date(r.last_open)}） · 点击 ${r.clicks} 次（最近 ${date(r.last_click)}）</p>
             ${r.clicks?'<b>建议核实回复后跟进</b> · 最近链接 '+esc(r.last_path||""):""}
           </article>`).join("")||"<p>暂无追踪记录。写邮件时勾选互动追踪即可开始。</p>");
         $("#refresh-events").onclick=()=>showEngagement(id);
@@ -4182,7 +4183,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
       }
       $("#mail-events").onclick=()=>showEngagement();
       $("#detail-events").onclick=()=>{if(currentInquiry?.id)showEngagement(currentInquiry.id)};
-      import {showTrackingLeads,composeTracking} from "./assets/tracking-leads.mjs?v=notes1";
+      import {showTrackingLeads,composeTracking} from "./assets/tracking-leads.mjs?v=channels1";
       const trackingChoice=composeTracking($("#mail-track"),$("#mail-track-caption"),$("#mail-compose-cc"),$("#mail-compose-scheduled-at"),$("#mail-compose-to"));
       import {mailNotes,withSignature} from "./assets/mail-notes.mjs";
       const composeNotes=mailNotes(supabase,$,trackingChoice,()=>mailAiDraftId,value=>{mailAiDraftId=value;mailFactCheckState=null;renderMailFactCheck()},()=>{$("#mail-compose-files").value="";selectedMaterialAttachments=[];renderSelectedMaterialAttachments();updateMailAttachmentSummary()});
@@ -5732,7 +5733,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
                 loadAllMailboxReads(profile.id),
                 loadAllOpenReplyReminders(profile.id),
                 sentView?loadModuleRowsPaged((from,to)=>{
-                  const q=supabase.from("mail_engagement").select("id,connection_id,message_id,from_address,recipient,subject,sent_at,opens,clicks,last_open,last_click,last_path");
+                  const q=supabase.from("mail_engagement").select("id,connection_id,message_id,from_address,recipient,subject,sent_at,opens,clicks,last_open,last_click,last_path,has_cc");
                   return (selectedBox?q.eq("connection_id",selectedBox):q).order("sent_at",{ascending:false}).order("id").range(from,to);
                 }):null,
               ]);
@@ -5869,7 +5870,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
           columns=["发送时间","收件人","主题","打开","回复","点击","最近互动","所属询盘","附件"];
           for(const row of mappedRows){
             const c=row.cells,m=row.message;
-            row.cells=[fmtDate(m.sent_at||m.received_at||m.created_at),c[4],c[5],...m.metrics,c[6],m.trackingOnly?"—":c[7]];
+            row.cells=[fmtDate(m.sent_at||m.received_at||m.created_at),c[4],c[5]+(m.engagement?.has_cc?" · 含抄送合计":""),...m.metrics,c[6],m.trackingOnly?"—":c[7]];
           }
           $("#module-table-context").textContent="按发送时间排序 · 打开为图片加载，回复仅统计已同步的直接回复 · — 表示无记录或无法追踪";
         }
@@ -10805,7 +10806,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         const button=$("#send-mail-compose");button.disabled=true;button.textContent="发送中…";
         if(scheduledAt){
           const ccList=$("#mail-compose-cc").value.split(/[,;，；]/).map(value=>value.trim().toLowerCase()).filter(Boolean);
-          const {error}=await supabase.rpc("schedule_mailbox_message_from",{target_connection_id:$("#mail-compose-from").value,target_inquiry_id:$("#mail-compose-inquiry").value||null,recipient_email:to,cc_list:ccList,mail_subject:subject,mail_body:signedBody,reply_message_id:$("#mail-compose-reply-id").value||null,scheduled_for:scheduledAt.toISOString(),target_quotation_id:$("#mail-compose-quotation").value||null});
+          const {error}=await supabase.rpc("schedule_mailbox_message_from_tracked",{enabled:track,lead_id:$("#mail-compose-to").dataset.leadId||null,target_connection_id:$("#mail-compose-from").value,target_inquiry_id:$("#mail-compose-inquiry").value||null,recipient_email:to,cc_list:ccList,mail_subject:subject,mail_body:signedBody,reply_message_id:$("#mail-compose-reply-id").value||null,scheduled_for:scheduledAt.toISOString(),target_quotation_id:$("#mail-compose-quotation").value||null});
           button.disabled=false;button.textContent="发送";if(error)return toast("定时发送失败："+error.message);
           await composeNotes.persist(true);$("#mail-compose-modal").classList.add("hidden");mailboxFolder="scheduled";$$('#mailbox-folder-tabs [data-mailbox-folder]').forEach(item=>item.classList.toggle("active",item.dataset.mailboxFolder==="scheduled"));toast("定时邮件已保存，发送前可在“定时发送”中取消");return loadModule("mailbox");
         }

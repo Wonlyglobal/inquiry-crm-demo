@@ -1727,7 +1727,7 @@
     <style>.crm-embed .rail,.crm-embed .top,.crm-embed #ai-assistant-open,.crm-embed #ai-assistant-panel,.crm-embed #world-switch{display:none!important}.crm-embed .app{display:block!important;padding:8px!important;min-height:0!important}.crm-embed .main{padding:0 4px 16px!important}</style>
     <link rel="stylesheet" href="./assets/customer-directory.css?v=20261202-simple2">
     <link rel="stylesheet" href="./assets/customer-visits.css?v=20261211-2">
-  <link rel="stylesheet" href="assets/crm-inputs.css?v=20261216-bw1">
+  <link rel="stylesheet" href="assets/crm-inputs.css?v=20261216-signature2">
   <link rel="stylesheet" href="assets/dashboard-action-charts.css?v=owner-dates-20261216">
   <link rel="stylesheet" href="assets/inquiry-mail-conversation.css?v=20261216-insights1">
 </head>
@@ -2480,7 +2480,7 @@
           <span id="mail-compose-files-summary" role="status" aria-live="polite">未选择附件</span>
           <label><span>选择附件</span><input id="mail-compose-files" aria-describedby="mail-compose-files-summary" type="file" multiple accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.jpg,.jpeg,.png,.webp,.zip,.gz" /></label></div>
           <div class="mail-file-actions"><button id="mail-compress-files" class="secondary" type="button">一键压缩附件</button><button id="mail-select-material" class="secondary" type="button">从物料库选择</button></div><div id="mail-material-attachments" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"></div><small class="hint">与阿里邮箱普通附件默认规则一致。压缩后仍超过 50MB 时，请改用超大附件或安全下载链接。</small></div>
-          <label><input type="checkbox" id="mail-track" checked style="accent-color:#111"> 互动追踪（<span id="mail-track-caption">发出后开始，可取消</span>）</label>
+          <label class="mail-tracking-option"><input type="checkbox" id="mail-track" class="crm-switch" checked><span>互动追踪<small id="mail-track-caption">发出后开始，可取消</small></span></label>
           <small class="hint">确认获准后勾选。90 天内记录图片加载和正文中王力官网 HTTPS 链接的点击。纯文本、附件不追踪。</small>
           <div class="field"><label>定时发送（可选）</label><input id="mail-compose-scheduled-at" class="input" type="datetime-local" /><small class="hint">留空立即发送；可安排 2 分钟后至 30 天内。定时邮件暂不支持附件。</small></div>
           <p class="hint">邮件将从当前登录业务员已连接的阿里邮箱发出，并同步到“已发送”和客户沟通记录。</p>
@@ -4185,7 +4185,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
       $("#detail-events").onclick=()=>{if(currentInquiry?.id)showEngagement(currentInquiry.id)};
       import {showTrackingLeads,composeTracking} from "./assets/tracking-leads.mjs?v=channels1";
       const trackingChoice=composeTracking($("#mail-track"),$("#mail-track-caption"),$("#mail-compose-cc"),$("#mail-compose-scheduled-at"),$("#mail-compose-to"));
-      import {mailNotes,withSignature,signatureContact} from "./assets/mail-notes.mjs?v=20261216-contact1";
+      import {mailNotes,withSignature,signatureContact} from "./assets/mail-notes.mjs?v=20261216-signature2";
       const composeNotes=mailNotes(supabase,$,trackingChoice,()=>mailAiDraftId,value=>{mailAiDraftId=value;mailFactCheckState=null;renderMailFactCheck()},()=>{$("#mail-compose-files").value="";selectedMaterialAttachments=[];renderSelectedMaterialAttachments();updateMailAttachmentSummary()});
       async function openMailComposer(message=null,lead=null,quotation=false){
         const {data:sendBoxes,error:sendBoxError}=await supabase.from("mailbox_connections").select("id,email,status").eq("user_id",profile.id).eq("mailbox_kind","personal").eq("status","connected").order("created_at");

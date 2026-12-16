@@ -48,3 +48,85 @@ body button:is(#choose-file,#select-file,#legacy-project-import,#upload-topease-
  color:white;background:#141414;border:1px solid #141414;border-radius:10px;box-shadow:none;
 }
 body button:is(#choose-file,#select-file,#legacy-project-import,#upload-topease-report,#customer-import-as-records):hover{background:#333}
+
+/* Reusable controls for CRM forms. Keep native focus, labels and keyboard behavior. */
+.crm-switch[type=checkbox] {
+ appearance:none; display:inline-grid; align-items:center; flex:none;
+ width:38px; height:22px; padding:2px; margin:0; border:1px solid #808c85;
+ border-radius:20px; background:#808c85; cursor:pointer;
+}
+.crm-switch::before {
+ content:""; width:16px; height:16px; border-radius:50%; background:#fff;
+}
+.crm-switch:checked {background:var(--brand,#18342b); border-color:var(--brand,#18342b)}
+.crm-switch:checked::before {transform:translateX(16px)}
+.crm-control-actions {display:flex; flex-wrap:wrap; gap:10px; margin-top:14px}
+.crm-control-actions button:is(.primary,.secondary) {
+ min-height:42px; max-width:100%; padding:9px 17px; border:1px solid var(--brand,#18342b);
+ background:var(--brand,#18342b); color:white; border-radius:11px;
+ font:inherit; font-weight:650; box-shadow:none; cursor:pointer;
+}
+.crm-control-actions button.secondary {background:white; color:var(--brand,#18342b); border-color:#c8d5cf}
+.crm-control-actions .primary:enabled:hover {background:#275343}
+.crm-control-actions .secondary:enabled:hover {background:#f1f6f3; border-color:#82998c}
+.crm-control-actions button:disabled,.crm-switch:disabled {opacity:.55; cursor:not-allowed}
+.crm-control-actions button:focus-visible,.crm-switch:focus-visible,.mail-signature summary:focus-visible {
+ outline:2px solid #287660; outline-offset:3px;
+}
+@media (forced-colors:active) {
+ .crm-switch[type=checkbox] {appearance:auto}
+ .crm-switch::before {display:none}
+}
+
+.mail-signature {
+ container:signature / inline-size; margin:0 0 18px; min-width:0; overflow-wrap:anywhere;
+ color:var(--ink,#17211b); font-size:14px; line-height:1.55;
+ background:#fff; border:1px solid #d5e0da; border-radius:16px;
+}
+.mail-signature-head,.mail-signature-meta,.mail-signature summary {
+ display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px;
+}
+.mail-signature-head {padding:14px 18px 0}
+.mail-signature-head strong,.mail-signature-head label,.mail-tracking-option {
+ display:flex; gap:9px; align-items:center;
+}
+.mail-signature-head strong {font-size:16px}
+.mail-signature-head label,.mail-tracking-option {min-height:36px; font-size:13px; font-weight:600; cursor:pointer}
+.mail-tracking-option small {display:inline-block; margin-left:8px; color:#52655b; font-weight:400}
+.mail-signature [data-source],.mail-draft-status {color:#50655a; font-size:13px; padding:3px 18px 14px}
+.mail-draft-status:not(:empty) {padding:0 0 12px}
+.mail-signature [data-preview] {
+ white-space:pre-line; margin:0 18px 16px; padding:13px 16px;
+ background:#f6f8f7; border-radius:10px; font-size:13px;
+}
+.mail-signature [data-preview] img {display:block; max-width:100%; height:auto; margin-bottom:10px}
+.mail-signature :is([data-preview]:empty,[data-feedback]:empty),.mail-draft-status:empty,
+.mail-signature:has(details[open]) [data-preview] {display:none}
+.mail-signature summary {
+ list-style:none; padding:13px 18px; border-top:1px solid #e3eae6; cursor:pointer;
+ border-radius:0 0 16px 16px; color:var(--brand,#18342b); font-weight:650;
+}
+.mail-signature summary::-webkit-details-marker {display:none}
+.mail-signature summary::after {
+ content:""; width:7px; height:7px; margin-right:4px; border:solid currentColor;
+ border-width:0 2px 2px 0; transform:rotate(45deg) translate(-2px,-2px);
+}
+.mail-signature details[open] summary::after {transform:rotate(225deg)}
+.mail-signature details:not([open]) summary:hover {background:#f4f8f6}
+.mail-signature-editor {padding:0 18px 18px}
+.mail-signature-editor p {font-size:13px; line-height:1.65; margin:0 0 14px; color:#516459}
+.mail-signature-meta {font-size:13px; font-weight:650; margin-bottom:7px}
+.mail-signature-meta [data-count] {font-weight:400; color:#596a60; font-variant-numeric:tabular-nums}
+.mail-signature textarea.input {
+ display:block; min-height:120px; resize:vertical; border-radius:10px; padding:12px 14px;
+ font:inherit; line-height:1.6; color:inherit; scroll-padding:12px;
+}
+.mail-signature textarea[aria-invalid=true] {border-color:#b43930; box-shadow:0 0 0 3px #fbebe9}
+.mail-signature [data-feedback] {margin:10px 0 0; color:#9b3028}
+.mail-signature[aria-busy=true] [data-feedback] {color:#50655a}
+@container signature (max-width:390px) {
+ .mail-signature-head,.mail-signature-editor,.mail-signature summary,.mail-signature [data-source] {padding-inline:12px}
+ .mail-signature [data-preview] {margin-inline:12px}
+ .mail-signature textarea.input {font-size:16px; padding:10px}
+ .mail-signature .crm-control-actions button {flex:1 1 100%; min-height:44px}
+}

@@ -140,3 +140,26 @@ for(const page of ['index.html','grace.html'])test(page+' owner can archive only
   confirmed=true;fresh=false;await submit();assert.equal(calls.length,0);
   fresh=true;await submit();assert.deepEqual(calls,[['archive_inquiry','test-id','同一商机重复导入']]);
 });
+
+test('status-return panel and request both require dedicated permission',async()=>{
+ const path='/rest/v1/rpc/return_project_statuses';
+ for(const page of ['index.html','grace.html']){
+  const html=await readFile(new URL('../'+page,import.meta.url),'utf8');
+  const src=html.slice(html.indexOf('      function readOnlyMutationControl'),html.indexOf('      function applyReadOnlyControls'));
+  const workspace={can_import:true,can_archive_imported:true};
+  const ctx=vm.createContext({customerImportWorkspace:workspace,memberAccountWorkspace:{}});
+  vm.runInContext(src,ctx);
+  const open={id:'project-return-open'};
+  const confirm={textContent:'确认补填 1 条项目状态',closest:s=>s==='#project-return-panel'};
+  for(const [imp,cap,ok] of [[true,undefined,false],[true,false,false],[false,true,false],[true,true,true]]){
+   Object.assign(workspace,{can_import:imp,can_return_project_status:cap});
+   assert.equal(ctx.readOnlyMutationControl(open),!ok);
+   assert.equal(ctx.readOnlyMutationControl(confirm),!ok);
+   assert.equal(customerImportRequestAllowed(path,'POST',workspace),ok);
+   assert.equal(customerImportRequestAllowed(path,'PATCH',workspace),false);
+   assert.equal(customerImportRequestAllowed('/rest/v1/inquiries','PATCH',workspace),false);
+  }
+  assert.match(html,/if\(!historyOnly&&customerImportWorkspace\.can_return_project_status===true\)/);
+  assert.equal(ctx.readOnlyMutationControl({...confirm,id:'save-node-only',textContent:'仅保存项目状态',closest:()=>false,matches:()=>false}),true);
+ }
+});

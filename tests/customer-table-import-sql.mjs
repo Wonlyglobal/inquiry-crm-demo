@@ -132,6 +132,8 @@ await db.exec(`create type public.inquiry_status as enum ('received','pending_as
 await db.exec(migration('20260922190000_multichannel_customer_opportunity'));
 await db.exec(migration('20260922203000_safe_customer_csv_import'));
 await db.exec(migration('20261216110000_project_milestones'));
+await db.exec('alter table public.inquiries add column if not exists external_owner_name text, add column if not exists updated_by uuid');
+await db.exec(migration('20261216135500_customer_export_audit_fields'));
 const importer=migration('20261210180000_sales_customer_table_import').match(/actor.id not in \('([0-9a-f-]+)'/)[1],target='00000000-0000-0000-0000-000000000003';
 await db.exec(`insert into public.profiles(id,role) values('${importer}','marketing');
  insert into private.customer_table_import_grants(profile_id,reason) values('${importer}','模拟导入项目节点验证');
@@ -169,6 +171,8 @@ for(const sales of [false,true]){
  const book=X.read(companyExportXlsx({records,trace:'test'},'customer'),{type:'array'});
  const matrix=X.utils.sheet_to_json(book.Sheets[book.SheetNames[0]],{header:1,raw:false,defval:''});
  assert.equal(matrix.length,17);
+ assert.equal(matrix[0].length,22);
+ for(const row of records.opportunities)assert.ok('修改人姓名' in row && !('updated_by' in row));
  const parsed=prepareTableImport(matrix);
  assert.deepEqual(parsed.errors,[]);
  for(const s of samples){
@@ -190,7 +194,7 @@ console.log('Self-service import: XLSX and CSV, no changes to duplicates');
 // Exercise the real stage guard and create RPC in the same isolated database.
 const stageGuard=migration('20260915120000_harden_outcome_approval_integrity').match(/create or replace function private\.enforce_inquiry_update_scope\(\)[\s\S]*?\n\$\$;/)[0];
 await db.exec(`create domain public.crm_role as text;
- alter table public.inquiries add column external_owner_name text,add column invalid_reason text,
+ alter table public.inquiries add column invalid_reason text,
  add column invalid_requested_by uuid,add column invalid_requested_at timestamptz,add column invalid_request_reason text,
  add column won_amount numeric,add column won_currency text,add column won_exchange_rate numeric,add column won_at timestamptz,
  add column first_valid_contact_at timestamptz,add column lost_reason text;

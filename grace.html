@@ -2285,6 +2285,11 @@
             <div class="field"><label>商机标题</label><input name="opportunity_title" class="input" placeholder="留空时按公司和产品自动生成" /></div>
           </div>
           <p class="hint">公司或联系人至少填写一项；邮箱、电话、WhatsApp 至少填写一项。系统会检查重复客户，不会自动改变已有归属。</p>
+          <div class="field">
+            <label for="manual-project-status">项目状态（选填）</label>
+            <select class="input" id="manual-project-status" name="project_status"></select>
+            <small id="manual-node-caption" aria-live="polite"></small>
+          </div>
           <p id="manual-self-owner-hint" class="hint hidden">该线索将自动归属你本人，无需销售主管再次分配。</p>
           <label id="manual-assignment-notify" class="checkline"
             ><input name="notify" type="checkbox" checked />
@@ -2319,6 +2324,11 @@
           <div class="field">
             <label>客户邮件正文 *</label
             ><textarea name="body" class="input" rows="10" required></textarea>
+          </div>
+          <div class="field">
+            <label for="email-project-status">项目状态（选填）</label>
+            <select class="input" id="email-project-status" name="project_status"></select>
+            <small id="email-node-caption" aria-live="polite"></small>
           </div>
           <p id="email-self-owner-hint" class="hint hidden">该线索将自动归属你本人，无需销售主管再次分配。</p>
           <label id="email-assignment-notify" class="checkline"
@@ -2496,6 +2506,11 @@
           <div id="detail-completeness" class="detail-completeness"></div>
         </div>
         <div class="form-body detail-section hidden" data-detail-section="summary">
+          <div class="field" style="padding:16px;border:1px solid #dce5df;border-radius:16px;background:white;margin-bottom:12px">
+            <label for="detail-project-status">项目状态 <strong aria-live="polite" id="project-node-caption"></strong></label>
+            <select class="input" id="detail-project-status"></select>
+            <div class="form-actions"><button id="save-node-only" class="primary" type="button">仅保存项目状态</button></div>
+          </div>
           <details id="detail-source-material"><summary>展开询盘原文与资料</summary>
           <h4>客户原文</h4>
           <section id="inquiry-merge-panel" class="quality-panel" aria-label="重复询盘合并" hidden></section>
@@ -2512,7 +2527,6 @@
             <div class="field"><label>姓名</label><input id="detail-smart-name" class="input" /></div>
             <div class="field"><label>职称</label><input id="detail-smart-title" class="input" /></div>
             <div class="field"><label>项目名</label><input id="detail-smart-project" class="input" /></div>
-            <div class="field"><label for="detail-project-status">项目状态</label><select class="input" id="detail-project-status"></select><small id="project-node-caption"></small></div>
           </div>
           <div class="field"><label>需求</label><textarea id="detail-smart-demand" class="input" rows="4"></textarea></div>
           <div class="field"><label>补充/修改原因（选填）</label><input id="detail-smart-reason" class="input" placeholder="可填写补充或修改说明" /></div>
@@ -5053,6 +5067,23 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         if(historyOnly){const tabs=document.createElement("div");tabs.className="customer-import-tabs";tabs.innerHTML='<button type="button" class="detail-tab active" id="customer-import-history-tab" aria-pressed="true">导入记录</button><button type="button" class="detail-tab" id="customer-export-history-tab" aria-pressed="false">导出记录</button>';root.before(tabs);$("#customer-import-history-tab").onclick=()=>openCustomerTableImporter(true);$("#customer-export-history-tab").onclick=()=>{const button=$("#company-export-open");if(button)button.click();else toast("当前账号无导出记录授权");};}
         await mountCustomerTableImport(root,{client:supabase,workspace:customerImportWorkspace,loadXlsx:loadCustomerImportXlsx,historyOnly,onOpen:id=>{$("#dashboard-modal").classList.add("hidden");openInquiryDetail(id)},afterImport:async()=>{await loadCustomerImportWorkspace();if(activeModuleView==="customers")await loadModule("customers");}});
         if(historyOnly)addImportRecycleForm(root);
+        if(!historyOnly&&profile.role==="owner"){
+          const button=document.createElement("button");
+          button.className="ghost";button.type="button";button.textContent="补填项目状态 · 原表回导";
+          button.style.marginBottom="14px";
+          root.before(button);
+          button.onclick=async()=>{
+            button.disabled=true;
+            try{
+              const {mountReturns}=await import("./assets/project-status-return.mjs?v=20261216-return1");
+              if(!root.isConnected)return;
+              openDashboardModal("补填项目状态",'<div id="project-return-panel"></div>');
+              mountReturns($("#project-return-panel"),{client:supabase,loadXlsx:loadCustomerImportXlsx,
+                afterSave:async()=>{if(activeModuleView==="customers")await loadModule("customers")}});
+            }catch(err){toast("补填组件未加载。"+err.message)}
+            finally{button.disabled=false}
+          };
+        }
       }
       const customerImportKeys={"类型":"project_type","项目状态":"project_status","客户邮箱（选填）":"email","工程 / 项目名称（商机标题）":"title","工程名称":"title","项目名称":"title","工程项目名称":"title","合作方":"company","客户名称":"company","国家":"country","邮箱":"email","来源":"source","需求简述":"demand","获取日期":"acquired_on","acquired_on":"acquired_on","公司名称":"company","company":"company","客户类型":"company_type","公司类型":"company_type","company_type":"company_type","联系人":"contact","contact":"contact","客户邮箱":"email","email":"email","电话":"phone","phone":"phone","WhatsApp":"whatsapp","whatsapp":"whatsapp","国家/地区":"country","country":"country","来源渠道":"source","source":"source","渠道明细":"source_detail","source_detail":"source_detail","需求摘要":"demand","demand":"demand","产品品类":"product","product":"product","数量":"quantity","quantity":"quantity","商机标题":"title","title":"title","预计金额":"estimated_value","estimated_value":"estimated_value","币种":"currency","currency":"currency","预计采购日期":"expected_purchase_date","expected_purchase_date":"expected_purchase_date"};
       function parseCustomerCsv(text){
@@ -7567,7 +7598,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         if(!target.disabled)target.focus({preventScroll:true});
         else toast("当前账号或询盘状态不可编辑，请先核对负责人和有效性");
       }
-      $("#detail-quick-edit").addEventListener("click",()=>{setDetailTab("summary");$("#detail-source-material").open=true;const field=$("#detail-smart-product");field.scrollIntoView({block:"center",behavior:"smooth"});if(!field.disabled)field.focus({preventScroll:true});});
+      $("#detail-quick-edit").addEventListener("click",()=>{setDetailTab("summary");$("#detail-source-material").open=true;const field=$("#detail-project-status");field.scrollIntoView({block:"center",behavior:"smooth"});if(!field.disabled)field.focus({preventScroll:true});});
       $("#detail-quick-followup").addEventListener("click",()=>showInquiryWorkflow("followup"));
       $("#detail-quick-stage").addEventListener("click",()=>showInquiryWorkflow("stage"));
       async function openInquiryWorkflow(id,action="followup") {
@@ -8484,6 +8515,12 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         const offset = date.getTimezoneOffset() * 60000;
         return new Date(date.getTime() - offset).toISOString().slice(0, 16);
       }
+      for(const kind of ["manual","email"]){
+        const select=$("#"+kind+"-project-status");
+        const reset=()=>bindProjectSelector(select,$("#"+kind+"-node-caption"),{});
+        reset();
+        $("#"+kind+"-form").addEventListener("reset",()=>queueMicrotask(reset));
+      }
       $("#new-inquiry").addEventListener("click", () => {
         const receivedAt = $('#email-form [name="received_at"]');
         if (!receivedAt.value) receivedAt.value = localDateTimeValue();
@@ -8627,15 +8664,19 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         estimatedValue,
         estimatedCurrency,
         expectedPurchaseDate,
+        projectStatus,
       }) {
-        const {data,error}=await supabase.rpc("create_customer_opportunity",{
+        const args={
           company_name:company||null,contact_name:contact||null,contact_email:email||null,
           contact_phone:phone||null,contact_whatsapp:whatsapp||null,country_name:country||null,
           source_channel:source,source_detail_text:sourceDetail||null,demand_text:message||subject||"客户邮件询盘",
           product_text:product||null,quantity_text:quantity||null,opportunity_title:subject||null,
           estimated_value:estimatedValue||null,estimated_currency:estimatedValue?estimatedCurrency||"USD":null,
           expected_purchase_date:expectedPurchaseDate||null,notify_manager:notify!==false,
-        });
+        };
+        const {data,error}=projectStatus
+          ? await supabase.rpc("create_project_opportunity",{...args,selected_node:projectStatus})
+          : await supabase.rpc("create_customer_opportunity",args);
         if(error)throw error;
         return {id:data.inquiry_id,...data};
       }
@@ -8652,6 +8693,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
           if(email&&!await ensureDuplicateConfirmed(form,email,company)){btn.disabled=false;return}
           const notifyManager=profile.role!=="sales"&&fd.get("notify")==="on";
           const created=await createInquiry({
+            projectStatus:fd.get("project_status"),
             email,phone,whatsapp,contact,company,
             country: fd.get("country"),
             product: fd.get("product"),
@@ -8726,6 +8768,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         try {
           if(!await ensureDuplicateConfirmed(form,email,companyFromEmail(email))){btn.disabled=false;return}
           const inquiry = await createInquiry({
+            projectStatus:fd.get("project_status"),
             email,
             company: companyFromEmail(email),
             country: fd.get("country"),
@@ -9155,6 +9198,26 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         toast("已登记，主管分配提醒已创建");
         await Promise.all([openInquiryDetail(currentInquiry.id), loadNotifications(), loadInquiries()]);
       });
+      $("#save-node-only").addEventListener("click",async e=>{
+        const record=currentInquiry,button=e.currentTarget,select=$("#detail-project-status");
+        if(!record||button.disabled)return;
+        const before=record.project_status||null,next=select.value||null;
+        if(next===before)return toast("项目状态未改变");
+        if(!next&&!await appConfirm("清空已保存的项目状态？"))return;
+        if(record!==currentInquiry)return;
+        button.disabled=true;
+        try{
+          let query=supabase.from("inquiries").update({project_status:next}).eq("id",record.id);
+          query=before?query.eq("project_status",before):query.is("project_status",null);
+          const {data,error}=await query.select("id,project_status").maybeSingle();
+          if(error)throw error;
+          if(!data||data.project_status!==next)throw Error("记录已变化或无编辑权限，请重新打开");
+          record.project_status=data.project_status;
+          if(currentInquiry===record)bindProjectSelector(select,$("#project-node-caption"),record);
+          toast("项目状态已保存");
+        }catch(err){toast("项目状态未确认保存。"+err.message)}
+        finally{button.disabled=false}
+      });
       $("#save-smart-summary").addEventListener("click", async () => {
         if (!currentInquiry) return;
         const reason = $("#detail-smart-reason").value.trim() || "人工确认智能整理";
@@ -9169,7 +9232,6 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
           contact_job_title: valueOrNull("#detail-smart-title"),
           demand_summary: valueOrNull("#detail-smart-demand"),
           project_name: valueOrNull("#detail-smart-project"),
-          ...($("#detail-project-status").value!==(currentInquiry.project_status||"")?{project_status:valueOrNull("#detail-project-status")}:{}),
           last_change_reason: reason,
           updated_by: profile.id,
           updated_at: new Date().toISOString(),

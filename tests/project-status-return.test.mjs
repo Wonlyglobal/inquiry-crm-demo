@@ -1,0 +1,30 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createRequire} from 'node:module';
+import {customerHeaders} from '../assets/customer-template.mjs';
+import {readReturns,identity} from '../assets/project-status-return.mjs';
+import {milestones} from '../assets/project-nodes.mjs';
+const X=createRequire(import.meta.url)('../assets/vendor/xlsx-0.20.3.full.min.js');
+const row=(name,node='',type='')=>[name,...Array(14).fill(''),type,node];
+function read(rows,headers=customerHeaders){
+ const b=X.utils.book_new();
+ X.utils.book_append_sheet(b,X.utils.aoa_to_sheet([headers,...rows]),'客户');
+ return readReturns(X,X.write(b,{type:'array',bookType:'xlsx'}));
+}
+test('17 columns, all nodes, original order independent, no customer fields sent',async()=>{
+ const rows=milestones.map((m,i)=>row('Project '+i,m));
+ const {lines,items}=await read([row('empty'),...rows]);
+ assert.equal(lines.length,16);
+ assert.deepEqual(lines.slice(1).map(l=>l.type),[...Array(3).fill('田里'),...Array(6).fill('锅里'),...Array(6).fill('碗里')]);
+ assert.equal(items.length,15);
+ assert.deepEqual(items[0],{line:3,node:milestones[0],digest:await identity(row('Project 0'))});
+ const reversed=await read(rows.reverse());
+ assert.equal(reversed.items[14].digest,items[0].digest);
+ assert.notEqual(await identity(row('changed')),items[0].digest);
+});
+test('reject invalid workbook layout, formula, type or status',async()=>{
+ await assert.rejects(read([row('A')],customerHeaders.slice().reverse()),/表头/);
+ await assert.rejects(read([row('A','成交')]),/15 个/);
+ await assert.rejects(read([row('A','已送样','田里')]),/类型不符/);
+ await assert.rejects(read([row({t:'n',f:'1+1',v:2})]),/公式/);
+});

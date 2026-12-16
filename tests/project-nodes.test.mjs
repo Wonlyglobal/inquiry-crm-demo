@@ -105,13 +105,13 @@ test('actual XLSX audit names and Beijing times are distinct, never mapped or gu
  mapping.fill('company',15,20);
  assert.deepEqual(prepareTableImport(matrix,mapping),prepareTableImport(old));
 });
-test('customer grid has a dark header and one white fill including amounts and timestamps',()=>{
+test('customer grid has a blue header and one pale green fill including amounts and timestamps',()=>{
  const source={trace:'test',records:{opportunities:['a','b'].map(id=>({id,company:'公司',project_name:'工程',estimated_amount:30,created_at:'2026-12-15T16:01:02Z'}))}};
  const b=X.read(companyExportXlsx(source,'customer'),{type:'array',cellStyles:true});
  const sheet=b.Sheets[b.SheetNames[0]];
  for(const col of ['A','B','K','R','W']){
-  assert.equal(sheet[col+'1'].s.fgColor.rgb,'202020');
-  for(const row of [2,3])assert.equal(sheet[col+row].s.fgColor.rgb,'FFFFFF');
+  assert.equal(sheet[col+'1'].s.fgColor.rgb,'1E4DA3');
+  for(const row of [2,3])assert.equal(sheet[col+row].s.fgColor.rgb,'E1F3E7');
  }
 });
 test('fixed-height customer layout retains full notes, text identifiers and all 23 columns',()=>{

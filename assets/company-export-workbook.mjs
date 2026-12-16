@@ -38,12 +38,12 @@ function projectValidation(table){
 export function companyExportXlsx(csv,format){return writeWorkbook(workbookTables(csv,format))}
 // Keep the customer template and its exports on one compact grid. No shortening of cell values.
 function customerStyles(ns){
- const sides=['left','right','top','bottom'].map(side=>`<${side} style="thin"><color rgb="FFDADADA"/></${side}>`).join('');
+ const sides=['left','right','top','bottom'].map(side=>`<${side} style="thin"><color rgb="FFBED9CA"/></${side}>`).join('');
  const xf=(align,header=false,date=false)=>`<xf fontId="${header?1:0}" fillId="${header?2:3}" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"${date?' numFmtId="165" applyNumberFormat="1"':''}><alignment horizontal="${align}" vertical="center" wrapText="0"/></xf>`;
  return `<styleSheet xmlns="${ns}">
   <numFmts count="1"><numFmt numFmtId="165" formatCode="yyyy-mm-dd hh:mm:ss"/></numFmts>
-  <fonts count="2"><font><sz val="10"/><name val="微软雅黑"/><color rgb="FF202020"/></font><font><b/><sz val="10"/><name val="微软雅黑"/><color rgb="FFFFFFFF"/></font></fonts>
-  <fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF202020"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFFFFFF"/></patternFill></fill></fills>
+  <fonts count="2"><font><sz val="10"/><name val="微软雅黑"/><color rgb="FF192E26"/></font><font><b/><sz val="10"/><name val="微软雅黑"/><color rgb="FFFFFFFF"/></font></fonts>
+  <fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF1E4DA3"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFE1F3E7"/></patternFill></fill></fills>
   <borders count="2"><border/><border>${sides}<diagonal/></border></borders>
   <cellStyleXfs count="1"><xf/></cellStyleXfs>
   <cellXfs count="6"><xf fontId="0" fillId="0" borderId="0" xfId="0"/>${xf('center',true)}${xf('left')}${xf('center')}${xf('right')}${xf('center',false,true)}</cellXfs>

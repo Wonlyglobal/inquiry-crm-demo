@@ -1,4 +1,4 @@
-import {initialLeadFollowup} from './lead-entry-followup.mjs?v=20261204-1';
+import {initialLeadFollowup,bindLeadNoteRequirement} from './lead-entry-followup.mjs?v=20261216-note2';
 import {countryView,countryChoices,compareCountries} from './country-view.mjs?v=20261125-1';
 import {mountPersonalLeadWorkflow} from './personal-lead-workflow.mjs?v=20261208-entry1';
 import {visibleLeadRows,receiptDestination,leadInformationHtml} from './lead-detail-ui.mjs?v=20261204-followup1';
@@ -131,6 +131,7 @@ function prepareSavedLeads(receipts){
 }
 $('#lead-search').oninput=$('#lead-state').onchange=$('#lead-country').onchange=$('#lead-sort').onchange=()=>{selectedLeadId=null;renderLeadDetails()};
 window.addEventListener('beforeunload',event=>{if(progressDrafts.size||personalWorkflow?.hasUnsaved()||unsavedForms()||pendingRows.length){event.preventDefault();event.returnValue=''}});
+bindLeadNoteRequirement($('#lead-form'));
 $('#lead-form').onsubmit=e=>{e.preventDefault();action(async()=>{const values=Object.fromEntries(new FormData(e.target)),row=normalizeLead(values),followup=initialLeadFollowup(values);const issues=leadIssues(row);if(issues.length)throw Error(issues.join('；'));const receipt=await rpc('record_sales_lead_with_activity',{lead_row:{...row,request_id:requestId},...followup,customer_grade:values.customer_grade||''});const focusId=prepareSavedLeads(receipt);
  if(isEntryView()){
   const result=$('#entry-save-result');

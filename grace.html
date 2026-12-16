@@ -2064,6 +2064,7 @@
               <button id="customer-import" class="ghost hidden" type="button">导入现有客户</button>
               <input id="customer-import-file" class="hidden" type="file" accept=".csv,.xlsx,text/csv" />
               <button id="operations-settings" class="ghost hidden">区域与分配规则</button><button id="followup-settings" class="ghost hidden">我的跟进默认值</button>
+              <button id="add-personal-mailbox" type="button" class="ghost hidden">＋ 添加邮箱</button>
               <button id="module-primary" class="primary hidden"></button>
             </div>
           </div>
@@ -5377,6 +5378,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         modulePrimary.disabled = false;
         modulePrimary.onclick = view === "customers" ? () => $("#new-inquiry").click() : view === "whatsapp" ? () => openWhatsAppConnectionForm() : view === "performance-360" ? () => openSales360CycleForm() : view === "risk-review" ? () => runRiskScan() : null;
         if(view==="customers")modulePrimary.textContent="+ 新建商机";
+        $("#add-personal-mailbox").classList.toggle("hidden",view!=="mailbox"||crmReadOnly||!["sales","sales_manager","marketing","owner"].includes(profile.role));
         modulePrimary.classList.toggle("hidden", !["settings","communications","mailbox","customers","whatsapp","templates","knowledge","follow-calendar","performance-360","risk-review"].includes(view) || (view==="customers"&&!['owner','marketing','sales'].includes(profile.role)) || (view==="knowledge"&&!['owner','marketing'].includes(profile.role)) || (view==="whatsapp"&&!['owner','sales_manager'].includes(profile.role)) || (view==="performance-360"&&profile.role!=="owner"));
         $("#calendar-generate-daily").classList.toggle("hidden",view!=="follow-calendar"||profile.role!=="sales");
         const canManageSharedInquiry = profile.role === "owner";
@@ -10541,7 +10543,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
       }
       $("#mailbox-existing").onchange=()=>{$("#mailbox-email").value=$("#mailbox-existing").value;$("#mailbox-password").value="";};
       let mailboxBindingKind = "personal";
-      async function openMailboxBinding(selectedUserId = "", selfOnly = false, sharedInquiry = false, sharedEmail = "inquiry@wonlyglobal.com") {
+      async function openMailboxBinding(selectedUserId = "", selfOnly = false, sharedInquiry = false, sharedEmail = "inquiry@wonlyglobal.com", addNew = false) {
         const { data, error } = selfOnly
           ? { data: [profile], error: null }
           : await supabase.from("profiles").select("id,full_name,email,role").eq("active", true).order("full_name");
@@ -10565,6 +10567,17 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
           || (selfOnly ? profile : null);
         const selectedMemberEmail = selectedMember?.email || select.selectedOptions[0]?.dataset.email || profile.email || "";
         const mailboxEmailValue = sharedInquiry ? sharedEmail : selectedMemberEmail;
+        if(addNew){
+          $("#mailbox-modal-title").textContent="添加邮箱";
+          const input=$("#mailbox-email");
+          input.placeholder="请输入新的企业邮箱地址";
+          input.defaultValue=input.value="";
+          $("#mailbox-password").value="";
+          $("#mailbox-modal").classList.remove("hidden");
+          input.focus();
+          await refreshBindingMailboxes();
+          return;
+        }
         $("#mailbox-email").placeholder = mailboxEmailValue;
         $("#mailbox-email").defaultValue = mailboxEmailValue;
         $("#mailbox-email").value = mailboxEmailValue;
@@ -10750,6 +10763,9 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
       });
       $("#connect-shared-inquiry").addEventListener("click", () => openMailboxBinding(profile.id, true, true));
       $("#connect-central-inquiry").addEventListener("click", () => openMailboxBinding(profile.id, true, true,"wonlyglobal@wonly.net"));
+      $("#add-personal-mailbox").addEventListener("click",()=>{
+        if(activeModuleView==="mailbox"&&!crmReadOnly)return openMailboxBinding(profile.id,true,false,undefined,true);
+      });
       $("#sales-connect-mailbox").addEventListener("click", () => openMailboxBinding(profile.id, true));
       $("#marketing-connect-inquiry").addEventListener("click", async () => {
         const {data,error}=await supabase.rpc("get_shared_inquiry_mailbox_status").maybeSingle();
@@ -10863,7 +10879,8 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         $("#mailbox-modal").classList.add("hidden");
         toast("邮箱连接成功");
         await refreshPersonalMailboxEntry();
-        if (profile.role === "owner") await loadModule("settings");
+        if(activeModuleView==="mailbox"&&mailboxBindingKind==="personal")await loadModule("mailbox");
+        else if (profile.role === "owner") await loadModule("settings");
       });
       const monthlySummaryPicker=bindDashboardMonth({input:$("#dashboard-summary-month"),previous:$("#dashboard-month-previous"),next:$("#dashboard-month-next"),onChange:month=>{$("#dashboard-period").value="archive_month";const emailMonth=$("#dashboard-email-observation-month");if(emailMonth)emailMonth.value=month;$("#dashboard-period").dispatchEvent(new Event("change"));if(["owner","sales_manager","sales"].includes(profile?.role))loadDashboardEmailObservationSummary(month)}});
       $("#dashboard-period").addEventListener("change", (event) => {

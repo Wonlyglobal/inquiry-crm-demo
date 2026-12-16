@@ -2930,7 +2930,7 @@
       import {inquiryOwnerName} from "./assets/inquiry-external-owner.mjs?v=20261207-external1";
       import {customerTemplateXlsx} from './assets/company-export-workbook.mjs?v=20261216-nodes17';
       import {projectNode,normalizeProjectColumns,bindProjectSelector} from './assets/project-nodes.mjs?v=20261216-nodes17';
-      import {mountCustomerTableImport,customerImportRequestAllowed} from "./assets/customer-table-import.mjs?v=20261216-picker1";
+      import {mountCustomerTableImport,customerImportRequestAllowed} from "./assets/customer-table-import.mjs?v=20261216-statusgrant1";
       import {emptyMemberWorkspace,allowedMemberRoles,memberCreateRequestAllowed,configureMemberRoles} from "./assets/member-account-access.mjs?v=20261203-members1";
 import {readAnswerStream} from './assets/grace-answer-stream.mjs';
 import {recoveryIntent,recoveryRedirect,cleanRecoveryUrl,observePasswordRecovery} from "./assets/password-recovery.mjs?v=20261116-recovery1";
@@ -3041,6 +3041,9 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         return method === "POST" && ["/rest/v1/rpc/member_account_creation_workspace", "/rest/v1/rpc/get_inquiry_channel_origins", "/rest/v1/rpc/customer_visit_workspace", "/rest/v1/rpc/customer_visit_details", "/rest/v1/rpc/company_export_workspace", "/rest/v1/rpc/get_shared_inquiry_mailbox_status", "/rest/v1/rpc/finish_initial_password_change", "/rest/v1/rpc/finish_readonly_initial_password_change", "/rest/v1/rpc/get_my_sales_360_workspace", "/rest/v1/rpc/submit_sales_360_evaluation"].includes(url.pathname);
       }
       function readOnlyMutationControl(button) {
+        if(button.id==="project-return-open"||button.closest("#project-return-panel")){
+          return !(customerImportWorkspace.can_import===true&&customerImportWorkspace.can_return_project_status===true);
+        }
         if(customerImportWorkspace.can_import&&(button.matches("#customer-import,#customer-import-template,#customer-import-history")||button.closest("#customer-import-workbench"))){if(button.dataset.crmReadOnlyDisabled){button.disabled=false;delete button.dataset.crmReadOnlyDisabled;button.title=""}return false;}
         if(memberAccountWorkspace.can_create&&(button.id==="add-member"||button.closest("#member-modal"))){if(button.dataset.crmReadOnlyDisabled){button.disabled=false;delete button.dataset.crmReadOnlyDisabled;button.title=""}return false;}
         // Dedicated export RPC rechecks the exact per-user grant and approval state.
@@ -5075,8 +5078,9 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         if(historyOnly){const tabs=document.createElement("div");tabs.className="customer-import-tabs";tabs.innerHTML='<button type="button" class="detail-tab active" id="customer-import-history-tab" aria-pressed="true">导入记录</button><button type="button" class="detail-tab" id="customer-export-history-tab" aria-pressed="false">导出记录</button>';root.before(tabs);$("#customer-import-history-tab").onclick=()=>openCustomerTableImporter(true);$("#customer-export-history-tab").onclick=()=>{const button=$("#company-export-open");if(button)button.click();else toast("当前账号无导出记录授权");};}
         await mountCustomerTableImport(root,{client:supabase,workspace:customerImportWorkspace,loadXlsx:loadCustomerImportXlsx,historyOnly,onOpen:id=>{$("#dashboard-modal").classList.add("hidden");openInquiryDetail(id)},afterImport:async()=>{await loadCustomerImportWorkspace();if(activeModuleView==="customers")await loadModule("customers");}});
         if(historyOnly)addImportRecycleForm(root);
-        if(!historyOnly&&profile.role==="owner"){
+        if(!historyOnly&&customerImportWorkspace.can_return_project_status===true){
           const button=document.createElement("button");
+          button.id="project-return-open";
           button.className="ghost";button.type="button";button.textContent="补填项目状态 · 原表回导";
           button.style.marginBottom="14px";
           root.before(button);

@@ -1,4 +1,4 @@
-import {companyExportXlsx} from './company-export-workbook.mjs?v=20261216-grid22';
+import {companyExportXlsx} from './company-export-workbook.mjs?v=20261216-city23';
 const exportErrorMessage=error=>/请求超时|statement timeout/i.test(error.message)
  ?'导出请求超时。请先刷新导出记录，确认是否已生成申请，再尝试提交。'
  :error.message;
@@ -77,14 +77,14 @@ export async function mountCompanyExportButton({client,anchor,openModal,escapeHt
   }).join('');
   openModal('客户全范围导出',`
    <section id="company-export-workbench">
-    <label>下载格式<select class="input" id="export-layout"><option value="customer">CRM客户导入模板（22 列）</option><option value="detail">国际工程管控表（含跟进与报价）</option></select></label>
-    <p>客户导入和导出共用 22 列表头。A、B 列并排显示公司名称（合作方）与项目名称。只需补填 N 列「项目状态」，M 列类型自动匹配。O–S 为系统记录（北京时间），回导时忽略。来源渠道、渠道明细和需求摘要在最后三列。需要跟进、报价或补录合作方时请选择工程表。仅有跟进或报价时自动使用工程表。每次只能领取一种格式。</p>
+    <label>下载格式<select class="input" id="export-layout"><option value="customer">CRM客户导入模板（23 列）</option><option value="detail">国际工程管控表（含跟进与报价）</option></select></label>
+    <p>客户导入和导出共用 23 列表头。A 列公司名称，B 列合作方所在城市，C 列工程名称。需要城市时请勾选「客户公司」。O 列填写项目状态，N 列自动匹配类型。B 列及 P–T 列仅供核对，回导时忽略。来源渠道、渠道明细和需求摘要在最后三列。需要跟进、报价或补录合作方时请选择工程表。仅有跟进或报价时自动使用工程表。每次只能领取一种格式。</p>
     <div id="company-export-message" role="status"></div>
     ${data.requester?`
      <form id="company-export-request" class="import-history-card">
       <p class="company-export-authorization">${authorization}</p>
       ${data.reviewed_projects?'<label><input type="checkbox" name="reviewed"> 仅导出 12 月 15 日核对的 149 条工程商机及其跟进</label>':''}
-      <fieldset><legend>导出类别</legend><button type="button" class="ghost" data-check-projects>数据核对 · 仅选商机（22 列）</button><div class="company-export-options">${Object.entries(labels).map(([key,name])=>`<label><input type="checkbox" name="kind" value="${key}" checked>${name}</label>`).join('')}</div></fieldset>
+      <fieldset><legend>导出类别</legend><button type="button" class="ghost" data-check-projects>数据核对 · 仅选商机（23 列）</button><div class="company-export-options">${Object.entries(labels).map(([key,name])=>`<label><input type="checkbox" name="kind" value="${key}" checked>${name}</label>`).join('')}</div></fieldset>
       <div class="company-export-periods">
        <span>日期范围（北京时间）</span>
        <div class="import-history-actions">

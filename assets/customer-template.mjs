@@ -1,14 +1,18 @@
 import {projectFields} from './project-nodes.mjs?v=20261216-nodes17';
 export const inputHeaders=['公司名称','联系人','客户邮箱（选填）','电话','WhatsApp','国家/地区','来源渠道','渠道明细','需求摘要','产品品类','数量','工程 / 项目名称（商机标题）','预计金额','币种','预计采购日期','类型','项目状态'];
-export const systemHeaders=['项目负责人','创建人','创建时间','修改人','修改时间'];
+const auditHeaders=['项目负责人','创建人','创建时间','修改人','修改时间'];
 // Preserve the historical identity order independently of visible column positions.
-export const originalHeaders=[...inputHeaders,...systemHeaders];
-export const customerHeaders=[
+export const originalHeaders=[...inputHeaders,...auditHeaders];
+export const previousHeaders=[
  '公司名称','工程 / 项目名称（商机标题）','联系人','客户邮箱（选填）','电话','WhatsApp','国家/地区',
- '产品品类','数量','预计金额','币种','预计采购日期','类型','项目状态',...systemHeaders,
+ '产品品类','数量','预计金额','币种','预计采购日期','类型','项目状态',...auditHeaders,
  '来源渠道','渠道明细','需求摘要'
 ];
-const displayOrder=customerHeaders.map(h=>originalHeaders.indexOf(h));
+const cityHeader='合作方所在城市';
+export const systemHeaders=[...auditHeaders,cityHeader];
+export const customerHeaders=[previousHeaders[0],cityHeader,...previousHeaders.slice(1)];
+const sourceHeaders=[...originalHeaders,cityHeader];
+const displayOrder=customerHeaders.map(h=>sourceHeaders.indexOf(h));
 export function customerTable(records,trace,display){
  const companies=new Map(records.customers.map(c=>[c.id,c]));
  const contacts=new Map(records.contacts.map(c=>[c.id,c]));
@@ -26,7 +30,7 @@ export function customerTable(records,trace,display){
    p.email||r.email,p.phone||r.phone,p.whatsapp||r.whatsapp,r.target_country||r.country||c.country,
    r.source,r.source_detail,project.demand,r.product_category,r.quantity,project.title,
    r.estimated_amount,r.currency,r.expected_purchase_date||r.expected_close_date,project.node?.type,project.node?.status,
-   owner,record['记录人姓名'],display('created_at',record.created_at||''),record['修改人姓名'],display('updated_at',record.updated_at||'')];
+   owner,record['记录人姓名'],display('created_at',record.created_at||''),record['修改人姓名'],display('updated_at',record.updated_at||''),c.city||record['合作方所在城市']];
   rows.push(displayOrder.map(i=>String(original[i]??'')));
  }
  for(const r of records.opportunities){

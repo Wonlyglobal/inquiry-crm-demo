@@ -9,11 +9,13 @@ const {chromium}=require('playwright'), fs=require('node:fs'), assert=require('n
   const css=[...html.matchAll(/<style>([\s\S]*?)<\/style>/g)].map(m=>m[1]).join('\n')+fs.readFileSync('assets/crm-inputs.css','utf8')+fs.readFileSync('assets/mail-preview.css','utf8');
   const script=html.slice(html.indexOf('$("#preview-mail-compose").onclick'),html.indexOf('$("#mail-compose-form").addEventListener("submit"'));
   for(const width of [375,929]){
-   const p=await browser.newPage({viewport:{width,height:860}});
+   const context=await browser.newContext({viewport:{width,height:860},hasTouch:width===375});
+   const p=await context.newPage();
    p.setDefaultTimeout(4000);
    const blocked=[];
    await p.context().route('**/*',route=>{
     const u=new URL(route.request().url());
+    if(u.href==='https://www.wonlyglobal.com/')return route.fulfill({contentType:'text/html',body:'<title>Fixture</title>'});
     if(u.origin==='https://fixture.invalid'){
      if(u.pathname==='/')return route.fulfill({contentType:'text/html',body:'<!doctype html><meta charset="utf-8"><style>'+css+'</style><div id="mail-compose-modal">'+form+'</div>'});
      if(['/assets/mail-signature.mjs','/assets/wonly-gold.png','/assets/mail-notes.mjs','/assets/mail-preview.mjs','/assets/mail-preview-renderer.mjs'].includes(u.pathname))
@@ -50,7 +52,15 @@ const {chromium}=require('playwright'), fs=require('node:fs'), assert=require('n
     const email=preview.locator('a[href^="mailto:"]');
     await email.click({trial:true}); // Never launch a system mail client.
     const website=preview.locator('a[href^="https:"]');
-    await website.click({trial:true});
+    // Resolve the real website URL only against the local route fixture.
+    await website.scrollIntoViewIfNeeded();
+    // Activate the anchor directly in scaled iframes, which use different pointer coordinates.
+    const [popup]=await Promise.all([context.waitForEvent('page',{timeout:3000}), width===929?website.click():website.evaluate(a=>a.click())]);
+    await popup.waitForLoadState();
+    assert.equal(await popup.title(),'Fixture');
+    assert.ok(await popup.evaluate(()=>window.opener===null));
+    await popup.close();
+    await p.bringToFront();
     assert.equal(await website.evaluate(a=>a.href),'https://www.wonlyglobal.com/');
     assert.ok(await website.evaluate(a=>a.target==='_blank'&&a.relList.contains('noopener')));
     await p.mouse.move(0,0);
@@ -58,6 +68,7 @@ const {chromium}=require('playwright'), fs=require('node:fs'), assert=require('n
     if(file==='index.html' && process.env.UI_PROOF && width===929)
      await dialog.screenshot({path:process.env.UI_PROOF+'/'+kind+'.png'});
    }
+   await p.locator('.preview-toolbar [data-back]').focus();
    await p.keyboard.press('Escape');
    await dialog.waitFor({state:'detached'});
    assert.equal(await p.inputValue('#mail-compose-body'),original);
@@ -76,7 +87,7 @@ const {chromium}=require('playwright'), fs=require('node:fs'), assert=require('n
    assert.equal(await p.evaluate(()=>submits),0);
    assert.deepEqual(blocked,[]);
    console.log(file,width,'OK');
-   await p.close();
+   await context.close();
   }
  }
  }finally{await browser.close()}

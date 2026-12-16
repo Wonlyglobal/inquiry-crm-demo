@@ -48,6 +48,8 @@ export function mountReturns(root,{client,loadXlsx,afterSave}){
  btn.className='primary';btn.type='button';
  mountWorkbookPicker(file,'17 或 22 列 Excel 原表','XLSX');
  let pending;
+ const resetButton=()=>{btn.disabled=true;btn.textContent='确认补填项目状态';};
+ resetButton();box.before(btn);
  async function request(payload){
   const {data,error}=await client.rpc('return_project_statuses',payload);
   if(error)throw Error(error.message);
@@ -76,7 +78,7 @@ export function mountReturns(root,{client,loadXlsx,afterSave}){
   msg.textContent='共 '+lines.length+' 条 · '+(done?'已补填 '+data.updated:'可补填 '+data.ready)+' 条 · 跳过 '+(lines.length-data.ready)+' 条';
  }
  file.onchange=async()=>{
-  pending=null;btn.remove();box.hidden=true;
+  pending=null;resetButton();box.hidden=true;
   const f=file.files[0];if(!f)return;
   file.disabled=true;msg.textContent='正在读取 Excel…';
   try{
@@ -87,19 +89,20 @@ export function mountReturns(root,{client,loadXlsx,afterSave}){
    show(lines,data,false);
    if(data.ready){
     pending={lines,payload:{items,file_digest,confirmed_plan:data.plan}};
-    btn.textContent='确认补填 '+data.ready+' 条项目状态';box.after(btn);
+    btn.textContent='确认补填 '+data.ready+' 条项目状态';btn.disabled=false;
    }
+  else msg.textContent+='。没有可补填项，请查看下方核对结果。';
   }catch(e){file.value='';msg.textContent='未写入。'+e.message}
   finally{file.disabled=false}
  };
  btn.onclick=async()=>{
   if(!pending)return;
-  const {lines,payload}=pending;pending=null;btn.remove();file.disabled=true;
+  const {lines,payload}=pending;pending=null;btn.disabled=true;btn.textContent='正在补填…';file.disabled=true;
   msg.textContent='正在复核并保存项目状态…';
   try{
    const data=await request(payload);show(lines,data,true);
    try{await afterSave()}catch{msg.textContent+='。请刷新客户列表查看。'}
   }catch(e){msg.textContent=e.message+'。请重新选表核对，已填状态不会被覆盖。'}
-  finally{file.disabled=false;file.value=''}
+  finally{file.disabled=false;file.value='';resetButton()}
  };
 }

@@ -65,3 +65,40 @@
 #dashboard-inquiry-ledger .compact-inquiry-ledger td{min-width:0;max-width:none;line-height:1.5;padding:10px;white-space:normal}
 #dashboard-inquiry-ledger .compact-inquiry-ledger{max-height:none}
 @media(max-width:600px){#dashboard-inquiry-ledger{padding:10px}#dashboard-inquiry-ledger .compact-inquiry-ledger td,#dashboard-inquiry-ledger .compact-inquiry-ledger th{padding:7px 4px;font-size:12px}}
+
+/* Filter width follows the owner card, including split-screen detail mode. */
+.owner-distribution{container:owner-card / inline-size}
+.owner-distribution>.action-chart-toolbar:has(input[type=date]){
+ display:grid;grid-template-columns:repeat(2,minmax(0,1fr)) auto;
+ align-items:end;gap:8px 12px;justify-content:stretch;color:#171717;
+}
+.owner-distribution .action-chart-toolbar label:has(input[type=date]){
+ display:grid;gap:5px;min-width:0;
+ font-size:12px;font-weight:600;line-height:1.4;color:#333;text-align:left;
+}
+.owner-distribution input[type=date]{
+ box-sizing:border-box;min-width:0;width:100%;height:40px;margin:0;
+ padding:0 10px;border:1px solid #ccc;border-radius:10px;
+ background:#fff;color:#151515;color-scheme:light;font:inherit;font-weight:400;
+ font-size:14px;font-variant-numeric:tabular-nums;
+}
+.owner-distribution input[type=date]::-webkit-date-and-time-value{text-align:left}
+.owner-distribution input[type=date]::-webkit-calendar-picker-indicator{cursor:pointer;margin:0}
+.owner-distribution .action-chart-toolbar:has(input[type=date])>button{
+ height:40px;white-space:nowrap;margin:0;padding:0 14px!important;
+ border:1px solid #151515!important;border-radius:10px!important;
+ background:#151515!important;color:#fff!important;font-size:13px;box-shadow:none!important;
+}
+.owner-distribution .action-chart-toolbar:has(input[type=date])>button:hover{background:#333!important}
+.owner-distribution .action-chart-toolbar:has(input[type=date]) :focus-visible{outline:2px solid #111;outline-offset:2px}
+.owner-distribution .action-chart-toolbar:has(input[type=date])>[role=status]{
+ grid-column:1/-1;font-size:12px;line-height:1.5;color:#646464;text-align:left;
+}
+@container owner-card (max-width:440px){
+ .owner-distribution>.action-chart-toolbar:has(input[type=date]){grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 8px}
+ .owner-distribution input[type=date]{font-size:13px;padding:0 6px}
+ .owner-distribution .action-chart-toolbar:has(input[type=date])>button{grid-column:1/-1;width:100%}
+}
+@container owner-card (max-width:284px){
+ .owner-distribution>.action-chart-toolbar:has(input[type=date]){grid-template-columns:minmax(0,1fr)}
+}

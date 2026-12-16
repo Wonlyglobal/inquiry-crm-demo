@@ -1,3 +1,4 @@
+import {signedParts,scheduledParts,signatureHtml,finishHtml,plainHtml} from '../assets/mail-signature.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -9,18 +10,42 @@ test('mail preview and current SMTP and scheduler HTML sources remain in sync',(
  assert.equal(readFileSync('assets/mail-preview-renderer.mjs','utf8'),renderer());
  assert.ok(readFileSync('supabase/functions/_shared/wonly-logo.ts','utf8').includes(readFileSync('assets/wonly-gold.png').toString('base64')));
 });
-test('only immediate signature is rendered with the CID logo and bold first line before the quoted text',async()=>{
- const msg=await previewDocument({body,signature});
- assert.match(msg,/Reply<\/div><div style="font:14px\/1.6 Arial;.*width="190".*<strong>Alex<\/strong><br>Sales.*原始邮件/);
- assert.doesNotMatch(msg,/International Sales Team|cid:/);
- const signed=await previewDocument({body:'Reply\n\n'+signature+quote,signature});
- assert.doesNotMatch(signed,/<img/);
- assert.equal(signed.split('Alex').length,2);
+test('one identical signed footer for immediate, scheduled, pre-signed and quoted mail',async()=>{
+ const sig='WONLY GROUP\n\nAlex 🌻\nSales\nEmail: alex@example.org\nwww.wonlyglobal.com';
+ for(const track of [false,true])for(const scheduled of [false,true]){
+  const msg=await previewDocument({body,signature:sig,track,scheduled});
+  assert.match(msg,/width="190".*src="data:image\/png;base64,.*<strong>WONLY GROUP<\/strong><br><br>Alex 🌻/);
+  assert.match(msg,/href="mailto:alex@example.org"/);
+  assert.match(msg,/href="https:\/\/www.wonlyglobal.com\/"/);
+  assert.doesNotMatch(msg,/International Sales Team|cid:|mail-event/);
+  const signed=signedParts(body,sig);
+  const saved=scheduledParts({body_text:signed.text,signature_chars:Array.from(sig).length});
+  assert.deepEqual(saved,signed);
+  assert.equal(await previewDocument({body:signed.text,signature:sig,track,scheduled}),msg);
+  assert.equal(msg.split('<img').length,2);
+  assert.ok(msg.indexOf('Alex')<msg.indexOf('原始邮件'));
+ }
 });
-test('scheduled mail previews the text actually queued, legacy logo only when untracked',async()=>{
- const doc=await previewDocument({body,signature,scheduled:true});
- assert.ok(doc.includes('Reply<br><br>Alex<br>Sales<br><br>'));
- assert.doesNotMatch(doc,/<img/);
+test('editor and both transports use the same signature HTML and embedded image',()=>{
+ const shared=readFileSync('supabase/functions/_shared/mail-signature.mjs','utf8');
+ for(const dir of ['assets','mail-sync/src','supabase/functions/mail-sync-worker/runtime']){
+  assert.equal(readFileSync(dir+'/mail-signature.mjs','utf8'),shared);
+  if(dir!=='assets')assert.equal(readFileSync(dir+'/wonly-logo.mjs','utf8'),readFileSync('supabase/functions/_shared/wonly-logo.ts','utf8'));
+ }
+ const parts=signedParts(body,signature);
+ const content=finishHtml(plainHtml(parts.core),parts,'demo');
+ assert.ok(content.includes(signatureHtml(signature,'cid:demo')));
+ assert.equal(scheduledParts({body_text:body}).signature,'');
+ assert.throws(()=>scheduledParts({body_text:'abc',signature_chars:42}));
+});
+test('no untrusted HTML, unsafe protocols or injected attributes',()=>{
+ const markup=signatureHtml('<a> javascript:alert(42)\nhttps://user:pass@example.org\nwww.example.org/a?one=1&two=2.\nAlex+1@example.org','cid:test');
+ assert.equal((markup.match(/href=/g)||[]).length,2);
+ assert.match(markup,/href="https:\/\/www.example.org\/a\?one=1&amp;two=2"/);
+ assert.match(markup,/href="mailto:Alex\+1@example.org"/);
+ assert.doesNotMatch(markup,/<a>|href="javascript:|href="https:\/\/user/);
+});
+test('legacy untracked scheduled mail retains the existing team logo',async()=>{
  const team=await previewDocument({body,signature:'',scheduled:true});
  assert.match(team,/width="210"/);
  assert.doesNotMatch(team,/letter.foreverdoodle.com/);
@@ -41,6 +66,6 @@ test('both composers provide an isolated non-submit preview with no send or uplo
   assert.match(file,/import\("\.\/assets\/mail-preview.mjs\?v=/);
  }
  const module=readFileSync('assets/mail-preview.mjs','utf8');
- assert.match(module,/<iframe sandbox=""/);
+ assert.match(module,/<iframe sandbox="allow-popups allow-popups-to-escape-sandbox"/);
  assert.doesNotMatch(module,/fetch\(|supabase|mail-event|\.invoke\(|\.rpc\(|\.submit\(|requestSubmit/);
 });

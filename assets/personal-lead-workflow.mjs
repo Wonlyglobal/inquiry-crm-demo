@@ -1,3 +1,4 @@
+import {scheduledForLead,scheduledSummary,openScheduledMail} from './scheduled-mail.mjs?v=20261216-queue1';
 import {followupAction} from './lead-entry-followup.mjs?v=20261204-1';
 import {countryView,countryChoices} from './country-view.mjs?v=20261125-1';
 import {leadInformationHtml} from './lead-detail-ui.mjs?v=20261204-followup1';
@@ -8,7 +9,8 @@ export const beijingInput=v=>v?new Date(new Date(v).getTime()+8*3600000).toISOSt
 export const beijingInstant=v=>v?new Date(v+':00+08:00').toISOString():null;
 export function activityReadback(detail,receipt,note){return detail?.lead?.id===receipt?.id?(detail.history||[]).find(item=>item.note===note.trim()&&(!receipt.saved_at||item.at===receipt.saved_at)):null}
 export function profileFields(lead){return Object.fromEntries(['company','contact','country','demand'].map(k=>[k,lead[k]||'']))}
-export function mountPersonalLeadWorkflow(host,{rpc,names,onChanged=async()=>{},status=()=>{}}){
+export function mountPersonalLeadWorkflow(host,{rpc,db,actorId,names,onChanged=async()=>{},status=()=>{}}){
+ let refreshMail;
  let page={items:[],total:0,offset:0,limit:50,due:0},selected=null,historyOffset=0,busy=false,listSequence=0,detailSequence=0;
  const drafts=new Map(),dirtyForms=new Set();
  host.innerHTML=`<div class="entry-heading"><div><h2 id="lead-details-title">我的客户线索</h2><p>本人录入线索 · 官方询盘单独管理</p></div><a class="lead-link-button" href="#entry">＋录入线索</a></div><div class="lead-details-tools"><label>搜索客户信息<input type="search" data-personal-search placeholder="客户、联系人、国家或联系方式" maxlength="300"></label><label>状态<select data-personal-state><option value="pending">待转化</option><option value="all">全部线索</option><option value="converted">已转为商机</option><option value="due">到期待办</option></select></label><label>跟进优先级<select data-personal-grade><option value="">全部等级</option><option value="A">A · 重点客户</option><option value="B">B · 常规跟进</option><option value="C">C · 持续培育</option><option value="ungraded">未分级</option></select></label><label>国家 / 地区<select data-personal-country><option value="">全部国家 / 地区</option></select></label><label>排序<select data-personal-sort><option value="recent">最近录入</option><option value="country">按国家 / 地区</option></select></label><button type="button" data-personal-refresh class="button-secondary">查询 / 刷新</button></div><p data-personal-status role="status"></p><p data-personal-due></p><div data-personal-detail tabindex="-1" hidden></div><div class="scroll lead-list-scroll"><table><thead><tr><th>客户 / 联系人</th><th>国家 / 联系方式</th><th>需求 / 最近跟进</th><th>下一步行动</th><th>操作</th></tr></thead><tbody data-personal-rows></tbody></table></div><div class="button-group"><button type="button" data-personal-prev class="button-secondary">上一页</button><span data-personal-page></span><button type="button" data-personal-next class="button-secondary">下一页</button></div>`;
@@ -40,7 +42,7 @@ export function mountPersonalLeadWorkflow(host,{rpc,names,onChanged=async()=>{},
   <div data-convert-review hidden class="lead-convert-review"><p>确认已形成询价或会议等商机后转化，归属本人。保留原线索、来源、录入时间与线索跟进历史；商机私有沟通仍在商机中记录。</p><button type="button" data-confirm-convert>确认转为个人商机</button><button type="button" data-cancel-convert class="button-secondary">暂不转化</button></div>`:''}
   <section data-lead-history><h4>跟进记录（${selected.history_total} 条）</h4><ol class="lead-activity-history">${selected.history.map(e=>`<li><strong>${esc(stamp(e.at))}</strong><p class="lead-long-text">${esc(e.note)}</p>${e.next_action?`<p>下一步：${esc(e.next_action)} · ${esc(stamp(e.next_due_at))} ${e.next_done_at?'已完成':'待完成'}</p>`:''}</li>`).join('')||'<li>尚无线索跟进记录</li>'}</ol><div class="button-group"><button type="button" data-history-prev ${historyOffset===0?'disabled':''}>较新记录</button><span>${selected.history_total?historyOffset+1:0}—${Math.min(historyOffset+50,selected.history_total)} / ${selected.history_total}</span><button type="button" data-history-next ${historyOffset+50>=selected.history_total?'disabled':''}>较早记录</button></div></section>
   <p data-activity-save-status role="status"></p><form data-activity-form><label>当前跟进情况<textarea name="note" required minlength="4" maxlength="2000">${esc(draft.note)}</textarea></label><div class="grid"><label>下一步行动（选填）<input name="next_action" maxlength="1000" value="${esc(draft.next_action)}"></label><label>预计下次跟进时间（北京时间）<input name="due" type="datetime-local" value="${esc(draft.due)}"></label></div><label><input type="checkbox" name="done" ${draft.done?'checked':''}>该行动已完成</label><small>仅填共享跟进摘要，勿填私有邮件、合同或付款资料。</small><div class="button-group"><button type="submit">保存本次跟进</button><button type="button" class="button-secondary" data-discard>放弃未保存跟进</button></div><small data-draft-status>${drafts.has(l.id)?'有未保存跟进':''}</small></form>`;
-  mountLeadMail(panel.querySelector('[data-lead-mail]'),rpc,l.id);
+  refreshMail=mountLeadMail(panel.querySelector('[data-lead-mail]'),rpc,l.id,db,actorId);
   panel.querySelector('[data-close-lead]').onclick=async()=>{if(!await mayReplace())return;dirtyForms.clear();selected=null;panel.hidden=true};
   for(const kind of ['profile','contact','estimate']){const form=panel.querySelector(`[data-${kind}-form]`);if(!form)continue;panel.querySelector(`[data-toggle-${kind==='profile'?'edit':kind}]`).onclick=()=>{form.hidden=!form.hidden};form.oninput=()=>dirtyForms.add(kind);form.onsubmit=e=>{e.preventDefault();const v=Object.fromEntries(new FormData(form));run(async()=>{if(kind==='profile')await rpc('correct_personal_sales_lead',{target_id:l.id,expected:profileFields(l),changes:v});if(kind==='contact')await rpc('update_sales_lead_contact',{target_id:l.id,email_value:v.email,phone_value:v.phone});if(kind==='estimate'){const errors=estimateIssues(v);if(errors.length)throw Error(errors.join('；'));await rpc('update_sales_lead_estimate',{target_id:l.id,amount_value:v.estimated_amount,currency_value:v.currency})}dirtyForms.delete(kind);await reloadSaved(l.id,'资料已保存，原录入时间不变。')})}}
   const activity=panel.querySelector('[data-activity-form]'),history=panel.querySelector('[data-lead-history]'),saveStatus=panel.querySelector('[data-activity-save-status]');
@@ -55,12 +57,12 @@ export function mountPersonalLeadWorkflow(host,{rpc,names,onChanged=async()=>{},
  }
  async function reloadSaved(id,message){setStatus(message);try{dirtyForms.clear();await refresh();await open(id,0);await onChanged();setStatus(message)}catch(e){setStatus(message+' 回读或周期统计暂未完成，请刷新核对：'+e.message)}}
  $('[data-personal-refresh]').onclick=()=>run(()=>refresh(0));$('[data-personal-search]').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();run(()=>refresh(0))}};$('[data-personal-grade]').onchange=$('[data-personal-state]').onchange=$('[data-personal-country]').onchange=$('[data-personal-sort]').onchange=()=>run(()=>refresh(0));$('[data-personal-prev]').onclick=()=>run(()=>refresh(page.offset-50));$('[data-personal-next]').onclick=()=>run(()=>refresh(page.offset+50));
- return {refresh,open:id=>run(()=>open(id)),render:()=>{},hasUnsaved:()=>drafts.size>0||dirtyForms.size>0};
+ return {refresh,refreshMail:()=>selected&&refreshMail?.(),open:id=>run(()=>open(id)),render:()=>{},hasUnsaved:()=>drafts.size>0||dirtyForms.size>0};
 }
 
 export function leadMailHtml(rows){
- const heading='<strong>开发信跟进</strong> <button type="button" data-refresh-mail style="color:#111;background:#fff;border:1px solid #bbb;border-radius:7px;padding:5px 10px">刷新</button>';
- if(!rows.length)return heading+'<p>暂无可明确关联的发信。邮箱对应多条线索时，未指定线索的邮件不会自动归入。</p>';
+ const heading='<strong>开发信跟进</strong> <button type="button" data-refresh-mail>刷新</button>';
+ if(!rows.length)return heading+'<p>暂无可明确关联的已发邮件。邮箱对应多条线索时，未指定线索的邮件不会自动归入。</p>';
  const count=key=>rows.filter(r=>r[key]).length;
  const latest=rows[0];
  const advice=latest.last_reply?'最近一封有直接回复，请查看内容并记录下一步。':
@@ -76,18 +78,27 @@ export function leadMailHtml(rows){
  <small>最多显示 20 封。含抄送的打开和点击无法区分人员。打开或点击可能来自预加载或安全扫描，不能据此确认客户意向。</small>`;
 }
 
-function mountLeadMail(host,rpc,id){
+export function mountLeadMail(host,rpc,id,db,actorId){
  if(!host)return;
+ let version=0;
  async function refresh(){
-  host.textContent='正在核对开发信记录…';
-  try{
-   const rows=await rpc('personal_lead_mail_channels',{target_id:id});
-   if(!host.isConnected)return;
-   host.innerHTML=leadMailHtml(rows);
-  }catch{
-   host.innerHTML='开发信记录暂时无法读取。<button type="button" data-refresh-mail>重试</button>';
+  if(!host.isConnected)return;
+  const current=++version;
+  if(!host.childElementCount)host.textContent='正在核对开发信记录…';
+  const [queue,sent]=await Promise.allSettled([
+   scheduledForLead(db,actorId,id),rpc('personal_lead_mail_channels',{target_id:id})
+  ]);
+  if(!host.isConnected||current!==version)return;
+  const planned=queue.status==='fulfilled'?scheduledSummary(queue.value):'<p>定时记录暂时无法读取，请刷新重试。</p>';
+  const history=sent.status==='fulfilled'?leadMailHtml(sent.value):
+   '已发记录暂时无法读取。<button type="button" data-refresh-mail>重试</button>';
+  host.innerHTML=planned+history;
+  for(const button of host.querySelectorAll('[data-scheduled-index]')){
+   const job=queue.value[Number(button.dataset.scheduledIndex)];
+   button.onclick=()=>openScheduledMail(db,actorId,job.id,id);
   }
   host.querySelector('[data-refresh-mail]').onclick=refresh;
  }
  void refresh();
+ return refresh;
 }

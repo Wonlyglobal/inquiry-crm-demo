@@ -1,3 +1,4 @@
+import {signedParts,signatureHtml} from './mail-signature.mjs?v=20261216-links1';
 export function signatureContact(text,address){
  const contacts=(text.match(/[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/gi)||[]).map(x=>x.toLowerCase());
  const sender=address.toLowerCase().trim();
@@ -27,9 +28,7 @@ export function repeatedSignature(rows,address){
  return '';
 }
 export function withSignature(body,signature){
- const i=body.search(divider),quoted=i<0?'':body.slice(i),fresh=i<0?body:body.slice(0,i);
- if(!signature||fresh.includes(signature))return body;
- return fresh.replace(/(?:Best regards,?\s*)?[^\n]*\nWONLY International Sales Team\nwww\.wonlyglobal\.com\s*$/i,'').trimEnd()+'\n\n'+signature+quoted;
+ return signedParts(body,signature).text;
 }
 export function mailNotes(client,$,tracking,getAI,setAI,resetAttachments=()=>{}){
  const field=k=>$('#mail-compose-'+k), form=field('form'),from=field('from');
@@ -46,7 +45,7 @@ export function mailNotes(client,$,tracking,getAI,setAI,resetAttachments=()=>{})
  <details>
   <summary>导入或修改阿里签名</summary>
   <div class="mail-signature-editor">
-   <p id="signature-tip">从阿里邮箱复制签名文字即可，系统会添加 WONLY 标志。阿里签名修改后需重新导入。</p>
+   <p id="signature-tip">粘贴阿里邮箱签名文字，系统会添加 WONLY 标志，并将邮箱、www 或 https 开头的网址转为链接。</p>
    <div class="mail-signature-meta"><label for="signature-text">签名文字</label><span data-count></span></div>
    <textarea id="signature-text" dir="auto" maxlength="1800" class="input" rows="7" aria-label="签名文字" aria-describedby="signature-tip signature-feedback" placeholder="在这里粘贴签名文字"></textarea>
    <p id="signature-feedback" data-feedback role="status"></p>
@@ -85,10 +84,7 @@ export function mailNotes(client,$,tracking,getAI,setAI,resetAttachments=()=>{})
   if(contact)source+=' · 签名联系邮箱 '+contact;
   s.signature=text;editor.value=text;editorFeedback();q('[data-source]').textContent=source;
   const view=q('[data-preview]');view.replaceChildren();
-  if(text){
-   const logo=document.createElement('img');logo.src='./assets/wonly-gold.png';logo.width=152;logo.alt='WONLY';
-   view.append(logo,document.createTextNode(text));
-  }
+  if(text)view.innerHTML=signatureHtml(text,'./assets/wonly-gold.png');
  }
  function persist(remove=false){
   clearTimeout(timer);

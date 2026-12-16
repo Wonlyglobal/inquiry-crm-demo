@@ -1,0 +1,22 @@
+.scheduled-summary {margin:0 0 16px;padding:14px;border-radius:12px;background:#f1f7f4;color:#18372d}
+.scheduled-summary>small {display:block;margin:4px 0 10px}
+.scheduled-entry,.scheduled-bar {display:flex;align-items:center;justify-content:space-between;gap:12px}
+.scheduled-entry {padding:12px 0;border-top:1px solid #cdded6;line-height:1.6;font-size:14px;overflow-wrap:anywhere;flex-wrap:wrap}
+.scheduled-entry>div {flex:1 1 220px;min-width:0}
+.scheduled-entry button,.scheduled-bar button {border-radius:10px;background:#fff;border:1px solid #cadbd4;padding:8px 12px;font:inherit;color:#194a38;cursor:pointer;flex:none}
+.scheduled-entry button:hover,.scheduled-bar button:hover {background:#e2f1e9}
+dialog.scheduled-detail {position:fixed;box-sizing:border-box;margin:auto;padding:0;width:min(660px,94vw);max-height:90dvh;border:0;border-radius:18px;color:#18372d;background:white;box-shadow:0 15px 64px #10281d40;font:15px/1.6 system-ui,sans-serif}
+.scheduled-detail::backdrop {background:#10281d66}
+.scheduled-bar {position:sticky;top:0;background:white;padding:14px 20px;font-size:18px;border-bottom:1px solid #dce6e1}
+.scheduled-bar button {line-height:1;font-size:20px}
+.scheduled-content {padding:20px;overflow-wrap:anywhere}
+.scheduled-badge {background:#e6f3ec;color:#16533a;border-radius:7px;font-size:13px;font-weight:600;padding:4px 9px}
+.scheduled-detail h3 {font-size:18px;line-height:1.4;margin:15px 0}
+.scheduled-detail dl {display:grid;grid-template-columns:5em minmax(0,1fr);gap:6px 10px;font-size:14px}
+.scheduled-detail dd {margin:0}
+.scheduled-detail dt,.scheduled-detail small,.scheduled-summary small {color:#546c62}
+.scheduled-text {white-space:pre-wrap;border-top:1px solid #dce6e1;padding:16px 0;user-select:text}
+.scheduled-detail a {color:#155940;text-decoration:underline}
+.scheduled-entry button:focus-visible,.scheduled-bar button:focus-visible,[data-lead-mail] [data-refresh-mail]:focus-visible {outline:2px solid #226452;outline-offset:3px}
+[data-lead-mail] [data-refresh-mail] {border-radius:8px;border:1px solid #cadbd4;background:#fff;color:#194a38;cursor:pointer;padding:6px 12px}
+[data-lead-mail] [data-refresh-mail]:hover {background:#e2f1e9}

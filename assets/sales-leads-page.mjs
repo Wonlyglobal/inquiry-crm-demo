@@ -1,6 +1,6 @@
 import {initialLeadFollowup,bindLeadNoteRequirement} from './lead-entry-followup.mjs?v=20261216-note2';
 import {countryView,countryChoices,compareCountries} from './country-view.mjs?v=20261125-1';
-import {mountPersonalLeadWorkflow} from './personal-lead-workflow.mjs?v=20261216-channels1';
+import {mountPersonalLeadWorkflow} from './personal-lead-workflow.mjs?v=20261216-queue1';
 import {visibleLeadRows,receiptDestination,leadInformationHtml} from './lead-detail-ui.mjs?v=20261204-followup1';
 import {mountDevelopmentMetrics} from './lead-development-metrics.mjs?v=20261102-1';
 import {decodeCustomerCsv} from './customer-csv-reader.mjs?v=20261029-encoding1';
@@ -25,6 +25,8 @@ window.addEventListener('hashchange',()=>{
 });
 const requestedLead=new URLSearchParams(location.search).get("lead");
 let requestedLeadOpened=false;
+window.addEventListener('focus',()=>personalWorkflow?.refreshMail());
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)personalWorkflow?.refreshMail()});
 let personalWorkflow,weeklyReview,contactTarget,estimateTarget,developmentMetrics,selectedLeadId=null,pendingSavedFocus=null;
 const progressDrafts=new Map();let focusedLeadIds=new Set();
 let selectedImportFile=null,importRecords=[];
@@ -52,7 +54,7 @@ async function load({refreshPersonal=true}={}){
  $('#entry').hidden=data.actor.role!=='sales';$('#entry-shortcut').hidden=data.actor.role!=='sales';$('#settings').hidden=!['owner','marketing'].includes(data.actor.role);
  data.timeliness={rules:[],people:[],as_of:data.as_of};data.weekly=[];
  if(data.actor.role==='sales'){
-  if(!personalWorkflow){personalWorkflow=mountPersonalLeadWorkflow($('#lead-details'),{rpc,names:Object.fromEntries(data.people.map(p=>[p.id,p.full_name])),status,onChanged:()=>load({refreshPersonal:false})});}
+  if(!personalWorkflow){personalWorkflow=mountPersonalLeadWorkflow($('#lead-details'),{rpc,db,actorId:data.actor.id,names:Object.fromEntries(data.people.map(p=>[p.id,p.full_name])),status,onChanged:()=>load({refreshPersonal:false})});}
   if(refreshPersonal)try{await personalWorkflow.refresh()}catch(error){personalFailure='本人线索列表';status('个人线索加载失败，可独立重试：'+leadRequestMessage(error))}
  }
  render();

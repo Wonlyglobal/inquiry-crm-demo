@@ -2939,10 +2939,10 @@
     </script>
     <script type="module">
       import {inquiryOwnerName} from "./assets/inquiry-external-owner.mjs?v=20261207-external1";
-      import {systemHeaders} from './assets/customer-template.mjs?v=20261217-number25';
-      import {customerTemplateXlsx} from './assets/company-export-workbook.mjs?v=20261217-number25';
+      import {systemHeaders} from './assets/customer-template.mjs?v=20261217-leads27';
+      import {customerTemplateXlsx} from './assets/company-export-workbook.mjs?v=20261217-leads27';
       import {projectNode,normalizeProjectColumns,bindProjectSelector} from './assets/project-nodes.mjs?v=20261216-nodes17';
-      import {mountCustomerTableImport,customerImportRequestAllowed} from "./assets/customer-table-import.mjs?v=20261217-number25";
+      import {mountCustomerTableImport,customerImportRequestAllowed} from "./assets/customer-table-import.mjs?v=20261217-leads27";
       import {emptyMemberWorkspace,allowedMemberRoles,memberCreateRequestAllowed,configureMemberRoles} from "./assets/member-account-access.mjs?v=20261203-members1";
 import {readAnswerStream} from './assets/grace-answer-stream.mjs';
 import {recoveryIntent,recoveryRedirect,cleanRecoveryUrl,observePasswordRecovery} from "./assets/password-recovery.mjs?v=20261116-recovery1";
@@ -3477,7 +3477,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         $("#app").classList.remove("hidden");
         $("#ai-assistant-open").classList.remove("hidden");
         $("#user-name").textContent = profile.full_name;
-        void import('./assets/company-export-ui.mjs?v=20261217-number25').then(({mountCompanyExportButton})=>mountCompanyExportButton({client:supabase,anchor:$('#customer-import'),openModal:openDashboardModal,escapeHtml:esc,saveFile:(filename,text)=>{const url=URL.createObjectURL(new Blob([text],{type:filename.endsWith('.xlsx')?'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet':'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}})).catch(()=>{});
+        void import('./assets/company-export-ui.mjs?v=20261217-leads27').then(({mountCompanyExportButton})=>mountCompanyExportButton({client:supabase,anchor:$('#customer-import'),openModal:openDashboardModal,escapeHtml:esc,saveFile:(filename,text)=>{const url=URL.createObjectURL(new Blob([text],{type:filename.endsWith('.xlsx')?'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet':'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}})).catch(()=>{});
         $("#user-role").textContent = (profile.job_title || roleNames[profile.role] || profile.role) + (crmReadOnly ? " · 市场部只读" : "");
         applyReadOnlyControls();
         setMemberAvatar($("#avatar"), profile, "王");
@@ -5220,7 +5220,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
           button.onclick=async()=>{
             button.disabled=true;
             try{
-              const {mountReturns}=await import("./assets/project-status-return.mjs?v=20261217-number25");
+              const {mountReturns}=await import("./assets/project-status-return.mjs?v=20261217-leads27");
               if(!root.isConnected)return;
               openDashboardModal("补填项目状态",'<div id="project-return-panel"></div>');
               mountReturns($("#project-return-panel"),{client:supabase,loadXlsx:loadCustomerImportXlsx,
@@ -5239,6 +5239,8 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
       }
       function mapCustomerImportRows(rows){
         const idColumn=rows[0].findIndex(h=>String(h).trim()==="商机编号");
+        const leadColumn=rows[0].findIndex(h=>String(h).trim()==="线索编号");
+        if(leadColumn>=0&&rows.slice(1).some(row=>String(row[leadColumn]??"").trim()))throw Error("已有线索请从客户线索页面转为商机，勿重复新增。");
         if(idColumn>=0&&rows.slice(1).some(row=>String(row[idColumn]??"").trim()))throw Error("新增商机请使用空白模板。已有编号的记录请勿重复新增。");
         const keep=rows[0].map(h=>!systemHeaders.includes(String(h).trim()));
         rows=rows.map(row=>row.filter((_,i)=>keep[i]));

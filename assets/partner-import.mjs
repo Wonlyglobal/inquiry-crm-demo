@@ -24,12 +24,14 @@ export function hasPartnerNumbers(matrix){
 export function partnerRows(matrix,sheet='',formula=()=>false){
  const h=partnerHeader(matrix,true);
  if(!h||!(h.cols.title>=0&&h.cols.company>=0)||h.cols.no<0)throw Error('请保留唯一的项目名称和合作方（公司名称）列，编号可留空。');
+ const kind=matrix[h.i].findIndex(v=>header(v)==='记录类型');
  const countries=matrix[h.i].flatMap((v,i)=>['国家','国家/地区','目标国家'].includes(header(v))?[i]:[]);
  if(countries.length>1)throw Error('国家列重复，请核对表头');
  if(countries.length)h.cols.country=countries[0];
  const rows=[];
  matrix.slice(h.i+1).forEach((cells,index)=>{
   const row_number=index+h.i+2;
+  if(kind>=0&&header(cells[kind])&&header(cells[kind])!=='商机')return;
   const row={sheet,row_number,no:''};
   for(const [key,col] of Object.entries(h.cols)){
    if(formula(row_number-1,col))throw Error('第 '+row_number+' 行有公式，请把编号、项目和合作方另存为值');

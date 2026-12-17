@@ -35,3 +35,28 @@ test('blank ID columns allow creation and unnumbered supplements retain country'
  assert.equal(partnerRows(rows)[0].country,'法国');
  assert.throws(()=>partnerRows(rows,'',(r,c)=>c===1),/公式/);
 });
+
+import {customerHeaders} from '../assets/customer-template.mjs';
+test('existing opportunity fill reads the 27-column template by name, only opportunities and no protected metadata',()=>{
+ const values={'商机编号':'#000123','记录类型':'商机','公司名称':'甲公司','合作方所在城市':'上海','工程 / 项目名称（商机标题）':'一期',
+  '电话':'+86123456789','WhatsApp':'001234567','客户邮箱（选填）':'a@example.test','联系人':'甲','预计金额':'1,200.00',
+  '币种':'USD','数量':0,'项目负责人':'乙','签约期限':'1年','项目状态':'已中标'};
+ const rows=['商机','客户公司','线索','联系人'].map(kind=>customerHeaders.map(h=>h==='记录类型'?kind:values[h]??''));
+ assert.deepEqual(partnerRows([customerHeaders,...rows],'表一',undefined,true),[{
+  sheet:'表一',row_number:2,no:'#000123',title:'一期',company:'甲公司',city:'上海',contact:'甲',country:'',phone:'+86123456789',
+  whatsapp:'001234567',email:'a@example.test',estimated_amount:'1200.00',currency:'USD',quantity:'0',project_status:'已中标'}]);
+});
+test('fill permits partial templates, rejects duplicate and formula columns, keeps prior mode separate',()=>{
+ const minimal=[['项目名称','电话'],['示例','0012345']];
+ assert.equal(partnerRows(minimal,'',undefined,true)[0].phone,'0012345');
+ assert.throws(()=>partnerRows(minimal),/合作方/);
+ assert.throws(()=>partnerRows([['项目名称','电话','手机号']],'',undefined,true),/重复/);
+ assert.throws(()=>partnerRows(minimal,'',(r,c)=>c===1,true),/公式/);
+ assert.throws(()=>partnerRows([['线索编号','项目名称','电话'],['L01','示例','12345']],'',undefined,true),/商机/);
+ const path='/rest/v1/rpc/supplement_imported_opportunities';
+ for(const opts of [{},{can_import:true},{can_supplement_imported:true}])assert.equal(customerImportRequestAllowed(path,'POST',opts),false);
+ const opts={can_import:true,can_supplement_imported:true};
+ assert.equal(customerImportRequestAllowed(path,'POST',opts),true);assert.equal(customerImportRequestAllowed(path,'GET',opts),false);
+ const csv=importResultCsv([{kind:'partner',multi:true,row:{title:'示例',email:'ignored@example.test'},changes:{city:'上海'},notes:{email:'保留'},status:'filled'}]);
+ assert.match(csv,/城市 上海/);assert.match(csv,/邮箱 保留/);assert.doesNotMatch(csv,/ignored@example/);
+});

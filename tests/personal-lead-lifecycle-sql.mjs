@@ -84,6 +84,23 @@ await reject(()=>call('personal_followup_schedule',['prospect','today',0]));awai
 await db.exec('reset role');await db.query('update public.profiles set active=true where id=$1',[ids.s]);
 await db.exec(await readFile(new URL('../supabase/migrations/20261204145000_personal_lead_grade.sql',import.meta.url),'utf8'));
 await db.exec(await readFile(new URL('../supabase/migrations/20261204150000_lead_entry_followup.sql',import.meta.url),'utf8'));
+const migration=async name=>readFile(new URL('../supabase/migrations/'+name+'.sql',import.meta.url),'utf8');
+await db.exec('alter table public.inquiries add column inquiry_no bigint generated always as identity,add column merged_into_id uuid,add column excluded_from_dashboard boolean default false');
+await db.exec(await migration('20261112130000_company_export_summary_links'));
+const source=await migration('20261112141000_company_export_lead_estimate');
+await db.exec(source.slice(source.indexOf('CREATE OR REPLACE FUNCTION private.company_export_snapshot')));
+await db.exec(await migration('20261217090000_lead_numbers'));
+const snapshot=async kinds=>(await db.query('select private.company_export_snapshot($1,null,null) result',[kinds])).rows[0].result;
+const mixed=await snapshot(['leads','opportunities']);
+const convertedLead=mixed.leads.find(l=>l.id===saved[0].id);
+ok(/^L[0-9]{6}$/.test(convertedLead.lead_no)&&!!convertedLead.inquiry_id);
+ok(new Set(mixed.leads.map(l=>l.lead_no)).size===mixed.leads.length);
+ok(!(await snapshot(['opportunities'])).leads);
+ok((await db.query('select private.sales_lead_number(1000000) n')).rows[0].n==='L1000000');
+await as('s');
+const found=await call('personal_sales_lead_grade_list',[convertedLead.lead_no.toLowerCase(),'all',0,'','recent','']);
+ok(found.total===1&&found.items[0].id===saved[0].id&&found.items[0].inquiry_no>0);
+await as('s2');ok((await call('personal_sales_lead_grade_list',[convertedLead.lead_no,'all',0,'','recent',''])).total===0);
 await as('s');const initialRow=make('合成同时保存客户'),initialNote='已通过电话确认规格，等待客户补充数量';
 const initial=await call('record_sales_lead_with_activity',[JSON.stringify(initialRow),initialNote,due]);
 const initialDetail=await call('personal_sales_lead_detail',[initial[0].id,0]);
@@ -115,6 +132,13 @@ await as('s');await call('set_personal_lead_grade',[initial[0].id,'']);ok((await
 const initialGraded=await call('record_sales_lead_with_activity',[JSON.stringify(make('合成重点客户')),'已经联系客户确认需求',due,'A']);ok((await call('personal_sales_lead_detail',[initialGraded[0].id,0])).lead.customer_grade==='A');
 for(const actor of ['m','o','boss','']){await as(actor);await reject(()=>call('set_personal_lead_grade',[initial[0].id,'A']));await reject(()=>call('personal_sales_lead_grade_list',['','all',0,'','recent','A']))}
 await db.exec('reset role');for(const role of ['anon','service_role'])for(const f of ['public.set_personal_lead_grade(uuid,text)','public.personal_sales_lead_grade_list(text,text,integer,text,text,text)'])ok(!(await db.query("select has_function_privilege($1,$2,'EXECUTE') allowed",[role,f])).rows[0].allowed);
-await db.query('update public.profiles set active=false where id=$1',[ids.s]);await as('s');await reject(()=>call('record_sales_lead_with_activity',[JSON.stringify(make('合成停用创建客户')),initialNote,due]));
+await as('s');
+const newLead=(await call('personal_sales_lead_detail',[initial[0].id,0])).lead;
+ok(/^L[0-9]{6}$/.test(newLead.lead_no)&&!newLead.inquiry_no);
+ok((await call('sales_lead_workspace',[today,today])).leads.some(l=>l.lead_no===newLead.lead_no));
+await call('convert_sales_lead',[newLead.id]);
+const afterConversion=(await call('personal_sales_lead_detail',[newLead.id,0])).lead;
+ok(afterConversion.lead_no===newLead.lead_no&&afterConversion.inquiry_no>0);
+await db.exec('reset role');await db.query('update public.profiles set active=false where id=$1',[ids.s]);await as('s');await reject(()=>call('record_sales_lead_with_activity',[JSON.stringify(make('合成停用创建客户')),initialNote,due]));
 
 await db.close();console.log(`${checks} isolated lifecycle assertions passed`);

@@ -180,7 +180,15 @@ for(const sales of [false,true]){
  const book=X.read(companyExportXlsx({records,trace:'test'},'customer'),{type:'array'});
  const matrix=X.utils.sheet_to_json(book.Sheets[book.SheetNames[0]],{header:1,raw:false,defval:''});
  assert.equal(matrix.length,17);
- assert.equal(matrix[0].length,23);assert.deepEqual(matrix[0].slice(0,3),['公司名称','合作方所在城市','工程 / 项目名称（商机标题）']);
+ assert.equal(matrix[0].length,25);
+ assert.deepEqual(matrix[0].slice(0,4),['商机编号','公司名称','合作方所在城市','工程 / 项目名称（商机标题）']);
+ assert.deepEqual(matrix[0].slice(15,18),['项目状态','签约期限','项目负责人']);
+ for(const [index,opportunity] of records.opportunities.entries()){
+  const created=result.rows.find(r=>r.inquiry_id===opportunity.id);
+  assert.ok(Number(created.inquiry_no)>0);
+  assert.equal(matrix[index+1][0],'#'+String(created.inquiry_no).padStart(6,'0'));
+  assert.equal(matrix[index+1][16],'');
+ }
  for(const row of records.opportunities)assert.ok('修改人姓名' in row && !('updated_by' in row));
  const parsed=prepareTableImport(matrix);
  assert.deepEqual(parsed.errors,[]);

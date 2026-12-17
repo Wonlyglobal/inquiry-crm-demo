@@ -220,6 +220,8 @@
       #customer-import-workbench [data-steps] button:disabled,#project-return-panel button:disabled{opacity:1;background:#e0e8e4;color:#54685e;cursor:not-allowed;box-shadow:none}
 
       #customer-import-workbench [data-actions] label{display:flex;align-items:flex-start;gap:8px;font-size:12px;color:var(--muted)}
+      #customer-import-workbench [data-read-error]{padding:10px 12px;margin:4px 0;border-left:3px solid #222;color:#222;background:#f5f5f5;line-height:1.6}
+      #customer-import-workbench [data-mode-label]{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px}
       #customer-import-workbench [data-actions] input{width:auto;flex:none;margin-top:4px}
       #customer-import-workbench [data-actions] input[type=checkbox]{appearance:none;width:18px;height:18px;display:grid;place-content:center;border-radius:5px;border:1px solid #777;background:#fff;margin:0;cursor:pointer;padding:0}
       #customer-import-workbench [data-actions] input[type=checkbox]:checked{background:#171717;border-color:#171717}
@@ -2958,7 +2960,7 @@
       import {systemHeaders} from './assets/customer-template.mjs?v=20261217-leads27';
       import {customerTemplateXlsx} from './assets/company-export-workbook.mjs?v=20261217-leads27';
       import {projectNode,normalizeProjectColumns,bindProjectSelector} from './assets/project-nodes.mjs?v=20261216-nodes17';
-      import {mountCustomerTableImport,customerImportRequestAllowed} from "./assets/customer-table-import.mjs?v=20261217-business";
+      import {mountCustomerTableImport,customerImportRequestAllowed} from "./assets/customer-table-import.mjs?v=20261217-range";
       import {emptyMemberWorkspace,allowedMemberRoles,memberCreateRequestAllowed,configureMemberRoles} from "./assets/member-account-access.mjs?v=20261203-members1";
 import {readAnswerStream} from './assets/grace-answer-stream.mjs';
 import {recoveryIntent,recoveryRedirect,cleanRecoveryUrl,observePasswordRecovery} from "./assets/password-recovery.mjs?v=20261116-recovery1";

@@ -77,13 +77,13 @@ test('recycle reason presets and custom text reach confirmation and the audit RP
   const code=html.slice(html.indexOf('      function addImportRecycleForm('),html.indexOf('      async function openCustomerTableImporter('));
   const why={value:''},otherReason={value:''},extra={},button={},status={},calls=[],prompts=[];
   const form={
-    elements:{namedItem:key=>({why,otherReason})[key]},
+    elements:{namedItem:key=>({why,otherReason,number:{value:'模拟工程'},match:{parentElement:{},replaceChildren(){}}})[key]},
     querySelector:key=>key==='button'?button:key==='[data-other-reason]'?extra:status,
     reset(){why.value='';otherReason.value=''}
   };
   let confirm=true,reads=0;
-  const query={select(){return this},eq(){return this},is(){return this},async maybeSingle(){
-    reads++;return {data:{inquiry_no:12,id:'local-sample',title:'模拟工程',updated_at:'v1'}}
+  const query={select(){return this},eq(){return this},is(){return this},order(){return this},async limit(){
+    reads++;return {data:[{inquiry_no:12,id:'local-sample',title:'模拟工程',updated_at:'v1'}]}
   }};
   const ctx=vm.createContext({
     document:{createElement:()=>({querySelector:()=>form})},
@@ -123,13 +123,13 @@ for(const page of ['index.html','grace.html'])test(page+' owner can archive only
   const html=await readFile(new URL('../'+page,import.meta.url),'utf8');
   const code=html.slice(html.indexOf('      function addImportRecycleForm('),html.indexOf('      async function openCustomerTableImporter('));
   const why={value:'同一商机重复导入'},button={},calls=[],item={id:'test-id',inquiry_no:123,updated_at:'t',title:'测试'};
-  const form={elements:{namedItem:key=>key==='why'?why:{}},querySelector:key=>key==='button'?button:{},reset(){}};
+  const form={elements:{namedItem:key=>key==='why'?why:{value:key==='number'?'123':'',parentElement:{},replaceChildren(){}}},querySelector:key=>key==='button'?button:{},reset(){}};
   let proof=false,confirmed=false,fresh=false,shown=0;
   const ctx=vm.createContext({profile:{role:'sales'},crmReadOnly:false,customerImportWorkspace:{can_import:true},
     document:{createElement:()=>({querySelector:()=>form})},FormData:class{get(){return '123'}},
     appConfirm:async()=>confirmed,activeModuleView:'customers',loadModule(){},
     supabase:{from(table){return {select(){return this},is(){return this},eq(k){if(k==='updated_at')this.recheck=true;return this},
-      async maybeSingle(){return {data:table==='audit_logs'?(proof?{after_data:{row_number:'2',source_sha256:'a'.repeat(64)}}:null):this.recheck&&!fresh?null:item}}}},
+      order(){return this},async limit(){return {data:[item]}},async maybeSingle(){return {data:table==='audit_logs'?(proof?{after_data:{row_number:'2',source_sha256:'a'.repeat(64)}}:null):this.recheck&&!fresh?null:item}}}},
       async rpc(name,args){calls.push([name,args.target_inquiry_id,args.archive_reason]);return {error:null}}}});
   vm.runInContext(code,ctx);
   const mount=()=>ctx.addImportRecycleForm({prepend(){shown++}});

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
-import {customerHeaders,previousHeaders,inputHeaders,originalHeaders} from '../assets/customer-template.mjs';
+import {cityHeaders,termHeaders,customerHeaders,previousHeaders,inputHeaders,originalHeaders} from '../assets/customer-template.mjs';
 import {readReturns,identity} from '../assets/project-status-return.mjs';
 import {milestones} from '../assets/project-nodes.mjs';
 const X=createRequire(import.meta.url)('../assets/vendor/xlsx-0.20.3.full.min.js');
@@ -34,11 +34,15 @@ test('22 columns ignore all five audit values for matching, display and returned
  const withAudit=[...original,'甲','乙',40000,'丙',50000];
  const interim=await read([withAudit],originalHeaders);
  assert.deepEqual(interim.items,old.items);
+ for(const headers of [cityHeaders,termHeaders,customerHeaders]){
+  const data=headers.map(h=>h==='商机编号'?'#001818':h==='签约期限'?'9个月':withAudit[originalHeaders.indexOf(h)]);
+  assert.deepEqual((await read([data],headers)).items,old.items);
+ }
  const reorder=r=>customerHeaders.map(h=>r[originalHeaders.indexOf(h)]);
  const previous=await read([previousHeaders.map(h=>withAudit[originalHeaders.indexOf(h)])],previousHeaders);assert.deepEqual(previous.items,old.items);const current=await read([reorder(withAudit),reorder([...row(''),'丁'])],customerHeaders);
  assert.deepEqual(current.items,old.items);
  assert.deepEqual(current.lines,old.lines);
- await assert.rejects(read([original],customerHeaders.slice(0,21)),/17、22 或 23/);
+ await assert.rejects(read([original],customerHeaders.slice(0,21)),/17、22、23、24 或 25/);
  await assert.rejects(read([original],[...customerHeaders.slice(0,21),'错误']),/表头/);
 });
 test('return button stays visible, cannot submit without a ready preview and resets on file change',async t=>{

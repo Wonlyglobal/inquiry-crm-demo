@@ -41,3 +41,38 @@ test('import permission alone cannot archive an opportunity',()=>{
  assert.equal(customerImportRequestAllowed(path,'PATCH',w),false);
  assert.equal(customerImportRequestAllowed('/rest/v1/rpc/archive_inquiry','POST',w),false);
 });
+
+import {customerSheetRows} from '../assets/customer-table-import.mjs';
+import {partnerRows} from '../assets/partner-import.mjs';
+import {createRequire} from 'node:module';
+const sheetReader=createRequire(import.meta.url)('../assets/vendor/xlsx-0.20.3.full.min.js');
+test('formatting across the full Excel grid does not hide preview or alter original row numbers',()=>{
+ const sheet=sheetReader.utils.aoa_to_sheet([['商机编号','项目名称','公司名称','数量'],[],['#000123','项目甲','合作方甲',0]]);
+ sheet['!ref']='A1:XFD1048576';
+ sheet.XFD1048576={t:'z',s:1};
+ sheet.XFC1048575={t:'s',v:'   '};
+ sheet.A65536={t:'s',v:''};
+ const rows=customerSheetRows(sheetReader,sheet);
+ assert.equal(rows.length,3);
+ assert.equal(rows[0].length,4);
+ assert.equal(sheet['!ref'],'A1:XFD1048576');
+ const [item]=partnerRows(rows,'Sheet1',undefined,true);
+ assert.equal(item.row_number,3);
+ assert.equal(item.quantity,'0');
+ assert.equal(item.no,'#000123');
+});
+test('no silent truncation of far values, errors or formulas with an empty result',()=>{
+ for(const cell of [{t:'n',v:0},{t:'b',v:false},{t:'s',v:'客户'},{t:'e',v:0},{f:'A1',v:''},{F:'XFD1048576:XFD1048576'}]){
+  assert.throws(()=>customerSheetRows(sheetReader,{'!ref':'A1:XFD1048576',A1:{t:'s',v:'公司名称'},XFD1048576:cell}),/XFD1048576/);
+ }
+ assert.throws(()=>customerSheetRows(sheetReader,{'!ref':'A1',A10002:{t:'n',v:1}}),/A10002/);
+ assert.throws(()=>customerSheetRows(sheetReader,{'!ref':'A1',IR1:{t:'n',v:1}}),/IR1/);
+ assert.deepEqual(customerSheetRows(sheetReader,{'!ref':'A1:XFD1048576',XFD1048576:{t:'z'}}),[]);
+});
+test('ordinary import uses the same trimmed worksheet without changing phone text or dropping zero',()=>{
+ const sheet=sheetReader.utils.aoa_to_sheet([['公司名称','联系人','国家/地区','电话','数量'],['甲公司','小王','中国','001234567',0]]);
+ sheet['!ref']='A1:XFD1048576';
+ const [item]=prepareTableImport(customerSheetRows(sheetReader,sheet)).rows;
+ assert.equal(item.phone,'001234567');
+ assert.equal(item.quantity,'0');
+});

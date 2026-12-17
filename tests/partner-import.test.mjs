@@ -40,11 +40,12 @@ import {customerHeaders} from '../assets/customer-template.mjs';
 test('existing opportunity fill reads the 27-column template by name, only opportunities and no protected metadata',()=>{
  const values={'商机编号':'#000123','记录类型':'商机','公司名称':'甲公司','合作方所在城市':'上海','工程 / 项目名称（商机标题）':'一期',
   '电话':'+86123456789','WhatsApp':'001234567','客户邮箱（选填）':'a@example.test','联系人':'甲','预计金额':'1,200.00',
-  '币种':'USD','数量':0,'项目负责人':'乙','签约期限':'1年','项目状态':'已中标'};
+  '产品品类':'钢门','预计采购日期':'2028/2/29','来源渠道':'展会','渠道明细':'区域展','需求摘要':'门锁\n新型号','币种':'USD','数量':0,'项目负责人':'乙','签约期限':'1年','项目状态':'已中标'};
  const rows=['商机','客户公司','线索','联系人'].map(kind=>customerHeaders.map(h=>h==='记录类型'?kind:values[h]??''));
  assert.deepEqual(partnerRows([customerHeaders,...rows],'表一',undefined,true),[{
   sheet:'表一',row_number:2,no:'#000123',title:'一期',company:'甲公司',city:'上海',contact:'甲',country:'',phone:'+86123456789',
-  whatsapp:'001234567',email:'a@example.test',estimated_amount:'1200.00',currency:'USD',quantity:'0',project_status:'已中标'}]);
+  whatsapp:'001234567',email:'a@example.test',estimated_amount:'1200.00',currency:'USD',quantity:'0',project_status:'已中标',
+  product_category:'钢门',expected_close_date:'2028-02-29',source:'exhibition',source_detail:'区域展',demand_summary:'门锁\n新型号'}]);
 });
 test('fill permits partial templates, rejects duplicate and formula columns, keeps prior mode separate',()=>{
  const minimal=[['项目名称','电话'],['示例','0012345']];
@@ -59,4 +60,21 @@ test('fill permits partial templates, rejects duplicate and formula columns, kee
  assert.equal(customerImportRequestAllowed(path,'POST',opts),true);assert.equal(customerImportRequestAllowed(path,'GET',opts),false);
  const csv=importResultCsv([{kind:'partner',multi:true,row:{title:'示例',email:'ignored@example.test'},changes:{city:'上海'},notes:{email:'保留'},status:'filled'}]);
  assert.match(csv,/城市 上海/);assert.match(csv,/邮箱 保留/);assert.doesNotMatch(csv,/ignored@example/);
+});
+
+test('supplement recognizes partial sheets, preserves formatted dates and never infers unknown channels',()=>{
+ const sheet=[['项目名称','预计采购日期','来源','来源明细','需求','产品'],['一期','2027年1月2日','销售自主开发','现场','跟进','防盗门'],['二期','2027-02-29','未核实渠道']];
+ const items=partnerRows(sheet,'示例',undefined,true);
+ assert.equal(items[0].expected_close_date,'2027-01-02');
+ assert.equal(items[0].source,'outbound');
+ assert.equal(items[1].source,'未核实渠道');
+ assert.equal(items[1].expected_close_date,'2027-02-29');
+ assert.equal(items[0].source_detail,'现场');
+ assert.equal(items[0].product_category,'防盗门');
+ assert.equal(items[0].demand_summary,'跟进');
+ assert.throws(()=>partnerRows(sheet,'示例',(r,c)=>r===1&&c===4,true),/公式/);
+ assert.throws(()=>partnerRows([['项目名称','需求摘要','需求']],'',undefined,true),/重复/);
+ assert.equal(partnerRows(sheet,'示例',undefined,true,()=>({y:2028,m:2,d:29}))[0].expected_close_date,'2028-02-29');
+ const csv=importResultCsv([{kind:'partner',multi:true,row:items[0],changes:items[0],notes:{},status:'filled'}]);
+ for(const s of ['产品品类 防盗门','预计采购日期 2027-01-02','来源渠道 销售自主开发','渠道明细 现场','需求摘要 跟进'])assert.ok(csv.includes(s));
 });

@@ -8,11 +8,23 @@ const header=v=>String(v??'').normalize('NFKC').replace(/\s+/g,'').toUpperCase()
 const additional={
  city:['合作方所在城市','合作方城市','城市'],contact:['联系人','联系人姓名'],
  phone:['电话','手机号','联系电话'],whatsapp:['WhatsApp'],email:['客户邮箱(选填)','客户邮箱','邮箱','电子邮箱'],
- quantity:['数量'],estimated_amount:['预计金额','金额'],currency:['币种','货币'],project_status:['项目状态']
+ quantity:['数量'],estimated_amount:['预计金额','金额'],currency:['币种','货币'],project_status:['项目状态'],
+ product_category:['产品品类','产品','产品类别'],expected_close_date:['预计采购日期','预计日期','预计成交日期'],
+ source:['来源渠道','来源','获客渠道'],source_detail:['渠道明细','来源明细'],demand_summary:['需求摘要','需求','需求简述']
 };
 export const fillLabels={company:'合作方',...Object.fromEntries(Object.entries(additional).map(([k,v])=>[k,v[0]])),email:'邮箱'};
+const sourceLabels={whatsapp:'WhatsApp',wechat:'微信',phone:'电话',exhibition:'展会',website:'官网表单',email:'企业邮箱',
+ social_media:'社媒',offline_visit:'线下拜访',dealer_referral:'经销商转介绍',customer_referral:'客户转介绍',
+ internal_referral:'部门 / 团队转介绍',outbound:'销售自主开发',other:'其他'};
+const bySource=new Map(Object.entries(sourceLabels).flatMap(([code,label])=>[[header(code),code],[header(label),code]]));
+for(const [alias,code] of [['官网','website'],['老客户提供','customer_referral'],['经销商提供','dealer_referral']])bySource.set(header(alias),code);
+const displayField=(key,v)=>key==='source'&&Object.hasOwn(sourceLabels,v)?sourceLabels[v]:v;
+function isoDate(value){
+ const parts=value.match(/^(\d{4})[-/年](\d{1,2})[-/月](\d{1,2})日?(?:[ T]\d\d:\d\d(?::\d\d)?)?$/);
+ return parts?parts[1]+'-'+parts[2].padStart(2,'0')+'-'+parts[3].padStart(2,'0'):value;
+}
 export function fillDetail(values,separator=' · '){
- return Object.entries(fillLabels).filter(([key])=>Object.hasOwn(values??{},key)).map(([key,label])=>label+' '+values[key]).join(separator);
+ return Object.entries(fillLabels).filter(([key])=>Object.hasOwn(values??{},key)).map(([key,label])=>label+' '+displayField(key,values[key])).join(separator);
 }
 export function partnerHeader(matrix,allowBlank=false,multi=false){
  for(let i=0;i<Math.min(20,matrix.length);i++){
@@ -30,7 +42,7 @@ export function hasPartnerNumbers(matrix){
  const h=partnerHeader(matrix);
  return !!h&&(h.cols.no<0||matrix.slice(h.i+1).some(row=>String(row[h.cols.no]??'').trim()));
 }
-export function partnerRows(matrix,sheet='',formula=()=>false,multi=false){
+export function partnerRows(matrix,sheet='',formula=()=>false,multi=false,dateAt=()=>null){
  const h=partnerHeader(matrix,true,multi);
  if(multi&&(!h||!(h.cols.title>=0)||!Object.keys(h.cols).some(k=>Object.hasOwn(fillLabels,k))))throw Error('请保留项目名称和至少一列补录字段。');
  if(multi&&Object.values(h.cols).includes(-1))throw Error('补录表头重复，每个字段只保留一列。');
@@ -53,6 +65,11 @@ export function partnerRows(matrix,sheet='',formula=()=>false,multi=false){
    row[key]=String(cells[col]??'').trim();
   }
   if(multi){
+   if(row.source)row.source=bySource.get(header(row.source))??row.source;
+   if(row.expected_close_date){
+    const d=dateAt(row_number-1,h.cols.expected_close_date);
+    row.expected_close_date=isoDate(d?[d.y,d.m,d.d].join('-'):row.expected_close_date);
+   }
    const value=row.estimated_amount;
    if(/^\d{1,3}(,\d{3})+(\.\d+)?$/.test(value))row.estimated_amount=value.replaceAll(',','');
    if(/^\d{1,3}(,\d{3})+$/.test(row.quantity))row.quantity=row.quantity.replaceAll(',','');
@@ -65,7 +82,7 @@ export function partnerRows(matrix,sheet='',formula=()=>false,multi=false){
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function fieldList(values,title){
  const lines=Object.entries(fillLabels).filter(([key])=>Object.hasOwn(values??{},key))
-  .map(([key,label])=>'<li><b>'+esc(label)+'</b> '+esc(values[key])+'</li>');
+  .map(([key,label])=>'<li><b>'+esc(label)+'</b> '+esc(displayField(key,values[key]))+'</li>');
  return '<div><small>'+title+'</small>'+(lines.length?'<ul>'+lines.join('')+'</ul>':'—')+'</div>';
 }
 export function showPartnerResults(root,rows,{saved=false,download,initial='' }={}){

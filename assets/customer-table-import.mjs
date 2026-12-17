@@ -68,6 +68,17 @@ export function prepareTableImport(matrix,mapping=detectImportMapping(matrix[0]|
  if(!r.company&&!r.contact)errors.push({row:r.row_number,message:'未填写公司或联系人'});if(!r.country)errors.push({row:r.row_number,message:'未填写国家/地区'});if(r.email&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(r.email))errors.push({row:r.row_number,message:'邮箱格式不正确，请保留一个有效邮箱'});
  rows.push(r);});if(rows.length>2000)throw Error('单次最多2000条，请拆分文件');return {rows,warnings,errors};
 }
+// Only the dedicated sales RPC receives names. Keep system fields out of the
+// ordinary payload, even if someone changes the mapping for a protected column.
+export function withProjectOwners(rows,matrix,choices=new Map()){
+ const col=matrix[0].findIndex(h=>clean(h)==='项目负责人');
+ if(col<0)throw Error('缺少「项目负责人」列，请检查表头');
+ return rows.map(row=>{
+  const n=row.row_number;
+  const choice=choices.get(n);
+  return {...row,project_owner:clean(matrix[n-1][col]),...(choice?{owner_choice:choice}:{})};
+ });
+}
 export function customerImportRequestAllowed(path,method,workspace){
  if(path==='/rest/v1/rpc/supplement_imported_opportunities'){
   return method==='POST'&&workspace?.can_import===true&&workspace.can_supplement_imported===true;
@@ -79,7 +90,7 @@ export function customerImportRequestAllowed(path,method,workspace){
 export function importResultCsv(rows){
  if(rows[0]?.multi)rows=rows.map(e=>({...e,row:{raw:{工作表:e.row.sheet,商机编号:e.inquiry_no||e.row.no,项目名称:e.row.title,补录明细:fillDetail(e.changes),保留及跳过:fillDetail(e.notes)}}}));
  else if(rows[0]?.kind==='partner')rows=rows.map(e=>({...e,row:{...e.row,raw:{工作表:e.row.sheet,商机编号:e.inquiry_no||e.row.no,补录前合作方:e.previous,合作方:e.company,项目名称:e.row.title}}}));
- const rawHeaders=[...new Set(rows.flatMap(e=>Object.keys(e.row?.raw||{})))];const cols=['原行号','结果','处理原因','询盘编号',...rawHeaders.map(h=>'原始·'+h),...importFields.map(x=>'导入·'+x[1])];const val=v=>{let s=String(v??'');if(/^\s*[=+@-]|^[\t\r\n]/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"'};return '\uFEFF'+[cols,...rows.map(e=>[e.row_number,{new:'待新增',filled:'已补录',created:'新增成功',skip:'已跳过',error:'需修改'}[e.status]||e.status,e.reason||'',e.inquiry_no?'#'+String(e.inquiry_no).padStart(6,'0'):'',...rawHeaders.map(h=>e.row?.raw?.[h]||''),...importFields.map(([k])=>k==='project_type'?projectNode(e.row?.project_status)?.type||'':e.row?.[k]||'')])].map(r=>r.map(val).join(',')).join('\r\n');}
+ const byOwner=rows.some(e=>Object.hasOwn(e,'sheet_owner'));const rawHeaders=[...new Set(rows.flatMap(e=>Object.keys(e.row?.raw||{})))];const cols=['原行号','结果','处理原因','询盘编号',...(byOwner?['表内项目负责人','新增商机负责人','人工指定']:[]),...rawHeaders.map(h=>'原始·'+h),...importFields.map(x=>'导入·'+x[1])];const val=v=>{let s=String(v??'');if(/^\s*[=+@-]|^[\t\r\n]/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"'};return '\uFEFF'+[cols,...rows.map(e=>[e.row_number,{new:'待新增',filled:'已补录',created:'新增成功',skip:'已跳过',error:'需修改'}[e.status]||e.status,e.reason||'',e.inquiry_no?'#'+String(e.inquiry_no).padStart(6,'0'):'',...(byOwner?[e.sheet_owner,e.owner_name,e.owner_name&&e.manual_owner?'是':'']:[]),...rawHeaders.map(h=>e.row?.raw?.[h]||''),...importFields.map(([k])=>k==='project_type'?projectNode(e.row?.project_status)?.type||'':e.row?.[k]||'')])].map(r=>r.map(val).join(',')).join('\r\n');}
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const save=(name,bytes,type)=>{const url=URL.createObjectURL(new Blob([bytes],{type})),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};
 const base64=bytes=>{let s='';for(let i=0;i<bytes.length;i+=32768)s+=String.fromCharCode(...bytes.subarray(i,i+32768));return btoa(s)};
@@ -96,7 +107,7 @@ export function importBatchDashboardHtml(rows,fileName){const d=importBatchDashb
 export async function mountCustomerTableImport(root,{client,workspace,loadXlsx,onOpen,afterImport,historyOnly=false}){
  let bytes=null,file=null,book=null,matrix=[],mapping=[],prepared=null,plan=null,batch=null,result=[],page=0,filter='',busy=false,requestKey=0;
  root.dataset.customerImportControls='true';
- root.innerHTML='<label data-mode-label>导入方式<select data-mode><option value="create">新增客户 / 商机</option><option value="partner">合作方补录 · 自动去重</option></select></label><p data-instructions></p><label data-sales-field hidden>指定业务员<select data-sales><option value="">普通导入</option></select></label><input type="file" accept=".xlsx,.xls,.csv" data-file aria-label="选择客户表格"/><select data-sheet aria-label="选择工作表" hidden></select><div data-mapping></div><div data-steps><span data-guide></span><div data-import-controls><button type="button" class="primary" data-preview>检查并预览</button><div data-actions></div><button type="button" class="primary" data-waiting disabled>确认导入</button></div></div><p role="status" data-status></p><div data-progress hidden><span data-progress-label></span><progress aria-label="当前步骤进度" data-progress-bar max="100" value="0" style="display:block;width:100%"></progress></div><div data-summary></div><div data-board hidden></div><div data-result></div><h4>导入记录</h4><div data-history></div>';
+ root.innerHTML='<label data-mode-label>导入方式<select data-mode><option value="create">新增客户 / 商机</option><option value="partner">合作方补录 · 自动去重</option></select></label><p data-instructions></p><label data-sales-field hidden>指定业务员<select data-sales><option value="">普通导入 · 暂不分配</option></select></label><p data-owner-note hidden></p><input type="file" accept=".xlsx,.xls,.csv" data-file aria-label="选择客户表格"/><select data-sheet aria-label="选择工作表" hidden></select><div data-mapping></div><div data-steps><span data-guide></span><div data-import-controls><button type="button" class="primary" data-preview>检查并预览</button><div data-actions></div><button type="button" class="primary" data-waiting disabled>确认导入</button></div></div><p role="status" data-status></p><div data-progress hidden><span data-progress-label></span><progress aria-label="当前步骤进度" data-progress-bar max="100" value="0" style="display:block;width:100%"></progress></div><div data-summary></div><div data-board hidden></div><div data-result></div><h4>导入记录</h4><div data-history></div>';
  const q=s=>root.querySelector(s),status=s=>q('[data-status]').textContent=s;
  const progress=(label,done,total)=>{const pct=total?Math.min(100,Math.floor(done*100/total)):0;q('[data-progress]').hidden=false;q('[data-progress-label]').textContent=`${label} ${pct}% · ${done}/${total}`;q('[data-progress-bar]').value=pct;};
  const setBusy=value=>{busy=value;for(const selector of ['[data-file]','[data-sheet]','[data-preview]','[data-sales]','[data-mode]'])q(selector).disabled=value;root.querySelectorAll('[data-map]').forEach(e=>e.disabled=value)};
@@ -118,11 +129,83 @@ export async function mountCustomerTableImport(root,{client,workspace,loadXlsx,o
  }catch(error){status('长图下载失败：'+error.message)}
  finally{button.textContent='下载完整长图';button.disabled=false}
 };q('[data-board-close]').onclick=()=>{q('[data-board]').hidden=true;q('[data-progress]').hidden=true;status('');q('[data-history]').scrollIntoView({behavior:'smooth',block:'start'});};}status(board?'':'已读取保存的导入记录');}catch(e){status(e.message)}});};
+ const sales=q('[data-sales]'),choices=new Map();
+ let targets=[],loadingTargets=!historyOnly;
+ const ownerLabel=(id,name)=>{
+  const matches=targets.filter(t=>clean(t.full_name)===clean(name));
+  if(matches.length<2)return name;
+  const suffix=id.slice(-8);
+  return name+' · '+(matches.some(t=>t.id!==id&&t.id.endsWith(suffix))?id:suffix);
+ };
+ const byOwner=()=>sales.value==='sheet';
+ const ownerNote=()=>{
+  const note=q('[data-owner-note]');
+  const hasColumn=matrix[0]?.some?.(h=>clean(h)==='项目负责人');
+  note.hidden=isPartner()||!hasColumn;
+  note.textContent=loadingTargets?'正在读取可分配的业务员名单…':byOwner()?'按「项目负责人」逐行匹配。空白、重名或未匹配的新增行需在预览中指定业务员。':
+   sales.value?'整批新增商机都将分给「'+sales.selectedOptions[0].textContent+'」，忽略表内负责人。':
+   '普通导入不会分配负责人。'+(targets.length?'如需分配，请选择「按项目负责人逐行匹配」。':'当前未获取可分配的业务员名单。');
+  const hint=q('[data-owner-hint]');
+  if(hint)hint.textContent=byOwner()?'逐行匹配业务员':'仅供核对 · 不导入';
+ };
+ const clearOwners=()=>{
+  choices.clear();
+  sales.querySelector('[value="sheet"]')?.remove();
+  q('[data-owner-note]').hidden=true;
+ };
+ const showOwners=()=>{
+  const summary=q('[data-summary]'),counts=new Map();
+  for(const e of result)if(e.status==='new'&&e.owner_id){
+   const name=ownerLabel(e.owner_id,e.owner_name);
+   counts.set(name,1+(counts.get(name)||0));
+  }
+  const issues=result.filter(e=>e.owner_error);
+  const box=document.createElement('section');
+  box.className='owner-review';
+  summary.append(box);
+  const total=document.createElement('strong');
+  total.textContent='待新增分配 · '+[...counts].map(([name,n])=>name+' '+n+' 条').join('　');
+  if(counts.size)box.append(total);
+  if(!issues.length)return;
+  let start=0;
+  const list=document.createElement('div');
+  box.append(list);
+  const draw=()=>{
+   list.innerHTML=`<p>有 ${issues.length} 行需指定负责人，选好后请重新预览。重名时请先核实账号编号再选择。</p>`+
+    issues.slice(start,start+10).map(e=>`<label>第 ${esc(e.row_number)} 行 · ${esc(e.row.title||e.company)}
+     <small>${esc(e.reason)} · 原表填写「${esc(e.sheet_owner||'空白')}」</small>
+     <select data-choice="${esc(e.row_number)}"><option value="">请选择业务员</option>${targets.map(t=>`<option value="${esc(t.id)}">${esc(ownerLabel(t.id,t.full_name))}</option>`).join('')}</select></label>`).join('')+
+    (issues.length>10?`<button type="button" class="ghost" data-back ${!start?'disabled':''}>上一组</button> ${start+1}–${Math.min(start+10,issues.length)} / ${issues.length} <button type="button" class="ghost" data-more ${start+10>=issues.length?'disabled':''}>下一组</button>`:'')+
+    '<button type="button" class="primary" data-recheck>重新预览</button>';
+   for(const select of list.querySelectorAll('[data-choice]')){
+    const n=Number(select.dataset.choice);
+    select.value=choices.get(n)||'';
+    select.onchange=()=>{if(select.value)choices.set(n,select.value);else choices.delete(n);plan=null;status('负责人已调整，请重新预览后确认。')};
+   }
+   const move=offset=>{start+=offset;draw();list.querySelector('select').focus()};
+   if(issues.length>10){
+    q('[data-back]').onclick=()=>move(-10);
+    q('[data-more]').onclick=()=>move(10);
+   }
+   q('[data-recheck]').onclick=()=>{q('[data-preview]').focus();q('[data-preview]').click()};
+  };
+  draw();
+ };
+ const projectText=value=>{
+  const chars=Array.from(value||'');
+  if(chars.length<=32)return esc(value);
+  return `<details><summary>${esc(chars.slice(0,20).join(''))}… 展开</summary>${esc(value)}</details>`;
+ };
  const renderResults=()=>{
  if(result[0]?.kind==='partner')return showPartnerResults(q('[data-result]'),result,{saved:true,initial:filter==='skip'?'unfilled':'',download:i=>download(batch,'row',i)});
- const items=result.map((r,index)=>({...r,_index:index})).filter(e=>filter===''||e.status===filter);const pages=Math.max(1,Math.ceil(items.length/25));page=Math.min(page,pages-1);q('[data-result]').innerHTML=`<label>显示 <select data-filter><option value="">全部记录</option><option value="created">新增成功</option><option value="new">待新增</option><option value="skip">已跳过</option><option value="error">需修改</option></select></label><div style="overflow:auto;max-height:420px"><table><thead><tr><th>原行</th><th>合作方 / 联系人</th><th>项目名称</th><th>类型</th><th>项目状态</th><th>国家</th><th>结果</th><th>处理原因 / 跳过原因</th><th>操作</th></tr></thead><tbody>${items.slice(page*25,page*25+25).map(e=>`<tr><td>${esc(e.row_number)}</td><td>${esc(e.company)}</td><td>${esc(e.row?.title)}</td><td>${esc(projectNode(e.row?.project_status)?.type||'')}</td><td>${esc(e.row?.project_status||'')}</td><td>${esc(e.row?.country)}</td><td>${{created:'新增成功',new:'待新增',skip:'跳过',error:'需修改'}[e.status]}</td><td>${esc(e.reason||'')}</td><td>${e.inquiry_id?`<button type="button" class="ghost" data-open="${e.inquiry_id}">查看客户</button>`:''}${batch?`<button type="button" class="ghost" data-row="${e._index+1}">下载本条</button>`:''}</td></tr>`).join('')}</tbody></table></div><button type="button" class="ghost" data-prev ${page===0?'disabled':''}>上一页</button> ${page+1}/${pages} <button type="button" class="ghost" data-next ${page===pages-1?'disabled':''}>下一页</button>`;q('[data-filter]').value=filter;q('[data-filter]').onchange=e=>{filter=e.target.value;page=0;renderResults()};q('[data-prev]').onclick=()=>{page--;renderResults()};q('[data-next]').onclick=()=>{page++;renderResults()};root.querySelectorAll('[data-open]').forEach(b=>b.onclick=()=>onOpen(b.dataset.open));root.querySelectorAll('[data-row]').forEach(b=>b.onclick=()=>download(batch,'row',Number(b.dataset.row)));};
+ const named=result.some(e=>Object.hasOwn(e,'sheet_owner'));
+ const items=result.map((r,index)=>({...r,_index:index})).filter(e=>filter===''||e.status===filter);const pages=Math.max(1,Math.ceil(items.length/25));page=Math.min(page,pages-1);q('[data-result]').innerHTML=`<label>显示 <select data-filter><option value="">全部记录</option><option value="created">新增成功</option><option value="new">待新增</option><option value="skip">已跳过</option><option value="error">需修改</option></select></label><div class="import-row-list" tabindex="0" aria-label="逐条导入结果"><table><thead><tr><th>原行</th>${named?'<th>项目负责人</th>':''}<th>合作方 / 联系人</th><th>项目名称</th><th>类型</th><th>项目状态</th><th>国家</th><th>结果</th><th>处理原因 / 跳过原因</th><th>操作</th></tr></thead><tbody>${items.slice(page*25,page*25+25).map(e=>`<tr><td>${esc(e.row_number)}</td>${named?`<td>${esc(e.owner_name?ownerLabel(e.owner_id,e.owner_name):e.owner_error?'待指定':'—')}${e.manual_owner&&e.owner_name?'（手选）':''}</td>`:''}<td>${esc(e.company)}</td><td>${projectText(e.row?.title)}</td><td>${esc(projectNode(e.row?.project_status)?.type||'')}</td><td>${esc(e.row?.project_status||'')}</td><td>${esc(e.row?.country)}</td><td>${{created:'新增成功',new:'待新增',skip:'跳过',error:'需修改'}[e.status]}</td><td>${esc(e.reason||'')}</td><td>${e.inquiry_id?`<button type="button" class="ghost" data-open="${e.inquiry_id}">查看客户</button>`:''}${batch?`<button type="button" class="ghost" data-row="${e._index+1}">下载本条</button>`:''}</td></tr>`).join('')}</tbody></table></div><button type="button" class="ghost" data-prev ${page===0?'disabled':''}>上一页</button> ${page+1}/${pages} <button type="button" class="ghost" data-next ${page===pages-1?'disabled':''}>下一页</button>`;
+ const table=q('.import-row-list table');
+ const columns=Array.from(table.tHead.rows[0].cells,c=>c.textContent);
+ for(const row of table.tBodies[0].rows)for(const cell of row.cells)cell.dataset.column=columns[cell.cellIndex];
+ q('[data-filter]').value=filter;q('[data-filter]').onchange=e=>{filter=e.target.value;page=0;renderResults()};q('[data-prev]').onclick=()=>{page--;renderResults()};q('[data-next]').onclick=()=>{page++;renderResults()};root.querySelectorAll('[data-open]').forEach(b=>b.onclick=()=>onOpen(b.dataset.open));root.querySelectorAll('[data-row]').forEach(b=>b.onclick=()=>download(batch,'row',Number(b.dataset.row)));};
  const resetPreview=()=>{q('[data-board]').hidden=true;q('[data-board]').replaceChildren();q('[data-result]').hidden=false;q('[data-progress]').hidden=true;requestKey++;plan=null;batch=null;result=[];filter='';q('[data-actions]').replaceChildren();q('[data-summary]').replaceChildren();q('[data-result]').replaceChildren();};
- const showMapping=()=>{mapping=detectImportMapping(matrix[0]||[]);q('[data-mapping]').innerHTML='<h4>字段匹配</h4><p>公司名称对应「合作方」，工程名填在「项目名称」，选择「项目状态」后自动匹配「类型」。兼容旧版 15、17、22、23、24、25 列模板。请先核对下方预览。</p><div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px">'+(matrix[0]||[]).map((h,i)=>systemHeaders.includes(clean(h))?`<label>${esc(h)}<span>仅供核对 · 不导入</span></label>`:`<label>${esc(h||'空表头')}<select data-map="${i}"><option value="">忽略此列</option>${importFields.map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}</select></label>`).join('')+'</div>';root.querySelectorAll('[data-map]').forEach(s=>{s.value=mapping[Number(s.dataset.map)];s.onchange=()=>{mapping[Number(s.dataset.map)]=s.value;resetPreview();status('字段匹配已修改，请重新检查');}});};
+ const showMapping=()=>{mapping=detectImportMapping(matrix[0]||[]);q('[data-mapping]').innerHTML='<h4>字段匹配</h4><p>公司名称对应「合作方」，工程名填在「项目名称」，选择「项目状态」后自动匹配「类型」。兼容旧版 15、17、22、23、24、25 列模板。请先核对下方预览。</p><div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px">'+(matrix[0]||[]).map((h,i)=>clean(h)==='项目负责人'?`<label>项目负责人<span data-owner-hint></span></label>`:systemHeaders.includes(clean(h))?`<label>${esc(h)}<span>仅供核对 · 不导入</span></label>`:`<label>${esc(h||'空表头')}<select data-map="${i}"><option value="">忽略此列</option>${importFields.map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}</select></label>`).join('')+'</div>';root.querySelectorAll('[data-map]').forEach(s=>{s.value=mapping[Number(s.dataset.map)];s.onchange=()=>{mapping[Number(s.dataset.map)]=s.value;resetPreview();status('字段匹配已修改，请重新检查');}});};
  const mode=q('[data-mode]');
  const canFill=workspace.can_import===true&&workspace.can_supplement_imported===true;
  if(canFill)mode.add(new Option('已有商机补录 · 自动去重','fill'),1);
@@ -149,7 +232,7 @@ export async function mountCustomerTableImport(root,{client,workspace,loadXlsx,o
   }
   readFailed=false;
   q('[data-sales-field]').hidden=isPartner()||q('[data-sales]').options.length<2;
-  q('[data-instructions]').textContent=isMulti()?'按商机编号和项目名核对，编号留空时按项目名和国家唯一匹配。仅补录有导入凭证的商机。可一次补齐表中所有空白业务字段。负责人、签约期限和系统信息不回写。':isPartner()?'有编号时核对编号和项目名称。编号为空时按项目名称和表内国家自动匹配，仅处理商机，跳过线索、客户公司和联系人。无法唯一匹配时跳过。':'新增商机由系统自动生成编号，无需填写，已有客户会跳过。新版 27 列，前三列留空，签约期限仅在 Excel 中使用，类型按项目状态自动匹配。合作方所在城市、项目负责人及创建、修改信息仅供核对，不导入。兼容旧版 15、17、22、23、24、25 列。已有商机请切换到补录方式。每次最多 2000 条、5 MB。';
+  q('[data-instructions]').textContent=isMulti()?'按商机编号和项目名核对，编号留空时按项目名和国家唯一匹配。仅补录有导入凭证的商机。可一次补齐表中所有空白业务字段。负责人、签约期限和系统信息不回写。':isPartner()?'有编号时核对编号和项目名称。编号为空时按项目名称和表内国家自动匹配，仅处理商机，跳过线索、客户公司和联系人。无法唯一匹配时跳过。':'新增商机由系统自动生成编号，无需填写，已有客户按导入方式查重。新版 27 列，前三列留空，签约期限仅在 Excel 中使用，类型按项目状态自动匹配。合作方所在城市及创建、修改信息仅供核对。兼容旧版 15、17、22、23、24、25 列。已有商机请切换到补录方式。每次最多 2000 条、5 MB。';
   q('[data-steps]').hidden=historyOnly;
   q('[data-guide]').textContent=isMulti()?'只补空白。原表留空后系统代填的「其他」和「需求待确认」也可补录。请核对明细后勾选确认。':isPartner()?'选择原表 → 预览去重结果 → 勾选后确认补录。只补空白合作方。':'选择文件 → 检查预览 → 勾选后确认导入。预览不会写入数据。';
   q('[data-waiting]').hidden=isPartner();q('[data-waiting]').style.display=isPartner()?'none':'';
@@ -176,6 +259,7 @@ export async function mountCustomerTableImport(root,{client,workspace,loadXlsx,o
   return parseSheet(data,name,formulaAt(sheet));
  };
  const readMatrix=(sheetName,auto)=>{
+  clearOwners();
   resetPreview();matrix=[];q('[data-mapping]').replaceChildren();
   if(sheetName===allSheets){
    autoMode();modeUI();
@@ -212,7 +296,13 @@ export async function mountCustomerTableImport(root,{client,workspace,loadXlsx,o
    // Drop the empty identifier from mapping and duplicate fingerprints.
    const id=partnerHeader(rows);
    matrix=id?.i===0?rows.map(row=>row.filter((_,i)=>i!==id.cols.no)):rows;
+   if(targets.length&&matrix[0].some(h=>clean(h)==='项目负责人')){
+    const selected=sales.value;
+    sales.add(new Option('按项目负责人逐行匹配','sheet'),0);
+    sales.value=selected||'sheet';
+   }
    showMapping();
+   ownerNote();
   }
   status(isPartner()?'只补录已核对的导入商机，不新增、不覆盖。':'已读取 '+Math.max(0,matrix.length-1)+' 行，请核对字段匹配');
  };
@@ -226,7 +316,8 @@ export async function mountCustomerTableImport(root,{client,workspace,loadXlsx,o
  if(!historyOnly)mountWorkbookPicker(q('[data-file]'),'客户表格','XLSX / XLS / CSV');
  q('[data-file]').onchange=async e=>{
   if(busy)return;
-  resetPreview();modeUI();file=e.target.files?.[0];bytes=null;book=null;matrix=[];
+  if(file)sales.value='';
+  clearOwners();resetPreview();modeUI();file=e.target.files?.[0];bytes=null;book=null;matrix=[];
   q('[data-mapping]').replaceChildren();q('[data-sheet]').hidden=true;
   if(!file)return status('请选择表格文件');
   if(file.size>5242880)return readError('文件超过 5 MB，请分批导入');
@@ -286,20 +377,26 @@ export async function mountCustomerTableImport(root,{client,workspace,loadXlsx,o
   }catch(e){q('[data-progress]').hidden=true;status('预览失败：'+e.message)}
   finally{setBusy(false)}
  };
- q('[data-preview]').onclick=async()=>{if(busy)return;if(readFailed||!bytes||!file)return q('[data-file]').click();if(isPartner())return previewPartner();if(!matrix.length)return status('请检查文件或改用合作方补录');resetPreview();const key=requestKey;setBusy(true);try{status('正在校验并核对已有客户…');progress('核对记录',0,Math.max(0,matrix.length-1));prepared=prepareTableImport(matrix,mapping);if(prepared.errors.length){const byRow=new Map(prepared.rows.map(r=>[r.row_number,r]));result=prepared.errors.map(e=>({row_number:e.row,row:byRow.get(e.row),company:byRow.get(e.row)?.company,status:'error',reason:e.message}));renderResults();return status('有 '+prepared.errors.length+' 项需要修改原表，尚未导入');}const salesId=q('[data-sales]').value;const data=await rpc(salesId?'preview_sales_customer_import':'preview_customer_table_import',{import_rows:prepared.rows,...(salesId?{target_sales_id:salesId}:{})});if(key!==requestKey)return;plan={...data,salesId};batch=null;result=data.rows;progress('核对记录',result.length,result.length);page=0;renderResults();const count=k=>result.filter(e=>e.status===k).length;q('[data-summary]').textContent=`共${result.length}条 · 待新增${count('new')} · 跳过已有/重复${count('skip')} · 需修改${count('error')}。`;const missingProjects=result.filter(e=>e.status==='new'&&e.row?.company&&!e.row.title).length;if(missingProjects)q('[data-summary]').append(' 有 '+missingProjects+' 条待新增记录缺少项目名称，请核对合作方和项目名称两列。');if(prepared.warnings.length){const d=document.createElement('details');const s=document.createElement('summary');s.textContent='查看原值保留和待核实事项（'+prepared.warnings.length+'项）';d.append(s);const p=document.createElement('pre');p.style.whiteSpace='pre-wrap';p.textContent=prepared.warnings.map(w=>'第'+w.row+'行：'+w.message).join('\n');d.append(p);q('[data-summary]').append(d);}q('[data-actions]').innerHTML=`<label><input type="checkbox" data-confirm/>已核对预览及待核实事项。${salesId?'本次归属：'+esc(q('[data-sales]').selectedOptions[0].textContent):'本次为普通导入。'}</label><button type="button" class="primary" data-commit disabled>确认导入</button>`;const confirm=q('[data-confirm]'),button=q('[data-commit]');
+ q('[data-preview]').onclick=async()=>{if(busy)return;if(readFailed||!bytes||!file)return q('[data-file]').click();if(isPartner())return previewPartner();if(loadingTargets)return status('业务员名单读取中，请稍后预览');if(!matrix.length)return status('请检查文件或改用合作方补录');resetPreview();const key=requestKey;setBusy(true);try{status('正在校验并核对已有客户…');progress('核对记录',0,Math.max(0,matrix.length-1));prepared=prepareTableImport(matrix,mapping);if(prepared.errors.length){const byRow=new Map(prepared.rows.map(r=>[r.row_number,r]));result=prepared.errors.map(e=>({row_number:e.row,row:byRow.get(e.row),company:byRow.get(e.row)?.company,status:'error',reason:e.message}));renderResults();return status('有 '+prepared.errors.length+' 项需要修改原表，尚未导入');}const salesId=sales.value;
+ if(byOwner())prepared.rows=withProjectOwners(prepared.rows,matrix,choices);
+ const data=await rpc(salesId?'preview_sales_customer_import':'preview_customer_table_import',{import_rows:prepared.rows,...(salesId?{target_sales_id:byOwner()?null:salesId}:{})});if(key!==requestKey)return;plan={...data,salesId};batch=null;result=data.rows;progress('核对记录',result.length,result.length);page=0;renderResults();const count=k=>result.filter(e=>e.status===k).length;q('[data-summary]').textContent=`共${result.length}条 · 待新增${count('new')} · 跳过已有/重复${count('skip')} · 需修改${count('error')}。`;if(byOwner())showOwners();const missingProjects=result.filter(e=>e.status==='new'&&e.row?.company&&!e.row.title).length;if(missingProjects)q('[data-summary]').append(' 有 '+missingProjects+' 条待新增记录缺少项目名称，请核对合作方和项目名称两列。');if(prepared.warnings.length){const d=document.createElement('details');const s=document.createElement('summary');s.textContent='查看原值保留和待核实事项（'+prepared.warnings.length+'项）';d.append(s);const p=document.createElement('pre');p.style.whiteSpace='pre-wrap';p.textContent=prepared.warnings.map(w=>'第'+w.row+'行：'+w.message).join('\n');d.append(p);q('[data-summary]').append(d);}q('[data-actions]').innerHTML=`<label><input type="checkbox" data-confirm/>已核对预览及待核实事项。${byOwner()?'已核对每行项目负责人。':salesId?'本次归属：'+esc(q('[data-sales]').selectedOptions[0].textContent):'本次为普通导入。'}</label><button type="button" class="primary" data-commit disabled>确认导入</button>`;const confirm=q('[data-confirm]'),button=q('[data-commit]');
  confirm.disabled=!!count('error');
  confirm.onchange=()=>button.disabled=confirm.disabled||!confirm.checked;
- button.onclick=commit;status(count('error')?'请修改错误行后重新选择文件':'请核对下方明细，勾选后点击「确认导入」。');}catch(e){status('预览失败：'+e.message)}finally{setBusy(false)}};
- const commit=async()=>{if(busy||!plan||!q('[data-confirm]').checked)return status('请先勾选确认预览');setBusy(true);q('[data-confirm]').disabled=true;let committed=false;q('[data-commit]').disabled=true;q('[data-file]').disabled=true;root.querySelectorAll('[data-map]').forEach(e=>e.disabled=true);try{progress('导入已确认',0,prepared.rows.length);status('正在整批保存，成功后统一确认，请勿重复提交…');const sha=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('');const saved=await rpc(plan.salesId?'commit_sales_customer_import':'commit_customer_table_import',{...(plan.salesId?{target_sales_id:plan.salesId}:{}),import_rows:prepared.rows,source_file:file.name,file_sha256:sha,original_file_base64:base64(bytes),expected_plan_hash:plan.plan_hash});committed=true;batch=saved.batch_id;result=saved.rows;progress('导入已确认',result.length,prepared.rows.length);plan=null;renderResults();q('[data-actions]').replaceChildren();q('[data-summary]').textContent=saved.reused?`该文件已导入，已读取原批次：新增${saved.created_count}，跳过${saved.skipped_count}；本次未重复写入。`:`导入完成：新增${saved.created_count}，跳过${saved.skipped_count}。已保存原文件及逐条结果。`;const latest=await rpc('customer_table_import_workspace',{});workspace=latest;history();status('已保存并回读，可查看或逐条下载；刷新后可从导入记录继续查看');await afterImport?.();}catch(e){status((committed?'已保存，但历史或列表刷新未完成：':'保存未确认：')+e.message+'。请先查看导入记录，勿重复建档。');if(q('[data-commit]')){q('[data-confirm]').disabled=false;q('[data-commit]').disabled=!q('[data-confirm]').checked;}}finally{setBusy(false);}};
+ button.onclick=commit;status(result.some(e=>e.owner_error)?'请在下方指定负责人并重新预览，尚未导入。':count('error')?'请修改错误行后重新选择文件':'请核对下方明细，勾选后点击「确认导入」。');}catch(e){status('预览失败：'+e.message)}finally{setBusy(false)}};
+ const commit=async()=>{if(busy||!plan||!q('[data-confirm]').checked)return status('请先勾选确认预览');setBusy(true);q('[data-confirm]').disabled=true;let committed=false;q('[data-commit]').disabled=true;q('[data-file]').disabled=true;root.querySelectorAll('[data-map]').forEach(e=>e.disabled=true);try{progress('导入已确认',0,prepared.rows.length);status('正在整批保存，成功后统一确认，请勿重复提交…');const sha=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('');const saved=await rpc(plan.salesId?'commit_sales_customer_import':'commit_customer_table_import',{...(plan.salesId?{target_sales_id:plan.salesId==='sheet'?null:plan.salesId}:{}),import_rows:prepared.rows,source_file:file.name,file_sha256:sha,original_file_base64:base64(bytes),expected_plan_hash:plan.plan_hash});committed=true;batch=saved.batch_id;result=saved.rows;progress('导入已确认',result.length,prepared.rows.length);plan=null;renderResults();q('[data-actions]').replaceChildren();q('[data-summary]').textContent=saved.reused?`该文件已导入，已读取原批次：新增${saved.created_count}，跳过${saved.skipped_count}；本次未重复写入。`:`导入完成：新增${saved.created_count}，跳过${saved.skipped_count}。已保存原文件及逐条结果。`;const latest=await rpc('customer_table_import_workspace',{});workspace=latest;history();status('已保存并回读，可查看或逐条下载；刷新后可从导入记录继续查看');await afterImport?.();}catch(e){status((committed?'已保存，但历史或列表刷新未完成：':'保存未确认：')+e.message+'。请先查看导入记录，勿重复建档。');if(q('[data-commit]')){q('[data-confirm]').disabled=false;q('[data-commit]').disabled=!q('[data-confirm]').checked;}}finally{setBusy(false);}};
  if(!historyOnly){
-  q('[data-sales]').onchange=resetPreview;
+  sales.onchange=()=>{choices.clear();resetPreview();ownerNote();status('分配方式已变更，请重新预览。')};
   try{
-   const targets=await rpc('list_sales_customer_import_targets',{});
+   targets=(await rpc('list_sales_customer_import_targets',{})).filter(t=>clean(t.full_name));
    if(targets.length){
-    q('[data-sales]').insertAdjacentHTML('beforeend',targets.map(person=>`<option value="${esc(person.id)}">${esc(person.full_name)}</option>`).join(''));
-    q('[data-sales-field]').hidden=false;
+    q('[data-sales]').insertAdjacentHTML('beforeend',targets.map(person=>`<option value="${esc(person.id)}">${esc(ownerLabel(person.id,person.full_name))}</option>`).join(''));
+    q('[data-sales-field]').hidden=isPartner();
    }
   }catch{/* Ordinary import remains available. */}
+  finally{
+   loadingTargets=false;
+   if(matrix.length&&!isPartner())refreshMatrix(false);
+  }
  }
  if(historyOnly){q('[data-mode-label]').hidden=true;for(const selector of ['[data-file]','[data-sheet]','[data-mapping]','[data-preview]'])q(selector).hidden=true;root.querySelector('p').remove();root.querySelector('h4').remove();}history();return {refreshHistory:async()=>{workspace=await rpc('customer_table_import_workspace',{});history()}};
 }

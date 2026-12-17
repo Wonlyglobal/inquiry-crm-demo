@@ -220,6 +220,31 @@
       #customer-import-workbench [data-steps] button:disabled,#project-return-panel button:disabled{opacity:1;background:#e0e8e4;color:#54685e;cursor:not-allowed;box-shadow:none}
 
       #customer-import-workbench [data-actions] label{display:flex;align-items:flex-start;gap:8px;font-size:12px;color:var(--muted)}
+      #customer-import-workbench [data-sales-field]:not([hidden]){display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px}
+      #customer-import-workbench :is([data-owner-note],.owner-review){overflow-wrap:anywhere;line-height:1.6;background:#f6f6f6;color:#232323;border-radius:12px;padding:12px;margin:10px 0}
+      #customer-import-workbench .owner-review label{display:grid;gap:3px;padding:10px 0;border-top:1px solid #ddd}
+      #customer-import-workbench .owner-review small{font-size:12px;color:#555}
+      #customer-import-workbench .owner-review select{width:100%;min-width:0}
+      #customer-import-workbench :is(.owner-review,[data-sales-field]) select:hover{border-color:#555}
+      #customer-import-workbench :is(.owner-review,[data-sales-field]) :focus-visible{outline:2px solid #111;outline-offset:2px}
+      #customer-import-workbench .owner-review .primary{display:block;margin-top:8px;background:#111;color:#fff;border-radius:10px}
+      #customer-import-workbench .import-row-list{container-type:inline-size;overflow:auto;max-height:420px;margin:12px 0}
+      #customer-import-workbench .import-row-list table{width:100%;table-layout:fixed}
+      #customer-import-workbench .import-row-list :is(th,td){white-space:normal;padding:10px 6px;overflow-wrap:anywhere}
+      #customer-import-workbench .import-row-list :is(th,td):first-child{width:48px}
+      #customer-import-workbench .import-row-list :is(th,td):last-child{width:94px}
+      #customer-import-workbench .import-row-list summary{cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+      #customer-import-workbench .import-row-list :is(summary,button):focus-visible{outline:2px solid #111;outline-offset:2px}
+      #customer-import-workbench .import-row-list button.ghost{padding:6px 8px}
+      @container (max-width:760px){
+        #customer-import-workbench .import-row-list :is(table,tbody,tr){display:block;min-width:0;width:100%}
+        #customer-import-workbench .import-row-list thead{position:absolute;clip-path:inset(50%);height:1px;width:1px;overflow:hidden}
+        #customer-import-workbench .import-row-list tr{margin-bottom:10px;border:1px solid #ddd;border-radius:10px;box-sizing:border-box}
+        #customer-import-workbench .import-row-list tr td:nth-child(n){display:grid;grid-template-columns:104px minmax(0,1fr);gap:2px;width:auto;border:0;padding:5px 10px;line-height:1.55}
+        #customer-import-workbench .import-row-list tr td:empty{display:none}
+        #customer-import-workbench .import-row-list td:before{content:attr(data-column);color:#555}
+        #customer-import-workbench .import-row-list td button{grid-column:2}
+      }
       #customer-import-workbench [data-read-error]{padding:10px 12px;margin:4px 0;border-left:3px solid #222;color:#222;background:#f5f5f5;line-height:1.6}
       #customer-import-workbench [data-mode-label]{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px}
       #customer-import-workbench [data-actions] input{width:auto;flex:none;margin-top:4px}
@@ -2968,7 +2993,7 @@
       import {systemHeaders} from './assets/customer-template.mjs?v=20261217-leads27';
       import {customerTemplateXlsx} from './assets/company-export-workbook.mjs?v=20261217-leads27';
       import {projectNode,normalizeProjectColumns,bindProjectSelector} from './assets/project-nodes.mjs?v=20261216-nodes17';
-      import {mountCustomerTableImport,customerImportRequestAllowed} from "./assets/customer-table-import.mjs?v=20261217-range";
+      import {mountCustomerTableImport,customerImportRequestAllowed} from "./assets/customer-table-import.mjs?v=20261217-owners";
       import {emptyMemberWorkspace,allowedMemberRoles,memberCreateRequestAllowed,configureMemberRoles} from "./assets/member-account-access.mjs?v=20261203-members1";
 import {readAnswerStream} from './assets/grace-answer-stream.mjs';
 import {recoveryIntent,recoveryRedirect,cleanRecoveryUrl,observePasswordRecovery} from "./assets/password-recovery.mjs?v=20261116-recovery1";

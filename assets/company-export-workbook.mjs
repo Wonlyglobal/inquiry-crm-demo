@@ -1,5 +1,5 @@
 import {milestones} from './project-nodes.mjs?v=20261216-nodes17';
-import {customerTable} from './customer-template.mjs?v=20261217-leads27';
+import {customerTable,signingTerms} from './customer-template.mjs?v=20261217-terms';
 import {companySummaryTable} from './company-export-summary.mjs?v=20261217-leads27';
 // Local-only OOXML writer. No customer data or workbook library is sent to a third party.
 export const exportSheets=[['customers','客户'],['contacts','联系人'],['leads','线索'],['opportunities','商机'],['followups','跟进'],['quotations','报价']];
@@ -31,7 +31,7 @@ export function customerTemplateXlsx(){
 function projectValidation(table){
  if(table.kind!=='customer')return '';
  // Do not use formulas for derived types. Imported workbooks reject formulas.
- return '<dataValidations count="3">'+[[col(table.headers.indexOf("签约期限")),["3个月","6个月","9个月","1年","2年"],"仅供表格使用，不回写 CRM"],[col(table.headers.indexOf('类型')),['田里','锅里','碗里'],'可留空，导入时按项目状态匹配'],[col(table.headers.indexOf('项目状态')),milestones,'请选择项目当前节点']].map(([column,choices,hint])=>
+ return '<dataValidations count="3">'+[[col(table.headers.indexOf("签约期限")),signingTerms,"新增时保存，已有商机仅补空白"],[col(table.headers.indexOf('类型')),['田里','锅里','碗里'],'可留空，导入时按项目状态匹配'],[col(table.headers.indexOf('项目状态')),milestones,'请选择项目当前节点']].map(([column,choices,hint])=>
   `<dataValidation type="list" allowBlank="1" showErrorMessage="1" error="请从列表选择" showInputMessage="1" prompt="${hint}" sqref="${column}2:${column}1048576"><formula1>"${xml(choices.join(','))}"</formula1></dataValidation>`
  ).join('')+'</dataValidations>';
 }

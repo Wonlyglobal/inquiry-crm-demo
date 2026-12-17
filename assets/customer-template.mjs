@@ -9,7 +9,8 @@ export const previousHeaders=[
  '来源渠道','渠道明细','需求摘要'
 ];
 const cityHeader='合作方所在城市';
-export const systemHeaders=["商机编号","线索编号","记录类型",...auditHeaders,cityHeader,"签约期限"];
+export const signingTerms=['3个月','6个月','9个月','1年','2年'];
+export const systemHeaders=["商机编号","线索编号","记录类型",...auditHeaders,cityHeader];
 export const cityHeaders=[previousHeaders[0],cityHeader,...previousHeaders.slice(1)];
 export const termHeaders=[...cityHeaders.slice(0,15),"签约期限",...cityHeaders.slice(15)];
 export const numberedHeaders=["商机编号",...termHeaders];
@@ -40,7 +41,7 @@ export function customerTable(records,trace,display){
    p.email||r.email,p.phone||r.phone,p.whatsapp||r.whatsapp,r.target_country||r.country||c.country,
    r.source,r.source_detail,project.demand,r.product_category,r.quantity,project.title,
    r.estimated_amount,r.currency,r.expected_purchase_date||r.expected_close_date,project.node?.type,project.node?.status,
-   owner,record['记录人姓名'],display('created_at',record.created_at||''),record['修改人姓名'],display('updated_at',record.updated_at||''),c.city||record['合作方所在城市']];
+   owner,record['记录人姓名'],display('created_at',record.created_at||''),record['修改人姓名'],display('updated_at',record.updated_at||''),c.city||record['合作方所在城市'],kind==='商机'?r.signing_term:''];
   rows.push(displayOrder.map(i=>String(original[i]??'')));
  }
  for(const r of records.opportunities){

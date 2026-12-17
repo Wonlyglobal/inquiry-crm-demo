@@ -61,8 +61,8 @@ test('both self-service forms parse the same 27, 17 and 15 columns',()=>{
   const html=readFileSync(file,'utf8');
   const parse=new Function("systemHeaders",html.slice(html.indexOf('      const customerImportKeys='),html.indexOf('      function downloadCustomerImportTemplate'))+'; return mapCustomerImportRows;')(systemHeaders);
   assert.throws(()=>parse([headers,['#001818']]),/已有编号/);
-  const [record]=parse([headers,headers.map(h=>["商机编号","线索编号","记录类型"].includes(h)?"":cells[originalHeaders.indexOf(h)]??'不要写入')]);
-  assert.deepEqual([record],parse([inputHeaders,cells]));
+  const [record]=parse([headers,headers.map(h=>["商机编号","线索编号","记录类型"].includes(h)?"":h==="签约期限"?"9个月":cells[originalHeaders.indexOf(h)]??'不要写入')]);
+  assert.deepEqual(record,{...parse([inputHeaders,cells])[0],signing_term:'9个月'});
   assert.equal(record.project_type,'锅里');assert.equal(record.project_status,'未中标');
   assert.equal(record.title,'工程');assert.equal(record.company,'客户');
   const [old]=parse([inputHeaders.slice(0,15),cells.slice(0,15)]);

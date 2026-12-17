@@ -1,3 +1,4 @@
+import {projectNode} from './project-nodes.mjs?v=20261216-nodes17';
 // Only these columns participate in a supplement. Never use the row index as a CRM id.
 const fields={
  no:['商机编号','商机号','询盘编号','商机ID','ID','inquiry_no'],
@@ -8,7 +9,7 @@ const header=v=>String(v??'').normalize('NFKC').replace(/\s+/g,'').toUpperCase()
 const additional={
  city:['合作方所在城市','合作方城市','城市'],contact:['联系人','联系人姓名'],
  phone:['电话','手机号','联系电话'],whatsapp:['WhatsApp'],email:['客户邮箱(选填)','客户邮箱','邮箱','电子邮箱'],
- quantity:['数量'],estimated_amount:['预计金额','金额'],currency:['币种','货币'],project_status:['项目状态'],
+ quantity:['数量'],estimated_amount:['预计金额','金额'],currency:['币种','货币'],project_status:['项目状态'],signing_term:['签约期限'],
  product_category:['产品品类','产品','产品类别'],expected_close_date:['预计采购日期','预计日期','预计成交日期'],
  source:['来源渠道','来源','获客渠道'],source_detail:['渠道明细','来源明细'],demand_summary:['需求摘要','需求','需求简述']
 };
@@ -49,6 +50,8 @@ export function partnerRows(matrix,sheet='',formula=()=>false,multi=false,dateAt
  if(!h||!(h.cols.title>=0&&(multi||h.cols.company>=0))||h.cols.no<0)throw Error('请保留唯一的项目名称和合作方（公司名称）列，编号可留空。');
  const headers=matrix[h.i].map(header);
  for(const label of ['记录类型','线索编号'])if(headers.filter(h=>h===label).length>1)throw Error(label+'列重复，请核对表头');
+ const typeColumn=headers.indexOf('类型');
+ if(multi&&headers.filter(v=>v==='类型').length>1)throw Error('类型列重复，请核对表头');
  const kind=headers.indexOf('记录类型'),lead=headers.indexOf('线索编号');
  const countries=matrix[h.i].flatMap((v,i)=>['国家','国家/地区','目标国家'].includes(header(v))?[i]:[]);
  if(countries.length>1)throw Error('国家列重复，请核对表头');
@@ -65,6 +68,13 @@ export function partnerRows(matrix,sheet='',formula=()=>false,multi=false,dateAt
    row[key]=String(cells[col]??'').trim();
   }
   if(multi){
+   if(typeColumn>=0&&formula(row_number-1,typeColumn))throw Error('第 '+row_number+' 行类型为公式，请另存为值');
+   const type=String(cells[typeColumn]??'').trim();
+   const node=projectNode(row.project_status);
+   if(type&&!row.project_status)throw Error('第 '+row_number+' 行仅有类型，请补充项目状态或清空类型');
+   if(type&&node&&type!==node.type)throw Error('第 '+row_number+' 行类型与项目状态不符，应为「'+node.type+'」');
+   if(node)row.project_status=node.status;
+   if(!row.signing_term)delete row.signing_term;
    if(row.source)row.source=bySource.get(header(row.source))??row.source;
    if(row.expected_close_date){
     const d=dateAt(row_number-1,h.cols.expected_close_date);
@@ -96,6 +106,7 @@ export function showPartnerResults(root,rows,{saved=false,download,initial='' }=
     <article class="${r.multi?'fill-detail':''}"><div><strong>${esc(r.row.title||'缺少项目名称')}</strong><small>${esc(r.row.sheet)} 第 ${esc(r.row_number)} 行 · ${esc(r.inquiry_no||r.row.no||'未匹配')}</small></div>
     ${r.multi?fieldList(r.changes,saved?'已补录':'空白 → 拟补录')+fieldList(r.notes,'保留 / 跳过'):`<div><small>补录前</small>${esc(r.previous??'—')||'空白'}</div><div><small>表格合作方</small>${esc(r.company)||'空白'}</div>`}
     <div><b data-tone="${esc(r.bucket)}">${esc(labels[r.bucket])}</b><small>${esc(r.reason)}</small>
+    ${r.multi&&['conflict','missing'].includes(r.bucket)?'<small>整行跳过，未写入任何字段</small>':''}
     ${saved?'<button type="button" class="ghost" data-one="'+r.index+'">下载本条</button>':''}</div></article>`).join('');
   root.innerHTML=`<section class="partner-list"><div class="partner-counts">${filters}</div>
    <div class="partner-nav"><button class="ghost" type="button" data-kind="">全部明细</button><span>${filter==='unfilled'?'所有未补录 · ':''}${list.length} 行</span></div>

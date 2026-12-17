@@ -1,7 +1,7 @@
-import {systemHeaders} from './customer-template.mjs?v=20261217-leads27';
+import {systemHeaders,signingTerms} from './customer-template.mjs?v=20261217-terms';
 import {mountWorkbookPicker} from './workbook-picker.mjs';
 import {projectNode,normalizeProjectColumns} from './project-nodes.mjs?v=20261216-nodes17';
-import {partnerHeader,hasPartnerNumbers,partnerRows,showPartnerResults,fillDetail,fillLabels} from './partner-import.mjs?v=20261217-business';
+import {partnerHeader,hasPartnerNumbers,partnerRows,showPartnerResults,fillDetail,fillLabels} from './partner-import.mjs?v=20261217-terms';
 import {decodeCustomerCsv} from './customer-csv-reader.mjs';
 // Excel/WPS can declare a whole grid for a short sheet after formatting.
 // Bound conversion by actual content. Keep A1 and internal gaps for the original
@@ -31,7 +31,7 @@ export function readCustomerImportFile(file,{timeoutMs=20000,Reader=globalThis.F
  });
 }
 export const emptyImportWorkspace=()=>({can_import:false,batches:[]});
-export const importFields=[['company','公司名称'],['contact','联系人'],['email','客户邮箱'],['phone','电话'],['whatsapp','WhatsApp'],['country','国家/地区'],['source','来源渠道'],['source_detail','渠道明细'],['demand','需求摘要'],['product','产品品类'],['quantity','数量'],['title','工程 / 项目名称（商机标题）'],['estimated_value','预计金额'],['currency','币种'],['expected_purchase_date','预计采购日期'],['project_type','类型'],['project_status','项目状态']];
+export const importFields=[['company','公司名称'],['contact','联系人'],['email','客户邮箱'],['phone','电话'],['whatsapp','WhatsApp'],['country','国家/地区'],['source','来源渠道'],['source_detail','渠道明细'],['demand','需求摘要'],['product','产品品类'],['quantity','数量'],['title','工程 / 项目名称（商机标题）'],['estimated_value','预计金额'],['currency','币种'],['expected_purchase_date','预计采购日期'],['project_type','类型'],['project_status','项目状态'],['signing_term','签约期限']];
 const aliases={项目类型:'project_type','客户邮箱（选填）':'email',商机标题:'title',工程名称:'title',项目名称:'title',工程项目名称:'title',合作方:'company',客户名称:'company',公司:'company',姓名:'contact',联系人姓名:'contact',邮箱:'email',电子邮箱:'email',手机号:'phone',联系电话:'phone',国家:'country',地区:'country',来源:'source',需求:'demand',需求简述:'demand',产品:'product',金额:'estimated_value',货币:'currency',预计日期:'expected_purchase_date'};
 const fieldMap=new Map(importFields.flatMap(([k,v])=>[[k,k],[v,k]]));
 export function detectImportMapping(headers){return headers.map(h=>fieldMap.get(String(h).trim())||aliases[String(h).trim()]||'')}
@@ -56,6 +56,9 @@ export function prepareTableImport(matrix,mapping=detectImportMapping(matrix[0]|
  const warn=m=>warnings.push({row:r.row_number,message:m});
  if(r.company&&!r.title)warn('项目名称为空。请确认公司名称填的是合作方，工程名应填在项目名称列。');
  if(projectNode(r.title))errors.push({row:r.row_number,message:'项目名称填成了进度。请把进度放入项目状态，工程名填入项目名称，公司名称只填实际合作方。'});
+ if(!r.signing_term)delete r.signing_term;
+ if(r.raw['签约期限']==='')delete r.raw['签约期限'];
+ if(r.signing_term&&!signingTerms.includes(r.signing_term))errors.push({row:r.row_number,message:'签约期限请选择'+signingTerms.join('、')});
  const projectError=normalizeProjectColumns(r);
  if(projectError)errors.push({row:r.row_number,message:projectError});
  const source=clean(r.source);r.source=channels[source]||(codes.has(source.toLowerCase())?source.toLowerCase():'other');if(source&&!channels[source]&&!codes.has(source.toLowerCase())){notes.push('原来源：'+source+'（具体渠道待确认）');warn('原来源“'+source+'”已保留，渠道暂记其他');}
@@ -204,7 +207,7 @@ export async function mountCustomerTableImport(root,{client,workspace,loadXlsx,o
  const renderResults=()=>{
  if(result[0]?.kind==='partner')return showPartnerResults(q('[data-result]'),result,{saved:true,initial:filter==='skip'?'unfilled':'',download:i=>download(batch,'row',i)});
  const named=result.some(e=>Object.hasOwn(e,'sheet_owner'));
- const items=result.map((r,index)=>({...r,_index:index})).filter(e=>filter===''||e.status===filter);const pages=Math.max(1,Math.ceil(items.length/25));page=Math.min(page,pages-1);q('[data-result]').innerHTML=`<label>显示 <select data-filter><option value="">全部记录</option><option value="created">新增成功</option><option value="new">待新增</option><option value="skip">已跳过</option><option value="error">需修改</option></select></label><div class="import-row-list" tabindex="0" aria-label="逐条导入结果"><table><thead><tr><th>原行</th>${named?'<th>项目负责人</th>':''}<th>合作方 / 联系人</th><th>项目名称</th><th>类型</th><th>项目状态</th><th>国家</th><th>结果</th><th>处理原因 / 跳过原因</th><th>操作</th></tr></thead><tbody>${items.slice(page*25,page*25+25).map(e=>`<tr><td>${esc(e.row_number)}</td>${named?`<td>${esc(e.owner_name?ownerLabel(e.owner_id,e.owner_name):e.owner_error?'待指定':'—')}${e.manual_owner&&e.owner_name?'（手选）':''}</td>`:''}<td>${esc(e.company)}</td><td>${projectText(e.row?.title)}</td><td>${esc(projectNode(e.row?.project_status)?.type||'')}</td><td>${esc(e.row?.project_status||'')}</td><td>${esc(e.row?.country)}</td><td>${{created:'新增成功',new:'待新增',skip:'跳过',error:'需修改'}[e.status]}</td><td>${esc(e.reason||'')}</td><td>${e.inquiry_id?`<button type="button" class="ghost" data-open="${e.inquiry_id}">查看客户</button>`:''}${batch?`<button type="button" class="ghost" data-row="${e._index+1}">下载本条</button>`:''}</td></tr>`).join('')}</tbody></table></div><button type="button" class="ghost" data-prev ${page===0?'disabled':''}>上一页</button> ${page+1}/${pages} <button type="button" class="ghost" data-next ${page===pages-1?'disabled':''}>下一页</button>`;
+ const items=result.map((r,index)=>({...r,_index:index})).filter(e=>filter===''||e.status===filter);const pages=Math.max(1,Math.ceil(items.length/25));page=Math.min(page,pages-1);q('[data-result]').innerHTML=`<label>显示 <select data-filter><option value="">全部记录</option><option value="created">新增成功</option><option value="new">待新增</option><option value="skip">已跳过</option><option value="error">需修改</option></select></label><div class="import-row-list" tabindex="0" aria-label="逐条导入结果"><table><thead><tr><th>原行</th>${named?'<th>项目负责人</th>':''}<th>合作方 / 联系人</th><th>项目名称</th><th>类型</th><th>项目状态</th><th>签约期限</th><th>国家</th><th>结果</th><th>处理原因 / 跳过原因</th><th>操作</th></tr></thead><tbody>${items.slice(page*25,page*25+25).map(e=>`<tr><td>${esc(e.row_number)}</td>${named?`<td>${esc(e.owner_name?ownerLabel(e.owner_id,e.owner_name):e.owner_error?'待指定':'—')}${e.manual_owner&&e.owner_name?'（手选）':''}</td>`:''}<td>${esc(e.company)}</td><td>${projectText(e.row?.title)}</td><td>${esc(projectNode(e.row?.project_status)?.type||'')}</td><td>${esc(e.row?.project_status||'')}</td><td>${esc(e.row?.signing_term)}</td><td>${esc(e.row?.country)}</td><td>${{created:'新增成功',new:'待新增',skip:'跳过',error:'需修改'}[e.status]}</td><td>${esc(e.reason||'')}</td><td>${e.inquiry_id?`<button type="button" class="ghost" data-open="${e.inquiry_id}">查看客户</button>`:''}${batch?`<button type="button" class="ghost" data-row="${e._index+1}">下载本条</button>`:''}</td></tr>`).join('')}</tbody></table></div><button type="button" class="ghost" data-prev ${page===0?'disabled':''}>上一页</button> ${page+1}/${pages} <button type="button" class="ghost" data-next ${page===pages-1?'disabled':''}>下一页</button>`;
  const table=q('.import-row-list table');
  const columns=Array.from(table.tHead.rows[0].cells,c=>c.textContent);
  for(const row of table.tBodies[0].rows)for(const cell of row.cells)cell.dataset.column=columns[cell.cellIndex];
@@ -244,7 +247,7 @@ export async function mountCustomerTableImport(root,{client,workspace,loadXlsx,o
   }
   readFailed=false;
   q('[data-sales-field]').hidden=isPartner()||q('[data-sales]').options.length<2;
-  q('[data-instructions]').textContent=isMulti()?'按商机编号和项目名核对，编号留空时按项目名和国家唯一匹配。仅补录有导入凭证的商机。可一次补齐表中所有空白业务字段。负责人、签约期限和系统信息不回写。':isPartner()?'有编号时核对编号和项目名称。编号为空时按项目名称和表内国家自动匹配，仅处理商机，跳过线索、客户公司和联系人。无法唯一匹配时跳过。':'新增商机由系统自动生成编号，无需填写，已有客户按导入方式查重。新版 27 列，前三列留空，签约期限仅在 Excel 中使用，类型按项目状态自动匹配。合作方所在城市及创建、修改信息仅供核对。兼容旧版 15、17、22、23、24、25 列。已有商机请切换到补录方式。每次最多 2000 条、5 MB。';
+  q('[data-instructions]').textContent=isMulti()?'按商机编号和项目名核对，编号留空时按项目名和国家唯一匹配。仅补录有导入凭证的商机。仅补空白，含签约期限。项目状态决定类型。合作方或项目名不符时整行跳过。负责人和系统信息不回写。':isPartner()?'有编号时核对编号和项目名称。编号为空时按项目名称和表内国家自动匹配，仅处理商机，跳过线索、客户公司和联系人。无法唯一匹配时跳过。':'新增商机由系统自动生成编号，无需填写，已有客户按导入方式查重。新版 27 列，前三列留空，签约期限随商机保存，类型按项目状态自动匹配。合作方所在城市及创建、修改信息仅供核对。兼容旧版 15、17、22、23、24、25 列。已有商机请切换到补录方式。每次最多 2000 条、5 MB。';
   q('[data-steps]').hidden=historyOnly;
   q('[data-guide]').textContent=isMulti()?'只补空白。原表留空后系统代填的「其他」和「需求待确认」也可补录。请核对明细后勾选确认。':isPartner()?'选择原表 → 预览去重结果 → 勾选后确认补录。只补空白合作方。':'选择文件 → 检查预览 → 勾选后确认导入。预览不会写入数据。';
   q('[data-waiting]').hidden=isPartner();q('[data-waiting]').style.display=isPartner()?'none':'';
@@ -371,7 +374,9 @@ export async function mountCustomerTableImport(root,{client,workspace,loadXlsx,o
    const counts=n+' 条商机'+(isMulti()?'、'+fields+' 个字段':'');
    progress('自动去重',matrix.length,matrix.length);
    showPartnerResults(q('[data-result]'),preview.rows);
-   status(n?'已核对 '+matrix.length+' 行，可补录 '+counts+'。请先查看明细，再勾选确认。':'没有可补录的空白字段，确认按钮不可用。请查看下方原因。');
+   const blocked=preview.rows.filter(row=>['conflict','missing'].includes(row.bucket)).length;
+   const reminder=blocked?'有 '+blocked+' 行冲突或未匹配，这些行所有字段均不写入。请查看下方明细。':'';
+   status(reminder+(n?'已核对 '+matrix.length+' 行，可补录 '+counts+'。请先查看明细，再勾选确认。':'没有可补录的空白字段，确认按钮不可用。请查看下方原因。'));
    if(!n)return;
    q('[data-actions]').innerHTML='<label><input type="checkbox" data-confirm> 已核对 '+counts+'，仅补明细所列空白字段</label><button type="button" class="primary" data-commit disabled>确认补录 '+n+' 条</button>';
    const confirm=q('[data-confirm]'),button=q('[data-commit]');

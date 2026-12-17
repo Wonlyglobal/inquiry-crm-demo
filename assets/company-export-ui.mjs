@@ -1,4 +1,4 @@
-import {companyExportXlsx} from './company-export-workbook.mjs?v=20261217-leads27';
+import {companyExportXlsx} from './company-export-workbook.mjs?v=20261217-terms';
 const exportErrorMessage=error=>/请求超时|statement timeout/i.test(error.message)
  ?'导出请求超时。请先刷新导出记录，确认是否已生成申请，再尝试提交。'
  :error.message;
@@ -78,7 +78,7 @@ export async function mountCompanyExportButton({client,anchor,openModal,escapeHt
   openModal('客户全范围导出',`
    <section id="company-export-workbench">
     <label>下载格式<select class="input" id="export-layout"><option value="customer">CRM客户导入模板（27 列）</option><option value="detail">国际工程管控表（含跟进与报价）</option></select></label>
-    <p>客户导入和导出共用 27 列表头。A 列商机编号，B 列线索编号，C 列记录类型。新增时前三列留空。需追溯转化时，同时勾选线索和商机，日期范围需覆盖两条记录。未转化线索没有商机编号。R 列项目状态，S 列签约期限仅供 Excel 使用。需要跟进、报价时请选择工程表。仅有跟进或报价时自动使用工程表。每次只能领取一种格式。</p>
+    <p>客户导入和导出共用 27 列表头。A 列商机编号，B 列线索编号，C 列记录类型。新增时前三列留空。需追溯转化时，同时勾选线索和商机，日期范围需覆盖两条记录。未转化线索没有商机编号。R 列项目状态，S 列签约期限随商机导出，已有商机仅补空白。需要跟进、报价时请选择工程表。仅有跟进或报价时自动使用工程表。每次只能领取一种格式。</p>
     <div id="company-export-message" role="status"></div>
     ${data.requester?`
      <form id="company-export-request" class="import-history-card">

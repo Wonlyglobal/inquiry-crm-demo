@@ -160,3 +160,62 @@ test('lead numbers follow exact conversions only and non-opportunities never ent
  const [limited]=workbookTables({records:{opportunities:records.opportunities},trace:'demo'},'customer');
  assert.equal(limited.rows[0][1],'');
 });
+
+import vm from 'node:vm';
+import {saveProjectFields} from '../assets/project-editor.mjs';
+test('project data writes compare only submitted values and reject stale saves',async()=>{
+ const record={id:'p',project_status:'已送样',signing_term:null};
+ const calls=[];
+ const client={
+  from(table){assert.equal(table,'inquiries');return this},
+  update(v){calls.push(v);return this},
+  eq(k,v){calls.push([k,v]);return this},
+  is(k,v){calls.push([k,v]);return this},
+  select(){return this},maybeSingle(){return {data:null}}
+ };
+ await assert.rejects(saveProjectFields(client,record,{signing_term:'1年'}),/已变化/);
+ assert.deepEqual(calls,[{signing_term:'1年'},['id','p'],['signing_term',null]]);
+ assert.equal(record.signing_term,null);
+});
+for(const file of ['index.html','grace.html']){
+ test(file+' creates with optional term, no invented project status, and explicit zero',async()=>{
+  const html=readFileSync(new URL('../'+file,import.meta.url),'utf8');
+  const start=html.indexOf('      async function createInquiry({');
+  const end=html.indexOf('      $("#manual-form").addEventListener',start);
+  const calls=[];
+  const ctx=vm.createContext({supabase:{rpc:async(name,args)=>{calls.push({name,args});return {data:{inquiry_id:'one'}}}}});
+  vm.runInContext(html.slice(start,end),ctx);
+  await ctx.createInquiry({signingTerm:'9个月',estimatedValue:0,estimatedCurrency:'CNY'});
+  await ctx.createInquiry({signingTerm:'6个月',projectStatus:'已送样'});
+  await ctx.createInquiry({projectStatus:'已送样'});
+  await ctx.createInquiry({});
+  assert.deepEqual(calls.map(c=>c.name),['create_project_with_term','create_project_with_term','create_project_opportunity','create_customer_opportunity']);
+  assert.equal(calls[0].args.estimated_value,0);
+  assert.equal(calls[0].args.estimated_currency,'CNY');
+  assert.equal(calls[0].args.selected_node,null);
+  assert.equal(calls[0].args.selected_term,'9个月');
+  assert.equal(calls[1].args.selected_node,'已送样');
+  assert.equal(calls[3].args.estimated_value,null);
+ });
+}
+
+test('27 columns preserve business data, distinguish identity fields and supplement-only city',()=>{
+ const row={id:'i',company_id:'c',contact_id:'p',inquiry_no:900,source:'outbound',source_detail:'展会',demand_summary:'要求确认五金',product_category:'门',quantity:'0',estimated_amount:0,currency:'CNY',expected_close_date:'2027-01-09',project_status:'分包中标',signing_term:'9个月',title:'示例项目',target_country:'中国','负责业务员姓名':'示例业务','记录人姓名':'甲','修改人姓名':'乙',updated_at:'2026-12-01T20:00:00Z',created_at:'2026-11-01T20:00:00Z'};
+ const records={opportunities:[row],customers:[{id:'c',name:'模拟公司',city:'金华'}],contacts:[{id:'p',company_id:'c',full_name:'乙',email:'example@example.test',phone:'+8612345678',whatsapp:'012345678'}],leads:[]};
+ const book=X.read(companyExportXlsx({records,trace:'test'},'customer'),{type:'array'});
+ const m=X.utils.sheet_to_json(book.Sheets[book.SheetNames[0]],{header:1,defval:'',raw:false});
+ assert.deepEqual(m[1],['#000900','','商机','模拟公司','金华','示例项目','乙','example@example.test','+8612345678','012345678','中国','门','0','0','CNY','2027-01-09','田里','分包中标','9个月','示例业务','甲','2026-11-02 04:00:00','乙','2026-12-02 04:00:00','outbound','展会','要求确认五金']);
+ const [fill]=partnerRows(m,'Sheet',undefined,true);
+ assert.equal(fill.city,'金华');
+ assert.equal(fill.signing_term,'9个月');
+ assert.equal(fill.expected_close_date,'2027-01-09');
+ assert.equal(fill.estimated_amount,'0');
+ assert.equal(fill.owner_id,undefined);
+ m[1].fill('',0,3);
+ const out=prepareTableImport(m);
+ assert.deepEqual(out.errors,[]);
+ assert.equal(out.rows[0].signing_term,'9个月');
+ assert.equal(out.rows[0].estimated_value,'0');
+ assert.equal(out.rows[0].city,undefined);
+ assert.equal(out.rows[0].whatsapp,'012345678');
+});

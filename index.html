@@ -3061,6 +3061,9 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         return method === "POST" && ["/rest/v1/rpc/member_account_creation_workspace", "/rest/v1/rpc/get_inquiry_channel_origins", "/rest/v1/rpc/customer_visit_workspace", "/rest/v1/rpc/customer_visit_details", "/rest/v1/rpc/company_export_workspace", "/rest/v1/rpc/get_shared_inquiry_mailbox_status", "/rest/v1/rpc/finish_initial_password_change", "/rest/v1/rpc/finish_readonly_initial_password_change", "/rest/v1/rpc/get_my_sales_360_workspace", "/rest/v1/rpc/submit_sales_360_evaluation"].includes(url.pathname);
       }
       function readOnlyMutationControl(button) {
+        if(button.id==="app-dialog-confirm"&&button.dataset?.importArchive==="true"){
+          return !(customerImportWorkspace.can_import===true&&customerImportWorkspace.can_archive_imported===true);
+        }
         if(button.id==="project-return-open"||button.closest("#project-return-panel")){
           return !(customerImportWorkspace.can_import===true&&customerImportWorkspace.can_return_project_status===true);
         }
@@ -3308,9 +3311,19 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         toastTimer = setTimeout(() => notice.classList.add("hidden"), 3600);
       }
       let appDialogResolve=null;
-      function closeAppDialog(result=false){$("#app-dialog").classList.add("hidden");const resolve=appDialogResolve;appDialogResolve=null;if(resolve)resolve(result)}
-      function appConfirm(message,{title="请确认",confirmText="确认",cancelText="取消",showCancel=true,value="",editable=false,placeholder="",minLength=0}={}){
+      function closeAppDialog(result=false){$("#app-dialog").classList.add("hidden");delete $("#app-dialog-confirm").dataset?.importArchive;const resolve=appDialogResolve;appDialogResolve=null;if(resolve)resolve(result)}
+      function appConfirm(message,{title="请确认",confirmText="确认",cancelText="取消",showCancel=true,value="",editable=false,placeholder="",minLength=0,importArchive=false}={}){
         if(appDialogResolve)closeAppDialog(false);
+        if(importArchive&&crmReadOnly){
+          const confirm=$("#app-dialog-confirm");
+          confirm.dataset.importArchive="true";
+          // The shared button originally reads 确认. Clear only a previous read-only guard lock.
+          if(confirm.dataset.crmReadOnlyDisabled==="true"&&!readOnlyMutationControl(confirm)){
+            delete confirm.dataset.crmReadOnlyDisabled;
+            confirm.disabled=false;
+            confirm.title="";
+          }
+        }
         $("#app-dialog-title").textContent=title;$("#app-dialog-message").textContent=message;$("#app-dialog-confirm").textContent=confirmText;$("#app-dialog-cancel").textContent=cancelText;$("#app-dialog-cancel").classList.toggle("hidden",!showCancel);
         const valueInput=$("#app-dialog-value");valueInput.value=value;valueInput.readOnly=!editable;valueInput.placeholder=placeholder;valueInput.minLength=minLength;valueInput.maxLength=editable?1000:524288;valueInput.required=editable&&minLength>0;valueInput.setCustomValidity("");valueInput.classList.toggle("hidden",!editable&&!value);$("#app-dialog").classList.remove("hidden");
         if(editable||value)setTimeout(()=>{valueInput.focus();valueInput.select()},0);else setTimeout(()=>$("#app-dialog-confirm").focus(),0);
@@ -5156,7 +5169,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
           const key=query.value.trim();
           if(!key){status.textContent="请输入项目全名或商机编号";return}
           const byNo=/^#?[0-9]{1,15}$/.test(key);
-          let number=byNo?Number(key):null;
+          let number=byNo?Number(key.replace(/^#/,"")):null;
           if(!choice.value){status.textContent="请选择移入原因";return}
           const reason=choice.value==="other"?other.value.trim():choice.value;
           if(reason.length<8||reason.length>1000){status.textContent="请填写 8 至 1000 个字的具体原因";return}
@@ -5192,7 +5205,10 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
               }
             }
             const label="#"+String(item.inquiry_no).padStart(6,"0")+" · "+(item.project_name||item.title||"未命名")+(item.target_country?" · "+item.target_country:"");
-            if(!await appConfirm(`将 ${label} 移入回收站？\n原因：${reason}\n操作将保留审计记录，可由老板恢复。`,{title:"核对导入商机",confirmText:"移入回收站"})){status.textContent="已取消";return}
+            if(!await appConfirm(`将 ${label} 移入回收站？\n原因：${reason}\n操作将保留审计记录，可由老板恢复。`,{title:"核对导入商机",confirmText:"移入回收站",importArchive:!owner})){status.textContent="已取消";return}
+            if(!owner&&!(customerImportWorkspace.can_import===true&&customerImportWorkspace.can_archive_imported===true)){
+              status.textContent="归档授权已变化，请刷新后重试";return;
+            }
             if(owner){
               const check=await supabase.from("inquiries").select("id").eq("id",item.id).eq("inquiry_no",number)
                 .eq("updated_at",item.updated_at).eq("data_environment","production").eq("is_test_data",false)

@@ -123,7 +123,7 @@ for(const page of ['index.html','grace.html'])test(page+' owner can archive only
   const html=await readFile(new URL('../'+page,import.meta.url),'utf8');
   const code=html.slice(html.indexOf('      function addImportRecycleForm('),html.indexOf('      async function openCustomerTableImporter('));
   const why={value:'同一商机重复导入'},button={},calls=[],item={id:'test-id',inquiry_no:123,updated_at:'t',title:'测试'};
-  const form={elements:{namedItem:key=>key==='why'?why:{value:key==='number'?'123':'',parentElement:{},replaceChildren(){}}},querySelector:key=>key==='button'?button:{},reset(){}};
+  const form={elements:{namedItem:key=>key==='why'?why:{value:key==='number'?'#000123':'',parentElement:{},replaceChildren(){}}},querySelector:key=>key==='button'?button:{},reset(){}};
   let proof=false,confirmed=false,fresh=false,shown=0;
   const ctx=vm.createContext({profile:{role:'sales'},crmReadOnly:false,customerImportWorkspace:{can_import:true},
     document:{createElement:()=>({querySelector:()=>form})},FormData:class{get(){return '123'}},
@@ -162,4 +162,35 @@ test('status-return panel and request both require dedicated permission',async()
   assert.match(html,/if\(!historyOnly&&customerImportWorkspace\.can_return_project_status===true\)/);
   assert.equal(ctx.readOnlyMutationControl({...confirm,id:'save-node-only',textContent:'仅保存项目状态',closest:()=>false,matches:()=>false}),true);
  }
+});
+
+for (const page of ['index.html','grace.html']) test(page+' only authorized import recycle may clear the shared confirmation read-only lock',async()=>{
+ const html=await readFile(new URL('../'+page,import.meta.url),'utf8');
+ const slice=(a,b)=>html.slice(html.indexOf(a),html.indexOf(b,html.indexOf(a)));
+ const nodes=new Map();
+ function $(key){
+  if(!nodes.has(key))nodes.set(key,{id:key.slice(1),dataset:{},classList:{toggle(){},add(){},remove(){}},
+    matches:()=>false,closest:()=>null,focus(){},setCustomValidity(){},addEventListener(){}});
+  return nodes.get(key);
+ }
+ const button=$('#app-dialog-confirm');
+ button.textContent='确认';
+ const workspace={can_import:true,can_archive_imported:true};
+ const ctx=vm.createContext({$,crmReadOnly:true,setTimeout:fn=>fn(),memberAccountWorkspace:{},customerImportWorkspace:workspace,document:{querySelectorAll:()=>[button]}});
+ vm.runInContext(slice('function readOnlyMutationControl(','new MutationObserver(applyReadOnlyControls)')+
+   slice('let appDialogResolve=null;', 'window.addEventListener("offline"'),ctx);
+ ctx.applyReadOnlyControls();
+ assert.equal(button.disabled,true);
+ const show=()=>ctx.appConfirm('模拟核对',{confirmText:'移入回收站',importArchive:true});
+ const first=show();ctx.applyReadOnlyControls();
+ assert.equal(button.disabled,false);
+ assert.equal(ctx.readOnlyMutationControl(button),false);
+ workspace.can_archive_imported=false;ctx.applyReadOnlyControls();assert.equal(button.disabled,true);
+ ctx.closeAppDialog(false);assert.equal(await first,false);
+ assert.equal(button.dataset.importArchive,undefined);
+ workspace.can_archive_imported=true;
+ const other=ctx.appConfirm('普通确认');ctx.applyReadOnlyControls();assert.equal(button.disabled,true);
+ ctx.closeAppDialog(false);await other;
+ delete button.dataset.crmReadOnlyDisabled;
+ const busy=show();assert.equal(button.disabled,true);ctx.closeAppDialog(false);await busy;
 });

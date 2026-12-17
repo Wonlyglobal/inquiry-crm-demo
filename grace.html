@@ -995,6 +995,19 @@
       .inquiry-glance .pipeline-inline-actions button { padding:9px 12px; font-size:13px; }
       .inquiry-glance p { margin:5px 0 10px; overflow-wrap:anywhere; }
       .inquiry-glance small { color:var(--muted); }
+      .estimate-form {container-type:inline-size;background:#fafafa;border:1px solid #ddd;border-radius:14px;margin:4px 0 14px;padding:14px}
+      .estimate-fields {display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap}
+      .estimate-fields label {flex:1 1 160px;min-width:0;font-size:13px;font-weight:650;color:#222}
+      .estimate-fields label[hidden] {display:none}
+      .estimate-fields .input {display:block;width:100%;min-width:0;margin-top:6px;border-radius:10px;border-color:#ccc;box-shadow:none}
+      .estimate-fields .primary {border-radius:10px;padding:10px 16px;color:white;background:#161616;min-height:42px;box-shadow:none}
+      .estimate-fields .primary:hover:not(:disabled) {background:#353535}
+      .estimate-fields .primary:disabled {cursor:wait;background:#666}
+      .estimate-fields :is(.input,button):focus-visible {outline:2px solid #222;outline-offset:2px}
+      .estimate-form #estimate-note {display:block;margin-top:10px;line-height:1.5;color:#555;overflow-wrap:anywhere}
+      .estimate-form #estimate-note.estimate-error {color:#171717;font-weight:700}
+      .estimate-result {font-size:14px;font-weight:650;margin:0 0 12px;overflow-wrap:anywhere}
+      @container (max-width:510px) { .estimate-fields > * {flex-basis:100%;width:100%} }
       #detail-followup-form > .form-actions { justify-content:flex-start; }
       #detail-stage-editor { margin-top:20px; }
       #detail-stage-editor > summary { cursor:pointer; font-weight:700; padding:12px 0; }
@@ -1384,7 +1397,7 @@
       .project-fields .field {margin-bottom:0}
       .project-fields select.input,.term-field select.input {width:100%;max-width:100%;min-width:0;text-overflow:ellipsis}
       .project-fields select.input:focus-visible,.term-field select.input:focus-visible,#save-node-only:focus-visible {outline:2px solid #222;outline-offset:2px}
-      :is(#inquiry-modal,#detail-followup-form,#task-follow-form,#detail-stage-editor,.project-editor) select.input {
+      :is(#inquiry-modal,#detail-followup-form,#task-follow-form,#detail-stage-editor,.project-editor,.estimate-fields) select.input {
         background-image:linear-gradient(45deg,transparent 50%,currentColor 50%),linear-gradient(135deg,currentColor 50%,transparent 50%);
         background-position:calc(100% - 20px) 50%,calc(100% - 14px) 50%;
         background-size:6px 6px,6px 6px;background-repeat:no-repeat;
@@ -2595,7 +2608,7 @@
           <h3 id="detail-title">询盘详情</h3>
           <div class="heading-actions detail-heading-actions"><button id="detail-review-quotes" class="ghost hidden" type="button">报价审核</button><button id="detail-direct-assignment" class="primary hidden" type="button">分配业务员</button><button id="detail-tabs-order-toggle" class="ghost" type="button">调整页签</button><button id="detail-tabs-order-reset" class="ghost hidden" type="button">恢复默认</button><button id="close-detail" class="ghost">← 返回询盘</button></div>
         </div>
-        <section class="form-body inquiry-glance" aria-label="客户概览"><div class="inquiry-conversation-tools"><h4>客户概览</h4><div class="pipeline-inline-actions"><button id="detail-quick-followup" class="primary" type="button">记录跟进</button><button id="detail-quick-stage" class="ghost" type="button">更新阶段</button><button id="detail-quick-edit" class="ghost" type="button">编辑资料</button></div></div><div class="detail-grid"><div><small>客户公司</small><p id="detail-glance-company">正在读取…</p></div><div><small>产品 / 数量</small><p id="detail-glance-demand">正在读取…</p></div><div><small>签约期限</small><p id="detail-glance-term">未填写</p></div></div><small>最近手动跟进</small><p id="detail-glance-followup" role="status">正在读取…</p><div id="detail-inactivity" class="hint"></div></section>
+        <section class="form-body inquiry-glance" aria-label="客户概览"><div class="inquiry-conversation-tools"><h4>客户概览</h4><div class="pipeline-inline-actions"><button id="detail-quick-followup" class="primary" type="button">记录跟进</button><button id="detail-quick-stage" class="ghost" type="button">更新阶段</button><button id="detail-quick-edit" class="ghost" type="button">编辑资料</button></div></div><div class="detail-grid"><div><small>客户公司</small><p id="detail-glance-company">正在读取…</p></div><div><small>产品 / 数量</small><p id="detail-glance-demand">正在读取…</p></div><div><small>签约期限</small><p id="detail-glance-term">未填写</p></div></div><div id="detail-estimate"></div><small>最近手动跟进</small><p id="detail-glance-followup" role="status">正在读取…</p><div id="detail-inactivity" class="hint"></div></section>
         <div class="detail-kpis">
           <div class="detail-kpi"><span>当前阶段</span><b id="detail-kpi-stage">—</b></div>
           <div class="detail-kpi"><span>负责人</span><b id="detail-kpi-owner">—</b></div>
@@ -2866,6 +2879,7 @@
           <div id="detail-workflow-lock" class="notice hidden" style="margin-bottom:16px">请先在“有效性判断”中确认询盘有效；确认前不能推进阶段、分配负责人或新增跟进。</div>
           <div id="detail-followup-form">
           <h4 id="detail-followup-editor" tabindex="-1">记录跟进</h4>
+          <div id="quick-estimate"></div>
           <div class="field">
             <label for="follow-content">跟进内容 *</label
             ><textarea id="follow-content" class="input" rows="3" placeholder="例如：已通过WhatsApp联系，客户确认规格，等待补充数量。"></textarea>
@@ -3054,6 +3068,7 @@
     </script>
     <script type="module">
       import {inquiryOwnerName} from "./assets/inquiry-external-owner.mjs?v=20261207-external1";
+      import {mountEstimate} from './assets/estimate-fill.mjs?v=20261217-amount';
       import {bindProjectEditor,fillSigningTerms} from './assets/project-editor.mjs?v=20261217-editor';
       import {systemHeaders,signingTerms} from './assets/customer-template.mjs?v=20261217-terms';
       import {customerTemplateXlsx} from './assets/company-export-workbook.mjs?v=20261217-terms';
@@ -7923,6 +7938,21 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
           return null;
         }
       }
+      function showEstimateFill(record,quick){
+        const main=$("#detail-estimate"),popup=$("#quick-estimate");
+        (quick?main:popup).replaceChildren();
+        mountEstimate(quick?popup:main,{
+          record,profile,readOnly:crmReadOnly,client:supabase,
+          isCurrent:()=>currentInquiry===record,
+          onSaved:data=>{
+            $("#detail-estimated-amount").value=data.estimated_amount;
+            $("#detail-estimated-currency").value=data.currency;
+            customerDirectoryRefreshPending=true;
+            for(const key of ["customers","inquiries","sales-today"])moduleMemoryCache.delete(key);
+            toast("预计金额已补录，商机阶段和有效性未改变");
+          }
+        });
+      }
       async function openInquiryDetailUnsafe(id,{fromCustomerList=false}={}) {
         $("#detail-audit-list").replaceChildren();$("#detail-audit-count").textContent="正在读取当前询盘记录…";
         const detailModal=$("#detail-modal");
@@ -8229,6 +8259,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         $("#detail-workflow-lock").classList.toggle("hidden",workflowReady);
         ["detail-status","detail-won-amount","detail-won-currency","detail-estimated-amount","detail-estimated-currency","detail-probability","detail-expected-close","detail-deal-type","detail-primary-source","detail-risk-flag","detail-won-evidence","detail-reason","save-detail","follow-method","follow-next","follow-content","follow-feedback","follow-first-contact","add-follow"].forEach(id=>{const element=$("#"+id);if(element)element.disabled=!workflowReady||!canEditCommercialWorkflow});
         const canRecordPlainNote=canEditCommercialWorkflow&&!crmReadOnly;
+        showEstimateFill(inquiry,fromCustomerList);
         projectEditor=bindProjectEditor({
           root:$("#detail-modal"),record:inquiry,editable:canRecordPlainNote,workflowReady,
           client:supabase,confirm:message=>appConfirm(message),isCurrent:()=>currentInquiry===inquiry
@@ -8338,7 +8369,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
           ["有效性",currentInquiry.validity!=="pending"],
           ["负责人",Boolean(currentInquiry.owner_id)],
           ["首次有效联系",Boolean(currentInquiry.first_valid_contact_at)||!currentInquiry.owner_id],
-          ["预计金额与币种",!needsAmount||Boolean(currentInquiry.estimated_amount&&currentInquiry.currency)],
+          ["预计金额与币种",!needsAmount||Boolean(currentInquiry.estimated_amount!=null&&currentInquiry.currency)],
           ["下次跟进",!open||!currentInquiry.owner_id||futureFollow],
         ];
         const done=checks.filter(x=>x[1]).length,percent=Math.round(done/checks.length*100),missing=checks.filter(x=>!x[1]).map(x=>x[0]);
@@ -9473,7 +9504,14 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
           if(mailReview){
             const saved=await supabase.from("inquiries").update(update).eq("id",currentInquiry.id).eq("owner_id",mailReview.owner_id).eq("status",mailReview.status).eq("updated_at",mailReview.updated_at).select("id,updated_at").maybeSingle();
             error=saved.error||(!saved.data?{message:"询盘已被更新，请刷新后重新核对邮件建议"}:null);if(!error&&saved.data.updated_at)currentInquiry.updated_at=saved.data.updated_at;
-          }else({ error } = await supabase.from("inquiries").update(update).eq("id", currentInquiry.id));
+          }else{
+            // Never erase a concurrent fill when the hidden stage fields were blank.
+            if(currentInquiry.estimated_amount==null&&update.estimated_amount==null){
+              delete update.estimated_amount;
+              delete update.currency;
+            }
+            ({ error } = await supabase.from("inquiries").update(update).eq("id", currentInquiry.id));
+          }
         }
         button.disabled = false;
         if (error) {
@@ -9483,6 +9521,11 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         toast(isAssignment && (currentInquiry.owner_id||currentInquiry.public_pool_entered_at) ? "询盘已重新分配，原阶段和全部沟通记录均已保留" : "阶段与分配已更新，修改记录已留痕");
         pendingMailStageReview=null;currentInquiry.status = update.status;
         currentInquiry.owner_id = update.owner_id ?? currentInquiry.owner_id;
+        if(!isAssignment&&Object.hasOwn(update,"estimated_amount")){
+          currentInquiry.estimated_amount=update.estimated_amount;
+          currentInquiry.currency=update.currency;
+        }
+        showEstimateFill(currentInquiry,false);
         if (isAssignment) {
           const { error: groupNotifyError } = await supabase.functions.invoke("group-notify", { body: { inquiry_id: currentInquiry.id, action: "assigned" } });
           if (groupNotifyError) toast("分配已保存，但群提醒状态确认失败：" + groupNotifyError.message);

@@ -68,7 +68,7 @@ function workflowHarness({role='sales',readOnly=false,confirm=true,freshPatch={}
  const values={'detail-status':'quoted','detail-reason':unsaved,'detail-owner':'sales','detail-estimated-amount':'1200','detail-estimated-currency':'USD','detail-probability':'','detail-expected-close':'','detail-deal-type':'first_order','detail-primary-source':'email','detail-risk-flag':'','detail-outcome-reason-type':'','detail-invalid-reason':''};
  for(const [id,value] of Object.entries(values))fields.set('#'+id,{value,disabled:false,checked:false,focus(){effects.push('focus')},scrollIntoView(){effects.push('scroll')}});
  const q={select(){return this},eq(k,v){predicates.push([k,v]);return this},single:async()=>({data:{...inquiry,...freshPatch}}),maybeSingle:async()=>({data:saveData,error:null}),then(resolve){return Promise.resolve({data:saveData,error:null}).then(resolve)}};
- const box={currentInquiry:{...inquiry},profile:{id:'sales',role},crmReadOnly:readOnly,pendingMailStageReview:null,
+ const box={showEstimateFill:row=>effects.push(["estimate",row.estimated_amount,row.currency]),currentInquiry:{...inquiry},profile:{id:'sales',role},crmReadOnly:readOnly,pendingMailStageReview:null,
   supabase:{from(table){assert.equal(table,'inquiries');return{...q,update(update){effects.push(['update',update]);return this}}},functions:{invoke(){throw Error('Must not notify or send')}},rpc(){throw Error('Must not invoke a write RPC')}},
   $:selector=>{if(!fields.has(selector))fields.set(selector,{value:'',disabled:false,focus(){},scrollIntoView(){effects.push('scroll')}});return fields.get(selector)},
   toast:msg=>effects.push(['toast',msg]),setDetailTab:tab=>effects.push(['tab',tab]),syncDetailedOutcomeVisibility(){},
@@ -92,7 +92,9 @@ test('actual review handler preserves drafts, cancellation and changed owner; ne
 test('actual save uses old owner, stage and version predicates; concurrent changes do not move stage',async()=>{
  for(const accepted of [true,false]){const h=workflowHarness({saveData:accepted?{id:'inquiry'}:null});await h.review('negotiation');await h.save();
   assert.ok(h.predicates.some(([k,v])=>k==='owner_id'&&v==='sales'));assert.ok(h.predicates.some(([k,v])=>k==='status'&&v==='quoted'));assert.ok(h.predicates.some(([k,v])=>k==='updated_at'&&v===inquiry.updated_at));
-  assert.equal(h.box.currentInquiry.status,accepted?'negotiating':'quoted');if(accepted){assert.equal(h.box.pendingMailStageReview,null);assert.ok(h.effects.includes('timeline'));}else assert.ok(h.effects.some(e=>Array.isArray(e)&&/请刷新/.test(e[1])));
+  assert.equal(h.box.currentInquiry.status,accepted?'negotiating':'quoted');
+  assert.deepEqual(h.effects.filter(e=>e[0]==='estimate'),accepted?[['estimate',1200,'USD']]:[]);
+  if(accepted){assert.equal(h.box.pendingMailStageReview,null);assert.ok(h.effects.includes('timeline'));}else assert.ok(h.effects.some(e=>Array.isArray(e)&&/请刷新/.test(e[1])));
  }
 });
 test('both production entry points retain approval gates, local-only rules and compare-and-set save',()=>{

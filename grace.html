@@ -142,6 +142,13 @@
       #customer-import-workbench [data-actions]:not(:empty){display:grid;gap:12px;padding:12px 0}
       #customer-import-workbench [data-mode],#customer-import-workbench [data-sheet],#customer-import-workbench [data-file]{margin:6px 0 12px;max-width:100%}
       @media(max-width:700px){#customer-import-workbench .partner-counts,#customer-import-workbench .partner-list article{grid-template-columns:repeat(2,minmax(0,1fr))}}
+      #customer-import-workbench .fill-detail{grid-template-columns:1fr 1.25fr 1.25fr .85fr;align-items:start}
+      #customer-import-workbench .fill-detail ul{margin:5px 0 0;padding:0;list-style:none;line-height:1.6}
+      #customer-import-workbench .fill-detail li+li{margin-top:4px}
+      #customer-import-workbench .fill-detail small{font-weight:600}
+      #customer-import-workbench .partner-list button:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+      #customer-import-workbench .partner-list button:hover:not(:disabled){box-shadow:inset 0 0 0 1px currentColor}
+      @media(max-width:700px){#customer-import-workbench .partner-list article.fill-detail{grid-template-columns:minmax(0,1fr);gap:8px}}
       #customer-import-workbench [hidden]{display:none!important}
       #company-export-workbench form,#company-export-workbench .company-export-history{display:grid;gap:12px}
       #company-export-workbench form>label,#company-export-workbench .company-export-dates label{display:grid;gap:4px;min-width:0}
@@ -214,6 +221,15 @@
 
       #customer-import-workbench [data-actions] label{display:flex;align-items:flex-start;gap:8px;font-size:12px;color:var(--muted)}
       #customer-import-workbench [data-actions] input{width:auto;flex:none;margin-top:4px}
+      #customer-import-workbench [data-actions] input[type=checkbox]{appearance:none;width:18px;height:18px;display:grid;place-content:center;border-radius:5px;border:1px solid #777;background:#fff;margin:0;cursor:pointer;padding:0}
+      #customer-import-workbench [data-actions] input[type=checkbox]:checked{background:#171717;border-color:#171717}
+      #customer-import-workbench [data-actions] input[type=checkbox]:checked::after{content:"";width:9px;height:5px;border:solid #fff;border-width:0 0 2px 2px;transform:translateY(-1px) rotate(-45deg)}
+      #customer-import-workbench :is([data-mode],[data-sheet]){appearance:none;padding:10px 34px 10px 12px;color:#171717;background-image:linear-gradient(45deg,transparent 50%,currentColor 50%),linear-gradient(135deg,currentColor 50%,transparent 50%);background-position:calc(100% - 18px) 52%,calc(100% - 13px) 52%;background-size:5px 5px;background-repeat:no-repeat}
+      #customer-import-workbench :is([data-mode],[data-sheet],[data-confirm],[data-preview],[data-commit]):focus-visible{outline:2px solid #222;outline-offset:3px}
+      #customer-import-workbench :is([data-mode],[data-sheet],[data-confirm]):hover:not(:disabled){border-color:#111}
+      #customer-import-workbench :is([data-status],[data-mapping],[data-result]){overflow-wrap:anywhere}
+      @media(forced-colors:active){#customer-import-workbench [data-actions] input[type=checkbox]{appearance:auto}}
+
       @media(max-width:640px){:is(#customer-import-workbench,#company-export-workbench) .import-history-card{padding:14px}:is(#customer-import-workbench,#company-export-workbench) .import-history-foot{align-items:flex-start;flex-direction:column}:is(#customer-import-workbench,#company-export-workbench) .import-history-actions{width:100%}:is(#customer-import-workbench,#company-export-workbench) .import-history-actions button{flex:1 1 auto}#customer-import-workbench [data-mapping]>div{grid-template-columns:1fr!important}.customer-import-tabs{width:100%}.customer-import-tabs button{flex:1}}
 
 
@@ -2942,7 +2958,7 @@
       import {systemHeaders} from './assets/customer-template.mjs?v=20261217-leads27';
       import {customerTemplateXlsx} from './assets/company-export-workbook.mjs?v=20261217-leads27';
       import {projectNode,normalizeProjectColumns,bindProjectSelector} from './assets/project-nodes.mjs?v=20261216-nodes17';
-      import {mountCustomerTableImport,customerImportRequestAllowed} from "./assets/customer-table-import.mjs?v=20261217-leads27";
+      import {mountCustomerTableImport,customerImportRequestAllowed} from "./assets/customer-table-import.mjs?v=20261217-fill";
       import {emptyMemberWorkspace,allowedMemberRoles,memberCreateRequestAllowed,configureMemberRoles} from "./assets/member-account-access.mjs?v=20261203-members1";
 import {readAnswerStream} from './assets/grace-answer-stream.mjs';
 import {recoveryIntent,recoveryRedirect,cleanRecoveryUrl,observePasswordRecovery} from "./assets/password-recovery.mjs?v=20261116-recovery1";

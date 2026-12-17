@@ -140,7 +140,7 @@
       #customer-import-workbench .partner-list article{display:grid;grid-template-columns:1.2fr 1fr 1fr 1.2fr;gap:10px;padding:12px 0;align-items:center;border-top:1px solid var(--line);font-size:13px;overflow-wrap:anywhere}
       #customer-import-workbench .partner-list small{display:block;color:var(--muted);font-size:12px}
       #customer-import-workbench [data-actions]:not(:empty){display:grid;gap:12px;padding:12px 0}
-      #customer-import-workbench [data-mode],#customer-import-workbench [data-sheet],#customer-import-workbench [data-file]{margin:6px 0 12px;max-width:100%}
+      #customer-import-workbench [data-sheet],#customer-import-workbench [data-file]{margin:6px 0 12px;max-width:100%}
       @media(max-width:700px){#customer-import-workbench .partner-counts,#customer-import-workbench .partner-list article{grid-template-columns:repeat(2,minmax(0,1fr))}}
       #customer-import-workbench .partner-list article.fill-detail{grid-template-columns:minmax(0,1fr) minmax(0,1.35fr) minmax(0,1.2fr) minmax(0,.85fr);align-items:start}
       #customer-import-workbench .fill-detail ul{white-space:pre-wrap;margin:5px 0 0;padding:0;list-style:none;line-height:1.6}
@@ -246,14 +246,26 @@
         #customer-import-workbench .import-row-list td button{grid-column:2}
       }
       #customer-import-workbench [data-read-error]{padding:10px 12px;margin:4px 0;border-left:3px solid #222;color:#222;background:#f5f5f5;line-height:1.6}
-      #customer-import-workbench [data-mode-label]{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px}
+      #customer-import-workbench [data-mode]{border:0;padding:0;margin:0 0 12px;min-width:0}
+      #customer-import-workbench [data-mode] legend{padding:0;margin-bottom:8px;font-weight:700;color:#171717}
+      #customer-import-workbench [data-modes]{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:8px}
+      #customer-import-workbench [data-modes] label{position:relative;min-width:0;display:flex}
+      #customer-import-workbench [data-modes] input{position:absolute;width:1px;height:1px;opacity:0;margin:0}
+      #customer-import-workbench [data-modes] span{display:flex;flex:1;align-items:center;justify-content:center;min-height:44px;border:1px solid #bbb;border-radius:10px;background:#fff;color:#222;cursor:pointer;font-size:14px;font-weight:600}
+      #customer-import-workbench [data-modes] label:hover span{border-color:#111}
+      #customer-import-workbench [data-modes] :checked+span{color:#fff;background:#151515;border-color:#151515}
+      #customer-import-workbench [data-modes] :checked+span:before{content:"✓";margin-right:6px}
+      #customer-import-workbench [data-modes] :focus-visible+span{outline:2px solid #111;outline-offset:2px}
+      #customer-import-workbench [data-modes] :disabled+span{opacity:.65;cursor:wait}
+      #customer-import-workbench [data-mode-state]:not(:empty){display:block;margin-top:6px;color:#444}
+      @media(max-width:600px){#customer-import-workbench [data-modes]{grid-template-columns:1fr}}
       #customer-import-workbench [data-actions] input{width:auto;flex:none;margin-top:4px}
       #customer-import-workbench [data-actions] input[type=checkbox]{appearance:none;width:18px;height:18px;display:grid;place-content:center;border-radius:5px;border:1px solid #777;background:#fff;margin:0;cursor:pointer;padding:0}
       #customer-import-workbench [data-actions] input[type=checkbox]:checked{background:#171717;border-color:#171717}
       #customer-import-workbench [data-actions] input[type=checkbox]:checked::after{content:"";width:9px;height:5px;border:solid #fff;border-width:0 0 2px 2px;transform:translateY(-1px) rotate(-45deg)}
-      #customer-import-workbench :is([data-mode],[data-sheet]){appearance:none;padding:10px 34px 10px 12px;color:#171717;background-image:linear-gradient(45deg,transparent 50%,currentColor 50%),linear-gradient(135deg,currentColor 50%,transparent 50%);background-position:calc(100% - 18px) 52%,calc(100% - 13px) 52%;background-size:5px 5px;background-repeat:no-repeat}
-      #customer-import-workbench :is([data-mode],[data-sheet],[data-confirm],[data-preview],[data-commit]):focus-visible{outline:2px solid #222;outline-offset:3px}
-      #customer-import-workbench :is([data-mode],[data-sheet],[data-confirm]):hover:not(:disabled){border-color:#111}
+      #customer-import-workbench [data-sheet]{appearance:none;padding:10px 34px 10px 12px;color:#171717;background-image:linear-gradient(45deg,transparent 50%,currentColor 50%),linear-gradient(135deg,currentColor 50%,transparent 50%);background-position:calc(100% - 18px) 52%,calc(100% - 13px) 52%;background-size:5px 5px;background-repeat:no-repeat}
+      #customer-import-workbench :is([data-sheet],[data-confirm],[data-preview],[data-commit]):focus-visible{outline:2px solid #222;outline-offset:3px}
+      #customer-import-workbench :is([data-sheet],[data-confirm]):hover:not(:disabled){border-color:#111}
       #customer-import-workbench :is([data-status],[data-mapping],[data-result]){overflow-wrap:anywhere}
       @media(forced-colors:active){#customer-import-workbench [data-actions] input[type=checkbox]{appearance:auto}}
 
@@ -2993,7 +3005,7 @@
       import {systemHeaders} from './assets/customer-template.mjs?v=20261217-leads27';
       import {customerTemplateXlsx} from './assets/company-export-workbook.mjs?v=20261217-leads27';
       import {projectNode,normalizeProjectColumns,bindProjectSelector} from './assets/project-nodes.mjs?v=20261216-nodes17';
-      import {mountCustomerTableImport,customerImportRequestAllowed} from "./assets/customer-table-import.mjs?v=20261217-owners";
+      import {mountCustomerTableImport,customerImportRequestAllowed} from "./assets/customer-table-import.mjs?v=20261217-modes";
       import {emptyMemberWorkspace,allowedMemberRoles,memberCreateRequestAllowed,configureMemberRoles} from "./assets/member-account-access.mjs?v=20261203-members1";
 import {readAnswerStream} from './assets/grace-answer-stream.mjs';
 import {recoveryIntent,recoveryRedirect,cleanRecoveryUrl,observePasswordRecovery} from "./assets/password-recovery.mjs?v=20261116-recovery1";

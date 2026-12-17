@@ -260,14 +260,14 @@
       #customer-import-workbench [data-mode-state]:not(:empty){display:block;margin-top:6px;color:#444}
       @media(max-width:600px){#customer-import-workbench [data-modes]{grid-template-columns:1fr}}
       #customer-import-workbench [data-actions] input{width:auto;flex:none;margin-top:4px}
-      #customer-import-workbench [data-actions] input[type=checkbox]{appearance:none;width:18px;height:18px;display:grid;place-content:center;border-radius:5px;border:1px solid #777;background:#fff;margin:0;cursor:pointer;padding:0}
-      #customer-import-workbench [data-actions] input[type=checkbox]:checked{background:#171717;border-color:#171717}
-      #customer-import-workbench [data-actions] input[type=checkbox]:checked::after{content:"";width:9px;height:5px;border:solid #fff;border-width:0 0 2px 2px;transform:translateY(-1px) rotate(-45deg)}
+      :is(#customer-import-workbench [data-actions],#inquiry-modal .checkline,#detail-followup-form .checkline) input[type=checkbox]{appearance:none;width:18px;height:18px;display:grid;place-content:center;border-radius:5px;border:1px solid #777;background:#fff;margin:0;cursor:pointer;padding:0}
+      :is(#customer-import-workbench [data-actions],#inquiry-modal .checkline,#detail-followup-form .checkline) input[type=checkbox]:checked{background:#171717;border-color:#171717}
+      :is(#customer-import-workbench [data-actions],#inquiry-modal .checkline,#detail-followup-form .checkline) input[type=checkbox]:checked::after{content:"";width:9px;height:5px;border:solid #fff;border-width:0 0 2px 2px;transform:translateY(-1px) rotate(-45deg)}
       #customer-import-workbench [data-sheet]{appearance:none;padding:10px 34px 10px 12px;color:#171717;background-image:linear-gradient(45deg,transparent 50%,currentColor 50%),linear-gradient(135deg,currentColor 50%,transparent 50%);background-position:calc(100% - 18px) 52%,calc(100% - 13px) 52%;background-size:5px 5px;background-repeat:no-repeat}
       #customer-import-workbench :is([data-sheet],[data-confirm],[data-preview],[data-commit]):focus-visible{outline:2px solid #222;outline-offset:3px}
       #customer-import-workbench :is([data-sheet],[data-confirm]):hover:not(:disabled){border-color:#111}
       #customer-import-workbench :is([data-status],[data-mapping],[data-result]){overflow-wrap:anywhere}
-      @media(forced-colors:active){#customer-import-workbench [data-actions] input[type=checkbox]{appearance:auto}}
+      @media(forced-colors:active){:is(#customer-import-workbench [data-actions],#inquiry-modal .checkline,#detail-followup-form .checkline) input[type=checkbox]{appearance:auto}}
 
       @media(max-width:640px){:is(#customer-import-workbench,#company-export-workbench) .import-history-card{padding:14px}:is(#customer-import-workbench,#company-export-workbench) .import-history-foot{align-items:flex-start;flex-direction:column}:is(#customer-import-workbench,#company-export-workbench) .import-history-actions{width:100%}:is(#customer-import-workbench,#company-export-workbench) .import-history-actions button{flex:1 1 auto}#customer-import-workbench [data-mapping]>div{grid-template-columns:1fr!important}.customer-import-tabs{width:100%}.customer-import-tabs button{flex:1}}
 
@@ -1379,6 +1379,38 @@
       .form-body {
         padding: 18px 22px 22px;
       }
+      .project-fields {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:12px;align-items:start}
+      .project-fields .field,.term-field {min-width:0}
+      .project-fields .field {margin-bottom:0}
+      .project-fields select.input,.term-field select.input {width:100%;max-width:100%;min-width:0;text-overflow:ellipsis}
+      .project-fields select.input:focus-visible,.term-field select.input:focus-visible,#save-node-only:focus-visible {outline:2px solid #222;outline-offset:2px}
+      :is(#inquiry-modal,#detail-followup-form,#task-follow-form,#detail-stage-editor,.project-editor) select.input {
+        background-image:linear-gradient(45deg,transparent 50%,currentColor 50%),linear-gradient(135deg,currentColor 50%,transparent 50%);
+        background-position:calc(100% - 20px) 50%,calc(100% - 14px) 50%;
+        background-size:6px 6px,6px 6px;background-repeat:no-repeat;
+      }
+      :is(.project-fields,.term-field) select.input:not(:disabled) {color:#171717;box-shadow:none}
+      :is(.project-fields,.term-field) select.input:is(:hover,:focus):not(:disabled) {border-color:#222}
+      :is(#detail-followup-form,#task-follow-form) .detail-grid {grid-template-columns:repeat(auto-fit,minmax(min(100%,218px),1fr))}
+      :is(#detail-followup-form,#task-follow-form) .field {min-width:0}
+      @media(max-width:620px) {
+        #detail-stage-editor .detail-grid,#detail-source-material .detail-grid {grid-template-columns:minmax(0,1fr)}
+        #detail-stage-editor .field,#detail-source-material .field {min-width:0}
+      }
+      #detail-risk-flag {accent-color:#171717}
+      #follow-first-contact-wrap {display:grid;grid-template-columns:auto 1fr}
+      #follow-first-contact-wrap[hidden] {display:none}
+      #follow-first-contact-wrap small {grid-column:2}
+      :is(#inquiry-modal,#detail-followup-form) .checkline input[type=checkbox] {flex:none}
+      :is(#inquiry-modal,#detail-followup-form) .checkline input[type=checkbox]:focus-visible {outline:2px solid #222;outline-offset:3px}
+      :is(#inquiry-modal,#detail-followup-form) .checkline input[type=checkbox]:disabled {opacity:.6;cursor:not-allowed}
+      .project-editor {border:1px solid #ddd;background:white;padding:16px;border-radius:16px;margin-bottom:12px}
+      .project-editor strong {display:inline-block;font-size:12px;font-weight:500;color:#535353}
+      .project-editor .form-actions {flex-wrap:wrap;align-items:center}
+      #project-save-message {flex:1 1 180px;overflow-wrap:anywhere;color:#515151;font-size:13px}
+      #save-node-only {background:#171717;color:white}
+      #save-node-only:hover:not(:disabled) {background:#363636}
+      #save-node-only:disabled {background:#eee;color:#555;cursor:not-allowed}
       .grid2 {
         display: grid;
         grid-template-columns: 1fr 1fr;
@@ -2358,13 +2390,19 @@
             <div class="field"><label>预计金额</label><input name="estimated_value" class="input" type="number" min="0" step="0.01" /></div>
             <div class="field"><label>币种</label><select name="estimated_currency" class="input"><option value="USD">USD</option><option value="CNY">CNY</option><option value="EUR">EUR</option></select></div>
             <div class="field"><label>预计采购日期</label><input name="expected_purchase_date" class="input" type="date" /></div>
-            <div class="field"><label>商机标题</label><input name="opportunity_title" class="input" placeholder="留空时按公司和产品自动生成" /></div>
+            <div class="field"><label>工程 / 项目名称（商机标题）</label><input name="opportunity_title" class="input" placeholder="留空时按公司和产品自动生成" /></div>
           </div>
           <p class="hint">公司或联系人至少填写一项；邮箱、电话、WhatsApp 至少填写一项。系统会检查重复客户，不会自动改变已有归属。</p>
-          <div class="field">
-            <label for="manual-project-status">项目状态（选填）</label>
-            <select class="input" id="manual-project-status" name="project_status"></select>
-            <small id="manual-node-caption" aria-live="polite"></small>
+          <div class="project-fields">
+            <div class="field">
+              <label for="manual-project-status">项目状态（选填）</label>
+              <select class="input" id="manual-project-status" name="project_status"></select>
+              <small id="manual-node-caption" aria-live="polite"></small>
+            </div>
+            <div class="field">
+              <label for="manual-signing-term">签约期限（选填）</label>
+              <select class="input" id="manual-signing-term" name="signing_term"></select>
+            </div>
           </div>
           <p id="manual-self-owner-hint" class="hint hidden">该线索将自动归属你本人，无需销售主管再次分配。</p>
           <label id="manual-assignment-notify" class="checkline"
@@ -2401,10 +2439,16 @@
             <label>客户邮件正文 *</label
             ><textarea name="body" class="input" rows="10" required></textarea>
           </div>
-          <div class="field">
-            <label for="email-project-status">项目状态（选填）</label>
-            <select class="input" id="email-project-status" name="project_status"></select>
-            <small id="email-node-caption" aria-live="polite"></small>
+          <div class="project-fields">
+            <div class="field">
+              <label for="email-project-status">项目状态（选填）</label>
+              <select class="input" id="email-project-status" name="project_status"></select>
+              <small id="email-node-caption" aria-live="polite"></small>
+            </div>
+            <div class="field">
+              <label for="email-signing-term">签约期限（选填）</label>
+              <select class="input" id="email-signing-term" name="signing_term"></select>
+            </div>
           </div>
           <p id="email-self-owner-hint" class="hint hidden">该线索将自动归属你本人，无需销售主管再次分配。</p>
           <label id="email-assignment-notify" class="checkline"
@@ -2559,7 +2603,7 @@
           <h3 id="detail-title">询盘详情</h3>
           <div class="heading-actions detail-heading-actions"><button id="detail-review-quotes" class="ghost hidden" type="button">报价审核</button><button id="detail-direct-assignment" class="primary hidden" type="button">分配业务员</button><button id="detail-tabs-order-toggle" class="ghost" type="button">调整页签</button><button id="detail-tabs-order-reset" class="ghost hidden" type="button">恢复默认</button><button id="close-detail" class="ghost">← 返回询盘</button></div>
         </div>
-        <section class="form-body inquiry-glance" aria-label="客户概览"><div class="inquiry-conversation-tools"><h4>客户概览</h4><div class="pipeline-inline-actions"><button id="detail-quick-followup" class="primary" type="button">记录跟进</button><button id="detail-quick-stage" class="ghost" type="button">更新阶段</button><button id="detail-quick-edit" class="ghost" type="button">编辑资料</button></div></div><div class="detail-grid"><div><small>客户公司</small><p id="detail-glance-company">正在读取…</p></div><div><small>产品 / 数量</small><p id="detail-glance-demand">正在读取…</p></div></div><small>最近手动跟进</small><p id="detail-glance-followup" role="status">正在读取…</p><div id="detail-inactivity" class="hint"></div></section>
+        <section class="form-body inquiry-glance" aria-label="客户概览"><div class="inquiry-conversation-tools"><h4>客户概览</h4><div class="pipeline-inline-actions"><button id="detail-quick-followup" class="primary" type="button">记录跟进</button><button id="detail-quick-stage" class="ghost" type="button">更新阶段</button><button id="detail-quick-edit" class="ghost" type="button">编辑资料</button></div></div><div class="detail-grid"><div><small>客户公司</small><p id="detail-glance-company">正在读取…</p></div><div><small>产品 / 数量</small><p id="detail-glance-demand">正在读取…</p></div><div><small>签约期限</small><p id="detail-glance-term">未填写</p></div></div><small>最近手动跟进</small><p id="detail-glance-followup" role="status">正在读取…</p><div id="detail-inactivity" class="hint"></div></section>
         <div class="detail-kpis">
           <div class="detail-kpi"><span>当前阶段</span><b id="detail-kpi-stage">—</b></div>
           <div class="detail-kpi"><span>负责人</span><b id="detail-kpi-owner">—</b></div>
@@ -2588,10 +2632,21 @@
           <div id="detail-completeness" class="detail-completeness"></div>
         </div>
         <div class="form-body detail-section hidden" data-detail-section="summary">
-          <div class="field" style="padding:16px;border:1px solid #dce5df;border-radius:16px;background:white;margin-bottom:12px">
-            <label for="detail-project-status">项目状态 <strong aria-live="polite" id="project-node-caption"></strong></label>
-            <select class="input" id="detail-project-status"></select>
-            <div class="form-actions"><button id="save-node-only" class="primary" type="button">仅保存项目状态</button></div>
+          <div class="project-editor">
+            <div class="project-fields">
+              <div class="field">
+                <label for="detail-project-status">项目状态 <strong aria-live="polite" id="project-node-caption"></strong></label>
+                <select class="input" id="detail-project-status"></select>
+              </div>
+              <div class="field">
+                <label for="detail-signing-term">签约期限</label>
+                <select class="input" id="detail-signing-term" aria-describedby="project-save-message"></select>
+              </div>
+            </div>
+            <div class="form-actions">
+              <span id="project-save-message" role="status"></span>
+              <button id="save-node-only" class="primary" type="button">保存项目状态与期限</button>
+            </div>
           </div>
           <details id="detail-source-material"><summary>展开询盘原文与资料</summary>
           <h4>客户原文</h4>
@@ -2606,7 +2661,7 @@
             <div class="field"><label>产品类别</label><input id="detail-smart-product" class="input" /></div>
             <div class="field"><label>采购数量</label><input id="detail-smart-quantity" class="input" /></div>
             <div class="field"><label>国家/地区</label><input id="detail-smart-country" class="input" /></div>
-            <div class="field"><label>姓名</label><input id="detail-smart-name" class="input" /></div>
+            <div class="field"><label for="detail-smart-name">询盘联系人</label><input id="detail-smart-name" class="input" aria-describedby="detail-name-note" /><small id="detail-name-note">仅更新本条询盘，客户表导出取联系人档案。</small></div>
             <div class="field"><label>职称</label><input id="detail-smart-title" class="input" /></div>
             <div class="field"><label>项目名</label><input id="detail-smart-project" class="input" /></div>
           </div>
@@ -2820,12 +2875,12 @@
           <div id="detail-followup-form">
           <h4 id="detail-followup-editor" tabindex="-1">记录跟进</h4>
           <div class="field">
-            <label>跟进内容 *</label
+            <label for="follow-content">跟进内容 *</label
             ><textarea id="follow-content" class="input" rows="3" placeholder="例如：已通过WhatsApp联系，客户确认规格，等待补充数量。"></textarea>
           </div>
           <div class="detail-grid">
             <div class="field">
-              <label>跟进方式</label
+              <label for="follow-method">跟进方式</label
               ><select id="follow-method" class="input">
                 <option value="email">邮件</option>
                 <option value="whatsapp">WhatsApp</option>
@@ -2835,9 +2890,14 @@
               </select>
             </div>
             <div class="field">
-              <label>下次跟进时间</label
+              <label for="follow-next">下次跟进时间</label
               ><input id="follow-next" class="input" type="datetime-local" />
             </div>
+          </div>
+          <div class="field term-field">
+            <label for="follow-signing-term">签约期限（选填）</label>
+            <select id="follow-signing-term" class="input" aria-describedby="follow-term-note"></select>
+            <small id="follow-term-note"></small>
           </div>
           <details><summary>更多跟进选项</summary><div class="pipeline-inline-actions"><button id="apply-followup-defaults" class="ghost" type="button">使用默认计划</button><button id="edit-followup-defaults" class="ghost" type="button">设置默认值</button></div><div class="detail-grid">
             <div class="field">
@@ -2913,11 +2973,11 @@
             <div class="field"><label>预计金额 <button class="metric-help" data-metric="estimated_amount" type="button">?</button></label><input id="detail-estimated-amount" class="input" type="number" min="0" step="0.01" /></div>
             <div class="field"><label>预计币种</label><input id="detail-estimated-currency" class="input" placeholder="USD / CNY / EUR" /></div>
             <div class="field"><label>成交概率 <button class="metric-help" data-metric="probability" type="button">?</button></label><input id="detail-probability" class="input" type="number" min="0" max="100" step="1" placeholder="0–100" /></div>
-            <div class="field"><label>预计成交日期 <button class="metric-help" data-metric="expected_close_date" type="button">?</button></label><input id="detail-expected-close" class="input" type="date" /></div>
+            <div class="field"><label>预计成交日期（表中为预计采购日期） <button class="metric-help" data-metric="expected_close_date" type="button">?</button></label><input id="detail-expected-close" class="input" type="date" /></div>
             <div class="field"><label>商机类型</label><select id="detail-deal-type" class="input"><option value="first_order">首次成交</option><option value="repeat_order">复购</option></select></div>
             <div class="field"><label>主来源</label><select id="detail-primary-source" class="input"><option value="website">官网表单</option><option value="email">企业邮箱</option><option value="google_ads">Google Ads</option><option value="meta_ads">Meta Ads</option><option value="linkedin">LinkedIn</option><option value="exhibition">展会</option><option value="self_developed">销售自主开发</option><option value="referral">经销商/客户转介绍</option><option value="other">其他</option></select></div>
             <div class="field"><label><input id="detail-risk-flag" type="checkbox" /> 高风险客户（显示红色标识）</label></div>
-            <div class="field"><label>成交凭证（订单、合同或定金凭证）</label><input id="detail-won-evidence" class="input" type="file" accept=".pdf,.xls,.xlsx" /><small class="hint">支持 PDF、XLS、XLSX；业务员提交成交申请时必传，主管确认前不计入成交额。</small></div>
+            <div class="field"><label for="detail-won-evidence">成交凭证（订单、合同或定金凭证）</label><input id="detail-won-evidence" class="input" type="file" accept=".pdf,.xls,.xlsx" /><small class="hint">支持 PDF、XLS、XLSX；业务员提交成交申请时必传，主管确认前不计入成交额。</small></div>
           </div>
           <div id="detail-won-approval" class="hidden" style="margin:0 0 18px;padding:16px;border:1px solid var(--line);border-radius:14px;background:var(--soft)"></div>
           <div id="detail-lost-approval" class="hidden" style="margin:0 0 18px;padding:16px;border:1px solid var(--line);border-radius:14px;background:var(--soft)"></div>
@@ -3002,6 +3062,7 @@
     </script>
     <script type="module">
       import {inquiryOwnerName} from "./assets/inquiry-external-owner.mjs?v=20261207-external1";
+      import {bindProjectEditor,fillSigningTerms} from './assets/project-editor.mjs?v=20261217-editor';
       import {systemHeaders,signingTerms} from './assets/customer-template.mjs?v=20261217-terms';
       import {customerTemplateXlsx} from './assets/company-export-workbook.mjs?v=20261217-terms';
       import {projectNode,normalizeProjectColumns,bindProjectSelector} from './assets/project-nodes.mjs?v=20261216-nodes17';
@@ -3210,6 +3271,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
       let passwordChangeMode = "initial";
       let passwordResetSource = "login";
       let currentInquiry = null;
+      let projectEditor = null;
       let currentQualificationAiSuggestion = null;
       const followAssistantRefreshing=new Set();
       let outreachComposeMode = "outreach";
@@ -4354,14 +4416,14 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         if(!task?.id)return toast("任务不存在，请刷新列表");
         const version=++salesTaskPanelVersion;
         try{
-          const {data:inquiry,error}=await supabase.from("inquiries").select("id,inquiry_no,title,owner_id,status,validity,excluded_from_dashboard,invalid_review_status,assigned_at,first_valid_contact_at,target_country,contact_name,product_category,quantity,demand_summary,companies(name)").eq("id",task.id).eq("owner_id",profile.id).single();
+          const {data:inquiry,error}=await supabase.from("inquiries").select("id,inquiry_no,title,owner_id,status,validity,excluded_from_dashboard,invalid_review_status,assigned_at,first_valid_contact_at,target_country,contact_name,product_category,quantity,demand_summary,signing_term,companies(name)").eq("id",task.id).eq("owner_id",profile.id).single();
           if(version!==salesTaskPanelVersion)return;
           if(error||!inquiry)throw new Error("任务已不可访问，请刷新任务列表");
           if(inquiry.excluded_from_dashboard||inquiry.validity!=="valid"||["won","lost"].includes(inquiry.status))throw new Error("商机状态已变化，请刷新后查看");
           const {data:recent,error:recentError}=await supabase.from("follow_ups").select("content,customer_feedback,created_at").eq("inquiry_id",inquiry.id).order("created_at",{ascending:false}).limit(1).maybeSingle();
           if(version!==salesTaskPanelVersion)return;
           const canRecord=inquiry.invalid_review_status!=="pending";
-          openDashboardModal(`处理任务 · #${String(inquiry.inquiry_no||"").padStart(6,"0")}`,`<div class="task-action-context"><h3>${esc(inquiry.title)}</h3><p>${esc([inquiry.companies?.name,inquiry.contact_name,displayCountry(inquiry.target_country)].filter(Boolean).join(" · "))}</p><p><b>为什么处理：</b>${esc(task.reason||"核对当前商机进展")}</p><p><b>建议下一步：</b>${esc(salesTaskAdvice(task))}</p><p><b>采购需求：</b>${esc(inquiry.demand_summary||[inquiry.product_category,inquiry.quantity].filter(Boolean).join(" · ")||"尚未记录，需向客户核实")}</p><p><b>最近跟进：</b>${esc(recentError?"暂时无法加载，可稍后重试":recent?`${fmtDate(recent.created_at)} · ${recent.content}${recent.customer_feedback?`；客户反馈：${recent.customer_feedback}`:""}`:"暂无跟进记录")}</p></div><div class="task-action-buttons"><button type="button" class="ghost" id="task-open-source">查看沟通原文</button>${task.messageId?'<button type="button" class="ghost" id="task-reply-mail">回复这封邮件</button>':""}${task.followupId?'<button type="button" class="ghost" id="task-complete-original">确认原跟进已完成</button>':""}<button type="button" class="ghost" id="task-open-quote">处理报价</button><button type="button" class="ghost" id="task-open-detail">完整询盘 / 保留申请</button></div>${canRecord?`<form id="task-follow-form"><h4>记录实际跟进</h4><p class="hint">这里只登记已经发生的沟通；邮件和 WhatsApp 仍从原沟通入口发送。保存不会自动完成其他待办，也不会自动计为首次有效联系。</p><div class="detail-grid"><div class="field"><label for="task-follow-method">跟进方式</label><select id="task-follow-method" class="input"><option value="phone">电话</option><option value="meeting">会议 / 拜访</option><option value="email">邮件</option><option value="whatsapp">WhatsApp</option><option value="other">其他</option></select></div><div class="field"><label for="task-follow-next">下次跟进时间 *</label><input id="task-follow-next" class="input" type="datetime-local" required /></div></div><div class="field"><label for="task-follow-content">本次实际结果 *</label><textarea id="task-follow-content" class="input" rows="3" maxlength="5000" required placeholder="例如：已电话核对数量，客户将在周五提供规格"></textarea></div><div class="field"><label for="task-follow-feedback">客户反馈</label><textarea id="task-follow-feedback" class="input" rows="2" maxlength="5000" placeholder="没有反馈时留空"></textarea></div><p id="task-follow-status" class="hint" role="status" aria-live="polite"></p><div class="form-actions"><button class="primary" type="submit">保存跟进与下次计划</button></div></form>`:'<p class="hint">此询盘有待审无效申请，暂不可新增跟进。</p>'}`);
+          openDashboardModal(`处理任务 · #${String(inquiry.inquiry_no||"").padStart(6,"0")}`,`<div class="task-action-context"><h3>${esc(inquiry.title)}</h3><p>${esc([inquiry.companies?.name,inquiry.contact_name,displayCountry(inquiry.target_country)].filter(Boolean).join(" · "))}</p><p><b>为什么处理：</b>${esc(task.reason||"核对当前商机进展")}</p><p><b>建议下一步：</b>${esc(salesTaskAdvice(task))}</p><p><b>采购需求：</b>${esc(inquiry.demand_summary||[inquiry.product_category,inquiry.quantity].filter(Boolean).join(" · ")||"尚未记录，需向客户核实")}</p><p><b>最近跟进：</b>${esc(recentError?"暂时无法加载，可稍后重试":recent?`${fmtDate(recent.created_at)} · ${recent.content}${recent.customer_feedback?`；客户反馈：${recent.customer_feedback}`:""}`:"暂无跟进记录")}</p></div><div class="task-action-buttons"><button type="button" class="ghost" id="task-open-source">查看沟通原文</button>${task.messageId?'<button type="button" class="ghost" id="task-reply-mail">回复这封邮件</button>':""}${task.followupId?'<button type="button" class="ghost" id="task-complete-original">确认原跟进已完成</button>':""}<button type="button" class="ghost" id="task-open-quote">处理报价</button><button type="button" class="ghost" id="task-open-detail">完整询盘 / 保留申请</button></div>${canRecord?`<form id="task-follow-form"><h4>记录实际跟进</h4><p class="hint">这里只登记已经发生的沟通；邮件和 WhatsApp 仍从原沟通入口发送。保存不会自动完成其他待办，也不会自动计为首次有效联系。</p><div class="detail-grid"><div class="field"><label for="task-follow-method">跟进方式</label><select id="task-follow-method" class="input"><option value="phone">电话</option><option value="meeting">会议 / 拜访</option><option value="email">邮件</option><option value="whatsapp">WhatsApp</option><option value="other">其他</option></select></div><div class="field"><label for="task-follow-next">下次跟进时间 *</label><input id="task-follow-next" class="input" type="datetime-local" required /></div></div><div class="field term-field"><label for="task-signing-term">签约期限（选填）</label><select class="input" id="task-signing-term"></select></div><div class="field"><label for="task-follow-content">本次实际结果 *</label><textarea id="task-follow-content" class="input" rows="3" maxlength="5000" required placeholder="例如：已电话核对数量，客户将在周五提供规格"></textarea></div><div class="field"><label for="task-follow-feedback">客户反馈</label><textarea id="task-follow-feedback" class="input" rows="2" maxlength="5000" placeholder="没有反馈时留空"></textarea></div><p id="task-follow-status" class="hint" role="status" aria-live="polite"></p><div class="form-actions"><button class="primary" type="submit">保存跟进与下次计划</button></div></form>`:'<p class="hint">此询盘有待审无效申请，暂不可新增跟进。</p>'}`);
           if(canRecord&&task.category==="assigned"&&inquiry.assigned_at&&!inquiry.first_valid_contact_at){
             const {data:evidenceRows,error:evidenceError}=await supabase.from("follow_ups").select("id,method,content,created_at").eq("inquiry_id",inquiry.id).eq("author_id",profile.id).in("method",["phone","meeting","email","whatsapp"]).order("created_at",{ascending:false}).limit(20);
             if(version!==salesTaskPanelVersion)return;
@@ -4411,6 +4473,9 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
           $("#task-open-detail").onclick=()=>openTab("followup");
           $("#task-open-quote").onclick=()=>openQuoteManager(inquiry);
           const form=$("#task-follow-form");if(!form)return;
+          const taskTerm=form.querySelector("#task-signing-term");
+          if(inquiry.signing_term!==undefined)fillSigningTerms(taskTerm,inquiry.signing_term);
+          else taskTerm.disabled=true;
           $("#task-follow-next").min=localDateTimeInputValue(new Date(Date.now()+60000).toISOString());
           let saving=false,saved=false;
           form.onsubmit=async event=>{
@@ -4419,7 +4484,10 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
             try{
               const payload=salesTaskFollowupPayload(inquiry.id,{method:form.querySelector("#task-follow-method").value,content:form.querySelector("#task-follow-content").value,feedback:form.querySelector("#task-follow-feedback").value,next:form.querySelector("#task-follow-next").value});
               saving=true;button.disabled=true;status.textContent="正在保存…";
-              const {error:saveError}=await supabase.rpc("record_inquiry_followup_v2",payload);
+              taskTerm.disabled=true;
+              const {error:saveError}=taskTerm.value&&taskTerm.value!==inquiry.signing_term
+                ? await supabase.rpc("record_followup_with_term",{...payload,previous_term:inquiry.signing_term??null,selected_term:taskTerm.value})
+                : await supabase.rpc("record_inquiry_followup_v2",payload);
               if(saveError)throw saveError;
               saved=true;button.textContent="已保存";status.textContent="跟进与下次计划已保存；原待办须核对后单独完成。";
               form.querySelectorAll("input,textarea,select").forEach(input=>input.disabled=true);
@@ -4427,7 +4495,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
               if(activeModuleView==="sales-today")await loadModule("sales-today");
               else await loadInquiries();
             }catch(saveError){status.textContent=(saved?"已保存，但列表刷新失败，请手动刷新：":"未确认保存成功，请核对记录后再操作：")+(saveError?.message||saveError)}
-            finally{saving=false;button.disabled=saved}
+            finally{saving=false;button.disabled=saved;taskTerm.disabled=saved||inquiry.signing_term===undefined}
           };
         }catch(error){toast(error?.message||"任务加载失败，请重试")}
       }
@@ -7878,7 +7946,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
           supabase
             .from("inquiries")
             .select(
-              "id,inquiry_no,title,status,source,owner_id,external_owner_name,external_assigned_at,validity,invalid_reason,invalid_review_status,invalid_requested_by,invalid_requested_at,invalid_request_reason,lost_reason,estimated_amount,currency,won_amount,won_currency,won_exchange_rate,won_at,probability,expected_close_date,deal_type,primary_source,risk_flag,created_at,updated_at,assigned_at,first_valid_contact_at,first_contact_due_at,quoted_at,next_follow_up_at,retained_until,public_pool_entered_at,original_message,product_category,quantity,target_country,contact_name,contact_job_title,demand_summary,project_name,project_status,company_id,qualification_identity,qualification_need,qualification_role,qualification_value,qualification_timing,qualification_fit,qualification_next_step,qualification_score,lead_priority,qualification_manager_confirmed_at,qualification_manager_confirmed_by,sales_disposition,sales_disposition_at,sales_disposition_by,recycle_reason,nurture_status,nurture_next_at,nurture_note,nurture_updated_at,nurture_updated_by,companies(id,name,domain,updated_at,country,company_type,main_business,risk_level,ai_summary,value_score,value_grade,purchase_likelihood,recommended_strategy,risk_forced_downgrade,research_status,match_method,match_confidence,confirmed_facts,demand_signals,likely_needs,risks_counterevidence,research_contacts,research_sales_brief,research_evidence_sources,researched_at,source_updated_at,research_health,research_checked_at,research_refresh_due_at,news_signals,seo_focus_categories,project_category_signals,map_address,google_maps_url,openstreetmap_url,map_provider,map_place_id,map_verified_at,company_photo_sources)",
+              "id,inquiry_no,title,status,source,owner_id,external_owner_name,external_assigned_at,validity,invalid_reason,invalid_review_status,invalid_requested_by,invalid_requested_at,invalid_request_reason,lost_reason,estimated_amount,currency,won_amount,won_currency,won_exchange_rate,won_at,probability,expected_close_date,deal_type,primary_source,risk_flag,created_at,updated_at,assigned_at,first_valid_contact_at,first_contact_due_at,quoted_at,next_follow_up_at,retained_until,public_pool_entered_at,original_message,product_category,quantity,target_country,contact_name,contact_job_title,demand_summary,project_name,project_status,signing_term,company_id,qualification_identity,qualification_need,qualification_role,qualification_value,qualification_timing,qualification_fit,qualification_next_step,qualification_score,lead_priority,qualification_manager_confirmed_at,qualification_manager_confirmed_by,sales_disposition,sales_disposition_at,sales_disposition_by,recycle_reason,nurture_status,nurture_next_at,nurture_note,nurture_updated_at,nurture_updated_by,companies(id,name,domain,updated_at,country,company_type,main_business,risk_level,ai_summary,value_score,value_grade,purchase_likelihood,recommended_strategy,risk_forced_downgrade,research_status,match_method,match_confidence,confirmed_facts,demand_signals,likely_needs,risks_counterevidence,research_contacts,research_sales_brief,research_evidence_sources,researched_at,source_updated_at,research_health,research_checked_at,research_refresh_due_at,news_signals,seo_focus_categories,project_category_signals,map_address,google_maps_url,openstreetmap_url,map_provider,map_place_id,map_verified_at,company_photo_sources)",
             )
             .eq("id", id)
             .single(),
@@ -7964,7 +8032,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         syncDetailedOutcomeVisibility();
         $("#detail-won-amount").value = inquiry.won_amount || "";
         $("#detail-won-currency").value = inquiry.won_currency || "";
-        $("#detail-estimated-amount").value = inquiry.estimated_amount || "";
+        $("#detail-estimated-amount").value = inquiry.estimated_amount ?? "";
         $("#detail-estimated-currency").value = inquiry.currency || "";
         $("#detail-probability").value = inquiry.probability ?? "";
         $("#detail-expected-close").value = inquiry.expected_close_date || "";
@@ -8008,7 +8076,6 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         $("#detail-smart-title").value = inquiry.contact_job_title || "";
         $("#detail-smart-demand").value = inquiry.demand_summary || "";
         $("#detail-smart-project").value = inquiry.project_name || "";
-        bindProjectSelector($("#detail-project-status"),$("#project-node-caption"),inquiry);
         $("#detail-smart-reason").value = "";
         const company = inquiry.companies || {};
         $("#company-identity-candidates")?.remove();
@@ -8170,6 +8237,10 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         $("#detail-workflow-lock").classList.toggle("hidden",workflowReady);
         ["detail-status","detail-won-amount","detail-won-currency","detail-estimated-amount","detail-estimated-currency","detail-probability","detail-expected-close","detail-deal-type","detail-primary-source","detail-risk-flag","detail-won-evidence","detail-reason","save-detail","follow-method","follow-next","follow-content","follow-feedback","follow-first-contact","add-follow"].forEach(id=>{const element=$("#"+id);if(element)element.disabled=!workflowReady||!canEditCommercialWorkflow});
         const canRecordPlainNote=canEditCommercialWorkflow&&!crmReadOnly;
+        projectEditor=bindProjectEditor({
+          root:$("#detail-modal"),record:inquiry,editable:canRecordPlainNote,workflowReady,
+          client:supabase,confirm:message=>appConfirm(message),isCurrent:()=>currentInquiry===inquiry
+        });
         ["follow-method","follow-content","follow-feedback","add-follow"].forEach(id=>$("#"+id).disabled=!canRecordPlainNote);
         ["follow-next","follow-priority","follow-remind","apply-followup-defaults","edit-followup-defaults"].forEach(id=>$("#"+id).disabled=!workflowReady||!canEditCommercialWorkflow);
         $("#detail-workflow-lock").textContent=inquiry.invalid_review_status==="pending"?"无效申请审核中 · 可保存纪要":"有效性待确认 · 可保存纪要";
@@ -8291,7 +8362,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         el.textContent=`已停留 ${exactDuration(entered)}${limit?` · 建议时限 ${limit<1?`${limit*60}分钟`:`${limit}小时`}`:''}${overdue?' · 已超时':''}`;
         el.classList.toggle("danger-text",Boolean(overdue));
       }
-      const auditFieldLabels={status:"当前阶段",requested_status:"申请阶段",owner_id:"负责人",assigned_at:"分配时间",retained_until:"客户保留截止日",public_pool_entered_at:"进入公海时间",validity:"询盘有效性",invalid_reason:"无效原因",invalid_review_status:"无效申请状态",invalid_request_reason:"无效申请原因",invalid_requested_by:"无效申请人",invalid_requested_at:"无效申请时间",lost_reason:"丢单原因",estimated_amount:"预计金额",currency:"预计币种",won_amount:"成交金额",won_currency:"成交币种",evidence_name:"成交凭证",evidence_reviewed:"凭证已核验",probability:"成交概率",expected_close_date:"预计成交日期",deal_type:"商机类型",primary_source:"主来源",risk_flag:"高风险标识",target_country:"国家/地区",contact_name:"联系人姓名",contact_job_title:"联系人职称",demand_summary:"需求",project_name:"项目名",project_status:"项目状态"};
+      const auditFieldLabels={signing_term:"签约期限",project_status:"项目状态",status:"当前阶段",requested_status:"申请阶段",owner_id:"负责人",assigned_at:"分配时间",retained_until:"客户保留截止日",public_pool_entered_at:"进入公海时间",validity:"询盘有效性",invalid_reason:"无效原因",invalid_review_status:"无效申请状态",invalid_request_reason:"无效申请原因",invalid_requested_by:"无效申请人",invalid_requested_at:"无效申请时间",lost_reason:"丢单原因",estimated_amount:"预计金额",currency:"预计币种",won_amount:"成交金额",won_currency:"成交币种",evidence_name:"成交凭证",evidence_reviewed:"凭证已核验",probability:"成交概率",expected_close_date:"预计成交日期",deal_type:"商机类型",primary_source:"主来源",risk_flag:"高风险标识",target_country:"国家/地区",contact_name:"联系人姓名",contact_job_title:"联系人职称",demand_summary:"需求",project_name:"项目名",project_status:"项目状态"};
       function auditValue(key,value){if(value===null||value===undefined||value==="")return "—";if(key==="status"||key==="requested_status")return statusNames[value]||value;if(key==="owner_id"||key==="invalid_requested_by")return dashboardState.profiles.find(x=>x.id===value)?.full_name||"未分配";if(key==="validity")return {pending:"待确认",valid:"有效",invalid:"无效"}[value]||value;if(key==="invalid_review_status")return {pending:"待主管审核",approved:"已通过",rejected:"已驳回"}[value]||value;if(key==="invalid_requested_at")return fmtDate(value);if(key==="risk_flag"||key==="evidence_reviewed")return value?"是":"否";if(key==="deal_type")return {new:"首次成交",first_order:"首次成交",repeat:"复购",repeat_order:"复购"}[value]||value;if(key==="invalid_reason"||key==="invalid_request_reason"||key==="lost_reason"){const parsed=parseOutcomeReason(value);return [outcomeReasonNames[parsed.type],parsed.detail].filter(Boolean).join("：")||String(value)}if(typeof value==="object")return "已更新";return String(value)}
       function renderAuditTrail(audits=[]){const list=$("#detail-audit-list"),visibleFields=Object.keys(auditFieldLabels);$("#detail-audit-count").textContent=`${audits.length} 条`;list.innerHTML=audits.length?audits.map(a=>{const before=a.before_data||{},after=a.after_data||{},changes=visibleFields.filter(key=>JSON.stringify(before[key])!==JSON.stringify(after[key])&&(key in before||key in after));const actor=dashboardState.profiles.find(x=>x.id===a.actor_id)?.full_name||(a.actor_id===profile?.id?profile.full_name:"系统/未知成员"),action={update:"更新询盘",research_completed:"完成背调",smart_summary:"保存智能整理",assignment:"分配询盘",reassignment:"转派询盘",retention_requested:"申请客户保留",retention_approved:"批准客户保留",retention_rejected:"驳回客户保留",released_to_public_pool:"释放到客户公海",public_pool_claim_requested:"申请领取公海客户",public_pool_release_requested:"申请释放到公海",public_pool_request_approved:"批准公海申请",public_pool_request_rejected:"驳回公海申请",won_requested:"提交成交申请",won_approved:"确认成交",won_rejected:"驳回成交申请",lost_requested:"提交丢单申请",lost_approved:"确认丢单",lost_rejected:"驳回丢单申请"}[a.action]||"更新记录";return `<article><strong>${esc(action)} · ${esc(actor)}</strong><small>${fmtDate(a.created_at)} · 原因：${esc(a.reason||"未填写")}</small>${changes.length?`<div class="dashboard-table-scroll" style="margin-top:10px"><table><thead><tr><th>字段</th><th>修改前</th><th>修改后</th></tr></thead><tbody>${changes.map(key=>`<tr><td>${auditFieldLabels[key]}</td><td>${esc(auditValue(key,before[key]))}</td><td>${esc(auditValue(key,after[key]))}</td></tr>`).join("")}</tbody></table></div>`:`<p class="hint" style="margin:8px 0 0">该操作已留痕，未涉及可公开展示的业务字段。</p>`}</article>`}).join(""):`<div class="empty">暂无修改记录</div>`}
       async function openWonEvidence(path){if(!path)return toast("该申请没有可查看的成交凭证");const preview=window.open("","_blank");if(!preview)return toast("浏览器阻止了凭证窗口，请允许本站打开新窗口后重试");preview.opener=null;preview.document.body.textContent="正在生成安全查看链接…";const {data,error}=await supabase.storage.from("research-attachments").createSignedUrl(path,60);if(error||!data?.signedUrl){preview.close();return toast("成交凭证暂时无法打开："+(error?.message||"未生成安全链接"))}currentInquiry.wonEvidenceReviewed=true;preview.location.replace(data.signedUrl);toast("成交凭证已打开，请核验后再确认成交")}
@@ -8767,7 +8838,10 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
       }
       for(const kind of ["manual","email"]){
         const select=$("#"+kind+"-project-status");
-        const reset=()=>bindProjectSelector(select,$("#"+kind+"-node-caption"),{});
+        const reset=()=>{
+          bindProjectSelector(select,$("#"+kind+"-node-caption"),{});
+          fillSigningTerms($("#"+kind+"-signing-term"));
+        };
         reset();
         $("#"+kind+"-form").addEventListener("reset",()=>queueMicrotask(reset));
       }
@@ -8915,16 +8989,19 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         estimatedCurrency,
         expectedPurchaseDate,
         projectStatus,
+        signingTerm,
       }) {
         const args={
           company_name:company||null,contact_name:contact||null,contact_email:email||null,
           contact_phone:phone||null,contact_whatsapp:whatsapp||null,country_name:country||null,
           source_channel:source,source_detail_text:sourceDetail||null,demand_text:message||subject||"客户邮件询盘",
           product_text:product||null,quantity_text:quantity||null,opportunity_title:subject||null,
-          estimated_value:estimatedValue||null,estimated_currency:estimatedValue?estimatedCurrency||"USD":null,
+          estimated_value:estimatedValue??null,estimated_currency:estimatedValue!=null?estimatedCurrency||"USD":null,
           expected_purchase_date:expectedPurchaseDate||null,notify_manager:notify!==false,
         };
-        const {data,error}=projectStatus
+        const {data,error}=signingTerm
+          ? await supabase.rpc("create_project_with_term",{...args,selected_node:projectStatus||null,selected_term:signingTerm})
+          : projectStatus
           ? await supabase.rpc("create_project_opportunity",{...args,selected_node:projectStatus})
           : await supabase.rpc("create_customer_opportunity",args);
         if(error)throw error;
@@ -8944,6 +9021,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
           const notifyManager=profile.role!=="sales"&&fd.get("notify")==="on";
           const created=await createInquiry({
             projectStatus:fd.get("project_status"),
+            signingTerm:fd.get("signing_term"),
             email,phone,whatsapp,contact,company,
             country: fd.get("country"),
             product: fd.get("product"),
@@ -8952,7 +9030,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
             source: fd.get("source") || "outbound",
             sourceDetail: fd.get("source_detail"),
             notify: notifyManager,
-            estimatedValue:Number(fd.get("estimated_value"))||null,
+            estimatedValue:fd.get("estimated_value")===""?null:Number(fd.get("estimated_value")),
             estimatedCurrency:fd.get("estimated_currency"),
             expectedPurchaseDate:fd.get("expected_purchase_date"),
             subject:fd.get("opportunity_title"),
@@ -8968,7 +9046,8 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
           $("#inquiry-modal").classList.add("hidden");
           postCreateAutomationInquiryId=created.id;
           const creationMessage=profile.role==="sales"?"客户与商机已创建，正在自动背调并准备开发信草稿":"客户与商机已提交主管分配，正在自动背调并准备开发信草稿";
-          if(groupNotification?.error)toast("商机已创建，但群提醒接口异常、飞书送达未确认："+groupNotification.error.message);
+          if(created.deduplicated)toast("已匹配已有商机，项目状态和签约期限保持原值");
+          else if(groupNotification?.error)toast("商机已创建，但群提醒接口异常、飞书送达未确认："+groupNotification.error.message);
           else if(groupNotification&&!groupNotification.data?.queued&&!groupNotification.data?.excluded&&!groupNotification.data?.sent?.includes("feishu"))toast("商机已创建，飞书提醒状态尚未确认；请检查通知队列和审计");
           else if(groupNotification?.data?.excluded)toast("商机已保存，按排除规则不发送群提醒");
           else if(groupNotification)toast("商机已提交主管分配，飞书群提醒已提交");
@@ -9019,6 +9098,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
           if(!await ensureDuplicateConfirmed(form,email,companyFromEmail(email))){btn.disabled=false;return}
           const inquiry = await createInquiry({
             projectStatus:fd.get("project_status"),
+            signingTerm:fd.get("signing_term"),
             email,
             company: companyFromEmail(email),
             country: fd.get("country"),
@@ -9042,7 +9122,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
           form.reset();
           form.querySelector("[data-duplicate-warning]")?.classList.add("hidden");
           $("#inquiry-modal").classList.add("hidden");
-          toast("邮件已解析并生成询盘");
+          toast(inquiry.deduplicated?"已匹配已有商机，项目状态和签约期限保持原值":"邮件已解析并生成询盘");
           if(returnToDailyAfterLeadCreate){returnToDailyAfterLeadCreate=false;await openDailyReport();}else await loadInquiries();
         } catch (err) {
           toast("生成失败：" + err.message);
@@ -9300,7 +9380,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         button.disabled = true;
         const update = {
           status: $("#detail-status").value,
-          estimated_amount: Number($("#detail-estimated-amount").value) || null,
+          estimated_amount: $("#detail-estimated-amount").value===""?null:Number($("#detail-estimated-amount").value),
           currency: $("#detail-estimated-currency").value.trim().toUpperCase() || null,
           probability: $("#detail-probability").value === "" ? null : Number($("#detail-probability").value),
           expected_close_date: $("#detail-expected-close").value || null,
@@ -9447,26 +9527,6 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         if (groupNotifyError) return toast("询盘已登记，但群提醒状态确认失败：" + groupNotifyError.message);
         toast("已登记，主管分配提醒已创建");
         await Promise.all([openInquiryDetail(currentInquiry.id), loadNotifications(), loadInquiries()]);
-      });
-      $("#save-node-only").addEventListener("click",async e=>{
-        const record=currentInquiry,button=e.currentTarget,select=$("#detail-project-status");
-        if(!record||button.disabled)return;
-        const before=record.project_status||null,next=select.value||null;
-        if(next===before)return toast("项目状态未改变");
-        if(!next&&!await appConfirm("清空已保存的项目状态？"))return;
-        if(record!==currentInquiry)return;
-        button.disabled=true;
-        try{
-          let query=supabase.from("inquiries").update({project_status:next}).eq("id",record.id);
-          query=before?query.eq("project_status",before):query.is("project_status",null);
-          const {data,error}=await query.select("id,project_status").maybeSingle();
-          if(error)throw error;
-          if(!data||data.project_status!==next)throw Error("记录已变化或无编辑权限，请重新打开");
-          record.project_status=data.project_status;
-          if(currentInquiry===record)bindProjectSelector(select,$("#project-node-caption"),record);
-          toast("项目状态已保存");
-        }catch(err){toast("项目状态未确认保存。"+err.message)}
-        finally{button.disabled=false}
       });
       $("#save-smart-summary").addEventListener("click", async () => {
         if (!currentInquiry) return;
@@ -10611,23 +10671,39 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         const markFirst=!noteOnly&&$("#follow-first-contact").checked;
         if(markFirst&&currentInquiry.first_valid_contact_at)return toast("该询盘已记录首次有效联系，请勿重复勾选");
         const button = $("#add-follow");
+        const record=currentInquiry,editor=noteOnly?null:projectEditor;
+        if(button.disabled)return;
+        if(editor&&!editor.startFollow())return toast("项目资料正在保存，请稍后再试");
+        const term=noteOnly?null:$("#follow-signing-term").value;
+        const changeTerm=term&&term!==record.signing_term;
         button.disabled = true;
         $("#follow-save-status").textContent="正在保存…";
-        let result;try{result=noteOnly?await supabase.rpc("record_inquiry_note",{target_inquiry_id:inquiryId,follow_method:$("#follow-method").value,follow_content:content,customer_response:$("#follow-feedback").value.trim()||null}):await supabase.rpc("record_inquiry_followup_v2",{
-          target_inquiry_id:inquiryId,
-          follow_method:$("#follow-method").value,
-          follow_content:content,
-          customer_response:$("#follow-feedback").value.trim()||null,
-          next_follow_at:next?new Date(next).toISOString():null,
-          mark_first_valid_contact:markFirst,
-          task_priority:$("#follow-priority").value,
-          reminder_at:reminder?new Date(reminder).toISOString():null,
-        });}catch(error){result={error};}
-        if(currentInquiry?.id!==inquiryId)return;
+        let result;
+        try{
+          if(noteOnly){
+            result=await supabase.rpc("record_inquiry_note",{target_inquiry_id:inquiryId,follow_method:$("#follow-method").value,follow_content:content,customer_response:$("#follow-feedback").value.trim()||null});
+          }else{
+            const payload={
+              target_inquiry_id:inquiryId,
+              follow_method:$("#follow-method").value,
+              follow_content:content,
+              customer_response:$("#follow-feedback").value.trim()||null,
+              next_follow_at:next?new Date(next).toISOString():null,
+              mark_first_valid_contact:markFirst,
+              task_priority:$("#follow-priority").value,
+              reminder_at:reminder?new Date(reminder).toISOString():null,
+            };
+            result=changeTerm
+              ? await supabase.rpc("record_followup_with_term",{...payload,previous_term:record.signing_term??null,selected_term:term})
+              : await supabase.rpc("record_inquiry_followup_v2",payload);
+          }
+        }catch(error){result={error};}
+        if(currentInquiry!==record)return;
+        editor?.finishFollow(!result.error&&changeTerm?term:null);
         const {error}=result;
         button.disabled = false;
         if (error) {
-          $("#follow-save-status").textContent="保存未确认，请核对后重试";
+          $("#follow-save-status").textContent="保存未确认，请核对后重试。"+error.message;
           toast("跟进保存失败：" + error.message);
           return;
         }
@@ -10644,7 +10720,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         const saved=(currentInquiry.manualNotes||[]).find(note=>note.content===content&&note.author_id===profile.id&&(typeof result.data!=="string"||note.id===result.data));
         if(saved){
           if(saved.is_first_valid_contact)$("#follow-first-contact").disabled=true;
-          $("#follow-save-status").textContent="已保存 · "+fmtDate(saved.created_at);
+          $("#follow-save-status").textContent=(changeTerm?"跟进与签约期限已保存 · ":"已保存 · ")+fmtDate(saved.created_at);
           setDetailTab("followup");
           $("#detail-manual-notes").scrollIntoView({block:"nearest",behavior:"smooth"});
           toast(markFirst?"跟进已保存，并计为首次有效联系":"跟进已保存，见下方跟进记录");

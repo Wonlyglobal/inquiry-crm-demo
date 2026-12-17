@@ -546,4 +546,51 @@ console.log('Fresh 27-column export and re-import of all five additional fields 
  console.log('Signing term: five choices, creation, sales, self, duplicate, protected fill, original receipt, snapshot, XLSX round trip passed');
 }
 
+// Opportunity forms must use the same data as the 27-column workbook.
+{
+ await db.exec(`alter table public.inquiries add column if not exists assigned_at timestamptz,
+ add column if not exists next_follow_up_at timestamptz;
+ create table public.follow_ups(id uuid primary key default gen_random_uuid(),inquiry_id uuid,author_id uuid,method text,
+ content text,customer_feedback text,next_follow_up_at timestamptz,is_first_valid_contact boolean,is_task boolean,priority text,remind_at timestamptz);`);
+ await db.exec(migration('20260921200000_unified_manager_scope').match(/CREATE OR REPLACE FUNCTION public\.record_inquiry_followup_v2\([\s\S]*?\$function\$;/)[0]);
+ await db.exec(migration('20261217160000_opportunity_term_editor'));
+ const roles=await db.query(`select proname,prosecdef,has_function_privilege('authenticated',oid,'execute') ok
+ from pg_proc where proname in ('record_followup_with_term','create_project_with_term')
+ and not has_function_privilege('anon',oid,'execute') and not has_function_privilege('crm_marketing_readonly',oid,'execute') order by proname`);
+ assert.deepEqual(roles.rows,[{proname:'create_project_with_term',prosecdef:true,ok:true},{proname:'record_followup_with_term',prosecdef:false,ok:true}]);
+ await writer(3);
+ const create=async(term,node=null)=>(await db.query(`select public.create_project_with_term($1,$2,'Term only account','Term',null,'+879996677',null,'China','outbound',null,'Term only manual test',notify_manager=>false) r`,[term,node])).rows[0].r;
+ await assert.rejects(create('12周'));
+ const first=await create('3个月');
+ assert.equal(first.deduplicated,false);
+ assert.equal((await create('1年','已中标')).deduplicated,true);
+ const id=first.inquiry_id;
+ const read=async()=>(await db.query('select project_status,signing_term,expected_close_date from public.inquiries where id=$1',[id])).rows[0];
+ assert.deepEqual(await read(),{project_status:null,signing_term:'3个月',expected_close_date:null});
+ const follow=(old,term,note='同步期限')=>db.query(`select public.record_followup_with_term($1,$2,$3,'email',$4,null,now()+interval '1 day',false,'normal',null) id`,[id,old,term,note]);
+ await assert.rejects(follow('3个月','9个月',''),/跟进内容/);
+ await assert.rejects(follow(null,'9个月'),/已变化/);
+ assert.equal((await read()).signing_term,'3个月');
+ await writer(1);
+ await db.exec("insert into public.profiles(id,role) values('00000000-0000-0000-0000-000000000099','sales') on conflict do nothing");
+ await writer(99);
+ await assert.rejects(follow('3个月','2年'));
+ await assert.rejects(db.query("update public.inquiries set signing_term='2年' where id=$1",[id]));
+ await writer(3);
+ await follow('3个月','6个月');
+ assert.equal((await read()).signing_term,'6个月');
+ assert.equal((await db.query('select count(*)::int n from public.follow_ups where inquiry_id=$1',[id])).rows[0].n,1);
+ await db.query("update public.inquiries set signing_term='9个月',project_status='已送样' where id=$1",[id]);
+ assert.deepEqual(await read(),{project_status:'已送样',signing_term:'9个月',expected_close_date:null});
+ await db.query("update public.inquiries set signing_term=null where id=$1",[id]);
+ assert.equal((await read()).signing_term,null);
+ await assert.rejects(db.query("update public.inquiries set signing_term='1年',status='won' where id=$1",[id]));
+ await db.query("update public.inquiries set signing_term='1年' where id=$1",[id]);
+ await writer(1);
+ const snapshot=(await db.query("select private.company_export_snapshot(array['opportunities','customers','contacts'],null,null) r")).rows[0].r;
+ const item=snapshot.opportunities.find(i=>i.id===id);
+ assert.equal(item.signing_term,'1年');
+ console.log('Form term: creation, duplicate, ACL, changes, stale and invalid follow-up rollback, clearing and export passed');
+}
+
 await db.close();

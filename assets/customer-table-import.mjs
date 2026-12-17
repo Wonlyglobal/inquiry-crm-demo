@@ -1,7 +1,7 @@
 import {systemHeaders} from './customer-template.mjs?v=20261217-leads27';
 import {mountWorkbookPicker} from './workbook-picker.mjs';
 import {projectNode,normalizeProjectColumns} from './project-nodes.mjs?v=20261216-nodes17';
-import {partnerHeader,hasPartnerNumbers,partnerRows,showPartnerResults,fillDetail} from './partner-import.mjs?v=20261217-fill';
+import {partnerHeader,hasPartnerNumbers,partnerRows,showPartnerResults,fillDetail,fillLabels} from './partner-import.mjs?v=20261217-business';
 import {decodeCustomerCsv} from './customer-csv-reader.mjs';
 export function readCustomerImportFile(file,{timeoutMs=20000,Reader=globalThis.FileReader,onProgress=()=>{}}={}){
  return new Promise((resolve,reject)=>{let reader,done=false;const finish=(error,data)=>{if(done)return;done=true;clearTimeout(timer);if(reader){reader.onload=null;reader.onerror=null;reader.onabort=null;reader.onprogress=null;}if(error)reject(error);else {const bytes=new Uint8Array(data);onProgress(bytes.length,bytes.length);resolve(bytes);}};const timer=setTimeout(()=>{finish(new Error('本地文件读取超时，请重新选择文件；如文件位于网盘，请先下载到本机'));try{reader?.abort()}catch{}},timeoutMs);
@@ -107,12 +107,22 @@ export async function mountCustomerTableImport(root,{client,workspace,loadXlsx,o
  const isMulti=()=>canFill&&mode.value==='fill';
  const isPartner=()=>mode.value==='partner'||isMulti();
  const autoMode=()=>{if(!isPartner())mode.value=canFill?'fill':'partner'};
- const parseSheet=(rows,name,formula)=>partnerRows(rows,name,formula,isMulti());
+ const parseSheet=(rows,name,formula)=>partnerRows(rows,name,formula,isMulti(),(r,c)=>{
+  if(!book)return null;
+  const cell=book.Sheets[name][spreadsheet.utils.encode_cell({r,c})];
+  if(cell?.t!=='n'||!spreadsheet.SSF.is_date(cell.z??''))return null;
+  return spreadsheet.SSF.parse_date_code(cell.v,{date1904:!!book.Workbook?.WBProps?.date1904});
+ });
+ const detected=rows=>{
+  if(!isMulti())return '';
+  const fields=Object.entries(fillLabels).filter(([k])=>rows.some(r=>r[k])).map(([,label])=>label);
+  return fields.length?'。已识别的业务列包括'+fields.join('、')+'。':'。未找到有值的补录字段。';
+ };
  const modeUI=()=>{
   q('[data-sales-field]').hidden=isPartner()||q('[data-sales]').options.length<2;
-  q('[data-instructions]').textContent=isMulti()?'按商机编号和项目名核对，编号留空时按项目名和国家唯一匹配。只补有导入凭证的商机。可补合作方、城市、联系人、电话、WhatsApp、邮箱、数量、预计金额及币种、项目状态。负责人、签约期限等其他列不写入。':isPartner()?'有编号时核对编号和项目名称。编号为空时按项目名称和表内国家自动匹配，仅处理商机，跳过线索、客户公司和联系人。无法唯一匹配时跳过。':'新增商机由系统自动生成编号，无需填写，已有客户会跳过。新版 27 列，前三列留空，签约期限仅在 Excel 中使用，类型按项目状态自动匹配。合作方所在城市、项目负责人及创建、修改信息仅供核对，不导入。兼容旧版 15、17、22、23、24、25 列。已有商机请切换到补录方式。每次最多 2000 条、5 MB。';
+  q('[data-instructions]').textContent=isMulti()?'按商机编号和项目名核对，编号留空时按项目名和国家唯一匹配。仅补录有导入凭证的商机。可一次补齐表中所有空白业务字段。负责人、签约期限和系统信息不回写。':isPartner()?'有编号时核对编号和项目名称。编号为空时按项目名称和表内国家自动匹配，仅处理商机，跳过线索、客户公司和联系人。无法唯一匹配时跳过。':'新增商机由系统自动生成编号，无需填写，已有客户会跳过。新版 27 列，前三列留空，签约期限仅在 Excel 中使用，类型按项目状态自动匹配。合作方所在城市、项目负责人及创建、修改信息仅供核对，不导入。兼容旧版 15、17、22、23、24、25 列。已有商机请切换到补录方式。每次最多 2000 条、5 MB。';
   q('[data-steps]').hidden=historyOnly;
-  q('[data-guide]').textContent=isMulti()?'只补空白，不覆盖已有内容。预览后核对每项改动，勾选确认再保存。':isPartner()?'选择原表 → 预览去重结果 → 勾选后确认补录。只补空白合作方。':'选择文件 → 检查预览 → 勾选后确认导入。预览不会写入数据。';
+  q('[data-guide]').textContent=isMulti()?'只补空白。原表留空后系统代填的「其他」和「需求待确认」也可补录。请核对明细后勾选确认。':isPartner()?'选择原表 → 预览去重结果 → 勾选后确认补录。只补空白合作方。':'选择文件 → 检查预览 → 勾选后确认导入。预览不会写入数据。';
   q('[data-waiting]').hidden=isPartner();q('[data-waiting]').style.display=isPartner()?'none':'';
   q('[data-waiting]').textContent='确认导入';
   q('[data-preview]').textContent=isPartner()?'自动去重并预览':'检查并预览';
@@ -137,7 +147,7 @@ export async function mountCustomerTableImport(root,{client,workspace,loadXlsx,o
     if(data.length>2000)throw Error('合计超过 2000 条，请按工作表分别补录');
    }
    matrix=data;
-   q('[data-mapping]').textContent='全部 '+book.SheetNames.length+' 张表 · '+matrix.length+' 行 · 跨表自动去重';
+   q('[data-mapping]').textContent='全部 '+book.SheetNames.length+' 张表 · '+matrix.length+' 行 · 跨表自动去重'+detected(matrix);
    status(isMulti()?'跨表核对，仅补空白字段。':'仅补录空白合作方，其他字段保持原值。');return;
   }
   let formula=()=>false,rows,sh;
@@ -152,7 +162,7 @@ export async function mountCustomerTableImport(root,{client,workspace,loadXlsx,o
   modeUI();
   if(isPartner()){
    const data=parseSheet(rows,sheetName,formula);
-   q('[data-mapping]').textContent='已识别 '+data.length+' 行 · 自动匹配已有商机';
+   q('[data-mapping]').textContent='已识别 '+data.length+' 行 · 自动匹配已有商机'+detected(data);
    matrix=data;
   }else{
    const leadColumn=rows[0]?.findIndex(h=>clean(h)==='线索编号');
@@ -186,7 +196,7 @@ export async function mountCustomerTableImport(root,{client,workspace,loadXlsx,o
    if(/\.(xlsx|xls)$/i.test(file.name)){
     status('文件已读取，正在加载 Excel 组件，网络较慢时会自动重试…');
     spreadsheet=await loadXlsx();
-    book=spreadsheet.read(bytes,{type:'array',cellDates:false,cellFormula:true});
+    book=spreadsheet.read(bytes,{type:'array',cellDates:false,cellFormula:true,cellNF:true});
     q('[data-sheet]').hidden=false;
     q('[data-sheet]').innerHTML=book.SheetNames.map(n=>'<option value="'+esc(n)+'">'+esc(n)+'</option>').join('')+(book.SheetNames.length>1?'<option value=":all:">补录 · 全部工作表</option>':'');
     q('[data-sheet]').onchange=()=>refreshMatrix(true);

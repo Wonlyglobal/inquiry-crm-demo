@@ -309,6 +309,7 @@ await db.exec(`alter table public.contacts add column updated_at timestamptz;
  insert into public.profiles(id,role) values('${designated}','marketing');
  insert into private.customer_table_import_grants(profile_id,reason) values('${designated}','模拟专用商机补录授权');`);
 await db.exec(migration('20261217113000_imported_opportunity_supplement'));
+await db.exec(migration('20261217120000_supplement_business_fields'));
 const supplement=async (items,hash=null)=>(await db.query("select public.supplement_imported_opportunities($1,$2,'demo.xlsx',$3,$4) p",
  [JSON.stringify(items),hash,sha,file.toString('base64')])).rows[0].p;
 const ref=(await db.query("select inquiry_no::text no from public.inquiries where title='旧版工程' and owner_id=$1",[target])).rows[0];
@@ -395,4 +396,58 @@ assert.deepEqual(linked,{name:'仅示例',city:'北京',full_name:'模拟联系�
 assert.equal((await peek(addContact)).status,'skip');
 assert.equal(await delivery(),notifications);
 console.log('Supplement preservation, shared archives, new contact and revoked risk passed');
+
+// Exercise the same authorized, evidence-bound planner with both contact paths.
+const expandedPayload=prepareTableImport([
+ ['公司名称','项目名称','国家/地区','来源渠道','需求摘要','联系人'],
+ ['补录示例甲','业务字段测试甲','中国','','',''],
+ ['补录示例乙','业务字段测试乙','中国','其他','需求待确认','测试联系人'],
+ ['补录示例丙','业务字段测试丙','中国','未映射渠道','已确认的需求','测试联系人']
+]).rows;
+const initialPlan=await preview(expandedPayload);
+assert.ok(initialPlan.rows.every(r=>r.status==='new'));
+const expandedCreated=await commit(expandedPayload,initialPlan.plan_hash);
+const inputFields={product_category:'装甲门',source:'exhibition',source_detail:'展会一\n展位二',
+ demand_summary:'方案一\n方案二',expected_close_date:'2028-02-29'};
+const supplementRows=expandedCreated.rows.map((r,i)=>({
+ sheet:'核对',no:String(r.inquiry_no),row_number:i+2,title:expandedPayload[i].title,company:expandedPayload[i].company,...inputFields
+}));
+Object.assign(supplementRows[0],{contact:'新增联系人',phone:'+1234567890'});
+const firstBusiness=await supplement(supplementRows);
+assert.deepEqual(firstBusiness.rows[0].changes,{...inputFields,contact:'新增联系人',phone:'+1234567890'});
+for(const r of firstBusiness.rows.slice(1)){
+ assert.deepEqual(r.changes,{product_category:'装甲门',expected_close_date:'2028-02-29'});
+ assert.ok(r.notes.source&&r.notes.demand_summary&&r.notes.source_detail);
+}
+for(const k of ['origin_channel','original_message','owner_id','primary_source','status','validity','raw']){
+ await assert.rejects(supplement([{...supplementRows[0],[k]:'bad'}]),/字段/);
+}
+const badFields=await peek({...supplementRows[0],source:'not-a-code',expected_close_date:'2027-02-29',demand_summary:'【类型：田里；项目状态：立项/设计】',product_category:'=bad'});
+for(const k of Object.keys(inputFields))assert.ok(badFields.notes[k],k);
+await assert.rejects(supplement([{...supplementRows[0],demand_summary:'a'.repeat(10001)}]),/字段/);
+const multiPlan=await supplement(supplementRows);
+await db.exec('set role crm_marketing_readonly');
+assert.ok((await supplement(supplementRows,multiPlan.plan_hash)).rows.every(r=>r.status==='filled'));
+assert.equal((await supplement(supplementRows,multiPlan.plan_hash)).reused,true);
+assert.ok((await supplement(supplementRows)).rows.every(r=>r.status==='skip'));
+await db.exec('reset role');
+const got=(await db.query("select source,origin_channel,product_category,expected_close_date::text,source_detail,demand_summary,original_message,status,validity from public.inquiries where inquiry_no=$1",[supplementRows[0].no])).rows[0];
+assert.deepEqual(got,{...inputFields,origin_channel:'exhibition',original_message:'需求待确认',status:'pending_assignment',validity:'pending'});
+const keepSource=(await db.query("select source,origin_channel,demand_summary from public.inquiries where inquiry_no=$1",[supplementRows[1].no])).rows[0];
+assert.deepEqual(keepSource,{source:'other',origin_channel:'other',demand_summary:'需求待确认'});
+assert.equal((await db.query('select count(*)::int n from private.import_fill_permits')).rows[0].n,0);
+assert.equal(await delivery(),notifications);
+console.log('Business fields: original receipt defaults, explicit values, multiline text, invalid dates, protected fields, delegated write and replay passed');
+const exported=(await db.query("select private.company_export_snapshot(array['opportunities','contacts','customers'],null,null) r")).rows[0].r;
+exported.opportunities=exported.opportunities.filter(i=>i.id===expandedCreated.rows[0].inquiry_id);
+exported.customers=exported.customers.filter(c=>c.id===exported.opportunities[0].company_id);
+exported.contacts=exported.contacts.filter(c=>c.id===exported.opportunities[0].contact_id);
+const filledBook=X.read(companyExportXlsx({records:exported,trace:'synthetic'},'customer'),{type:'array'});
+const filledMatrix=X.utils.sheet_to_json(filledBook.Sheets[filledBook.SheetNames[0]],{header:1,raw:false,defval:''});
+const {partnerRows}=await import('../assets/partner-import.mjs');
+const roundTrip=partnerRows(filledMatrix,'示例',undefined,true);
+assert.equal(roundTrip.length,1);
+for(const [k,v] of Object.entries(inputFields))assert.equal(roundTrip[0][k],v,k);
+assert.equal((await peek(roundTrip[0])).status,'skip');
+console.log('Fresh 27-column export and re-import of all five additional fields passed');
 await db.close();

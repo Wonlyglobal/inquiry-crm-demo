@@ -142,8 +142,8 @@
       #customer-import-workbench [data-actions]:not(:empty){display:grid;gap:12px;padding:12px 0}
       #customer-import-workbench [data-mode],#customer-import-workbench [data-sheet],#customer-import-workbench [data-file]{margin:6px 0 12px;max-width:100%}
       @media(max-width:700px){#customer-import-workbench .partner-counts,#customer-import-workbench .partner-list article{grid-template-columns:repeat(2,minmax(0,1fr))}}
-      #customer-import-workbench .fill-detail{grid-template-columns:1fr 1.25fr 1.25fr .85fr;align-items:start}
-      #customer-import-workbench .fill-detail ul{margin:5px 0 0;padding:0;list-style:none;line-height:1.6}
+      #customer-import-workbench .partner-list article.fill-detail{grid-template-columns:minmax(0,1fr) minmax(0,1.35fr) minmax(0,1.2fr) minmax(0,.85fr);align-items:start}
+      #customer-import-workbench .fill-detail ul{white-space:pre-wrap;margin:5px 0 0;padding:0;list-style:none;line-height:1.6}
       #customer-import-workbench .fill-detail li+li{margin-top:4px}
       #customer-import-workbench .fill-detail small{font-weight:600}
       #customer-import-workbench .partner-list button:focus-visible{outline:2px solid currentColor;outline-offset:2px}
@@ -2966,7 +2966,7 @@
       import {systemHeaders} from './assets/customer-template.mjs?v=20261217-leads27';
       import {customerTemplateXlsx} from './assets/company-export-workbook.mjs?v=20261217-leads27';
       import {projectNode,normalizeProjectColumns,bindProjectSelector} from './assets/project-nodes.mjs?v=20261216-nodes17';
-      import {mountCustomerTableImport,customerImportRequestAllowed} from "./assets/customer-table-import.mjs?v=20261217-fill";
+      import {mountCustomerTableImport,customerImportRequestAllowed} from "./assets/customer-table-import.mjs?v=20261217-business";
       import {emptyMemberWorkspace,allowedMemberRoles,memberCreateRequestAllowed,configureMemberRoles} from "./assets/member-account-access.mjs?v=20261203-members1";
 import {readAnswerStream} from './assets/grace-answer-stream.mjs';
 import {recoveryIntent,recoveryRedirect,cleanRecoveryUrl,observePasswordRecovery} from "./assets/password-recovery.mjs?v=20261116-recovery1";

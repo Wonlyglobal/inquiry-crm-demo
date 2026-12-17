@@ -201,12 +201,14 @@ for(const sales of [false,true]){
 assert.equal(await delivery(),baseline);
 console.log('Ordinary and sales imports: all 15 nodes and classic blank, snapshots and XLSX verified, no extra delivery');
 await actor(3);
+const priorSelfStart=await delivery();
 const selfImport=(status,filename='example.xlsx')=>db.query('select public.import_customer_opportunities($1,$2) r',[
  JSON.stringify([{...row('Example Project'),email:'',phone:'+123000001',project_status:status,title:'Self service project'}]),filename]);
 assert.equal((await selfImport('已签合同')).rows[0].r.created_count,1);
 assert.equal((await selfImport('未中标','example.csv')).rows[0].r.deduplicated_count,1);
 await assert.rejects(selfImport('未中标','example.xlsm'));
 assert.deepEqual((await db.query("select project_status from public.inquiries where title='Self service project'")).rows,[{project_status:'已签合同'}]);
+const priorSelfInsertEvents=(await delivery())-priorSelfStart;
 console.log('Self-service import: XLSX and CSV, no changes to duplicates');
 // Exercise the real stage guard and create RPC in the same isolated database.
 const stageGuard=migration('20260915120000_harden_outcome_approval_integrity').match(/create or replace function private\.enforce_inquiry_update_scope\(\)[\s\S]*?\n\$\$;/)[0];
@@ -491,6 +493,57 @@ console.log('Fresh 27-column export and re-import of all five additional fields 
  assert.equal((await save(legacy,(await check(legacy,target)).plan_hash,target)).rows[0].owner_id,target);
  assert.equal(await delivery(),notifications);
  console.log('Owner matching: authorization, collisions, invalid and manual choices, replay, audit, atomicity and legacy target passed');
+}
+
+{
+ await db.exec(migration('20261217150000_customer_signing_terms'));
+ const terms=['3个月','6个月','9个月','1年','2年'];
+ const samples=terms.map((signing_term,i)=>({...row('Term '+i),row_number:i+2,email:'',project_status:'分包中标',signing_term}));
+ const testRow=items=>JSON.stringify(items);
+ assert.equal((await preview([{...samples[0],signing_term:'99年'}])).rows[0].status,'error');
+ const batch=await commit(samples,(await preview(samples)).plan_hash);
+ assert.equal(batch.created_count,5);
+ const ids=batch.rows.map(r=>r.inquiry_id);
+ const named=[{...row('Assigned term'),email:'',project_owner:'乙',signing_term:'9个月'}];
+ const namedPlan=(await db.query('select public.preview_sales_customer_import($1,null) p',[testRow(named)])).rows[0].p;
+ const assigned=(await db.query('select public.commit_sales_customer_import($1,$2,$3,$4,$5,null) r',[testRow(named),'signed.xlsx',sha,file.toString('base64'),namedPlan.plan_hash])).rows[0].r;
+ assert.equal(assigned.created_count,1);
+ assert.equal((await db.query('select signing_term from public.inquiries where id=$1',[assigned.rows[0].inquiry_id])).rows[0].signing_term,'9个月');
+ await actor(3);
+ assert.equal(await delivery(),notifications);
+ const self=term=>db.query("select public.import_customer_opportunities($1,'self.xlsx') r",[testRow([{...row('Term Self'),email:'',phone:'+1230087781',title:'New Term Test',project_status:'已签合同',signing_term:term}])]);
+ assert.equal((await self('1年')).rows[0].r.created_count,1);
+ assert.equal((await self('2年')).rows[0].r.deduplicated_count,1);
+ assert.deepEqual((await db.query("select signing_term,project_status from public.inquiries where title='New Term Test'")).rows,[{signing_term:'1年',project_status:'已签合同'}]);
+ await actor(2);await db.exec("select set_config('test.uid','"+designated+"',false)");
+ const addition={...fill,signing_term:'9个月'};
+ const invalid=await peek({...addition,signing_term:'9年'});
+ assert.match(invalid.notes.signing_term,/签约期限/);
+ const conflict=await peek({...addition,company:'不同合作方'});
+ assert.equal(conflict.bucket,'conflict');
+ assert.deepEqual(conflict.changes,{});
+ const p=await supplement([addition]);
+ assert.equal(p.rows[0].changes.signing_term,'9个月',JSON.stringify(p.rows[0]));
+ await assert.rejects(supplement([{...addition,signing_term:'1年'}],p.plan_hash));
+ const result=await supplement([addition],p.plan_hash);
+ assert.equal(result.rows[0].status,'filled');
+ assert.match((await peek({...addition,signing_term:'2年'})).notes.signing_term,/保留/);
+ const snap=(await db.query("select private.company_export_snapshot(array['opportunities','contacts','customers'],null,null) r")).rows[0].r;
+ snap.opportunities=snap.opportunities.filter(item=>ids.includes(item.id)||String(item.inquiry_no)===ref.no);
+ assert.equal(snap.opportunities.length,6);
+ snap.customers=snap.customers.filter(c=>snap.opportunities.some(i=>i.company_id===c.id));
+ snap.contacts=snap.contacts.filter(c=>snap.opportunities.some(i=>i.contact_id===c.id));
+ const workbook=X.read(companyExportXlsx({records:snap,trace:'fixture'},'customer'),{type:'array'});
+ const matrix=X.utils.sheet_to_json(workbook.Sheets[workbook.SheetNames[0]],{header:1,defval:'',raw:false});
+ assert.equal(matrix[0].length,27);
+ for(const [n,item] of batch.rows.entries()){
+  const r=matrix.find(line=>line[0]==='#'+String(item.inquiry_no).padStart(6,'0'));
+  assert.deepEqual(r.slice(16,19),['田里','分包中标',terms[n]]);
+ }
+ assert.equal(matrix.find(line=>line[0]==='#'+ref.no.padStart(6,'0'))[18],'9个月');
+ // The test trigger observes every self-service INSERT, including before this migration.
+ assert.equal((await delivery())-notifications,priorSelfInsertEvents);
+ console.log('Signing term: five choices, creation, sales, self, duplicate, protected fill, original receipt, snapshot, XLSX round trip passed');
 }
 
 await db.close();

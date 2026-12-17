@@ -2994,10 +2994,10 @@
     </script>
     <script type="module">
       import {inquiryOwnerName} from "./assets/inquiry-external-owner.mjs?v=20261207-external1";
-      import {systemHeaders} from './assets/customer-template.mjs?v=20261217-leads27';
-      import {customerTemplateXlsx} from './assets/company-export-workbook.mjs?v=20261217-leads27';
+      import {systemHeaders,signingTerms} from './assets/customer-template.mjs?v=20261217-terms';
+      import {customerTemplateXlsx} from './assets/company-export-workbook.mjs?v=20261217-terms';
       import {projectNode,normalizeProjectColumns,bindProjectSelector} from './assets/project-nodes.mjs?v=20261216-nodes17';
-      import {mountCustomerTableImport,customerImportRequestAllowed} from "./assets/customer-table-import.mjs?v=20261217-modes";
+      import {mountCustomerTableImport,customerImportRequestAllowed} from "./assets/customer-table-import.mjs?v=20261217-terms";
       import {emptyMemberWorkspace,allowedMemberRoles,memberCreateRequestAllowed,configureMemberRoles} from "./assets/member-account-access.mjs?v=20261203-members1";
 import {readAnswerStream} from './assets/grace-answer-stream.mjs';
 import {recoveryIntent,recoveryRedirect,cleanRecoveryUrl,observePasswordRecovery} from "./assets/password-recovery.mjs?v=20261116-recovery1";
@@ -3545,7 +3545,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         $("#app").classList.remove("hidden");
         $("#ai-assistant-open").classList.remove("hidden");
         $("#user-name").textContent = profile.full_name;
-        void import('./assets/company-export-ui.mjs?v=20261217-leads27').then(({mountCompanyExportButton})=>mountCompanyExportButton({client:supabase,anchor:$('#customer-import'),openModal:openDashboardModal,escapeHtml:esc,saveFile:(filename,text)=>{const url=URL.createObjectURL(new Blob([text],{type:filename.endsWith('.xlsx')?'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet':'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}})).catch(()=>{});
+        void import('./assets/company-export-ui.mjs?v=20261217-terms').then(({mountCompanyExportButton})=>mountCompanyExportButton({client:supabase,anchor:$('#customer-import'),openModal:openDashboardModal,escapeHtml:esc,saveFile:(filename,text)=>{const url=URL.createObjectURL(new Blob([text],{type:filename.endsWith('.xlsx')?'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet':'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}})).catch(()=>{});
         $("#user-role").textContent = (profile.job_title || roleNames[profile.role] || profile.role) + (crmReadOnly ? " · 市场部只读" : "");
         applyReadOnlyControls();
         setMemberAvatar($("#avatar"), profile, "王");
@@ -5301,7 +5301,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
           };
         }
       }
-      const customerImportKeys={"类型":"project_type","项目状态":"project_status","客户邮箱（选填）":"email","工程 / 项目名称（商机标题）":"title","工程名称":"title","项目名称":"title","工程项目名称":"title","合作方":"company","客户名称":"company","国家":"country","邮箱":"email","来源":"source","需求简述":"demand","获取日期":"acquired_on","acquired_on":"acquired_on","公司名称":"company","company":"company","客户类型":"company_type","公司类型":"company_type","company_type":"company_type","联系人":"contact","contact":"contact","客户邮箱":"email","email":"email","电话":"phone","phone":"phone","WhatsApp":"whatsapp","whatsapp":"whatsapp","国家/地区":"country","country":"country","来源渠道":"source","source":"source","渠道明细":"source_detail","source_detail":"source_detail","需求摘要":"demand","demand":"demand","产品品类":"product","product":"product","数量":"quantity","quantity":"quantity","商机标题":"title","title":"title","预计金额":"estimated_value","estimated_value":"estimated_value","币种":"currency","currency":"currency","预计采购日期":"expected_purchase_date","expected_purchase_date":"expected_purchase_date"};
+      const customerImportKeys={"签约期限":"signing_term","类型":"project_type","项目状态":"project_status","客户邮箱（选填）":"email","工程 / 项目名称（商机标题）":"title","工程名称":"title","项目名称":"title","工程项目名称":"title","合作方":"company","客户名称":"company","国家":"country","邮箱":"email","来源":"source","需求简述":"demand","获取日期":"acquired_on","acquired_on":"acquired_on","公司名称":"company","company":"company","客户类型":"company_type","公司类型":"company_type","company_type":"company_type","联系人":"contact","contact":"contact","客户邮箱":"email","email":"email","电话":"phone","phone":"phone","WhatsApp":"whatsapp","whatsapp":"whatsapp","国家/地区":"country","country":"country","来源渠道":"source","source":"source","渠道明细":"source_detail","source_detail":"source_detail","需求摘要":"demand","demand":"demand","产品品类":"product","product":"product","数量":"quantity","quantity":"quantity","商机标题":"title","title":"title","预计金额":"estimated_value","estimated_value":"estimated_value","币种":"currency","currency":"currency","预计采购日期":"expected_purchase_date","expected_purchase_date":"expected_purchase_date"};
       function parseCustomerCsv(text){
         const rows=[];let row=[],cell="",quoted=false;
         for(let i=0;i<text.length;i+=1){const char=text[i],next=text[i+1];if(char==='"'&&quoted&&next==='"'){cell+='"';i+=1}else if(char==='"'){quoted=!quoted}else if(char===','&&!quoted){row.push(cell.trim());cell=""}else if((char==='\n'||char==='\r')&&!quoted){if(char==='\r'&&next==='\n')i+=1;row.push(cell.trim());if(row.some(Boolean))rows.push(row);row=[];cell=""}else cell+=char}
@@ -5346,6 +5346,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
           }
           if(!input.length)throw Error("文件没有可导入的数据行");
           for(const item of input){
+            if(item.signing_term&&!signingTerms.includes(item.signing_term))throw Error("第 "+item.row_number+" 行签约期限请选择"+signingTerms.join("、"));
             const issue=normalizeProjectColumns(item);
             if(issue)throw Error("第 "+item.row_number+" 行 "+issue);
             if(projectNode(item.title))throw Error("第 "+item.row_number+" 行项目名称填成了进度，请将进度放入项目状态");

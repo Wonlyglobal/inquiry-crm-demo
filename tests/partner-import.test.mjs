@@ -44,7 +44,7 @@ test('existing opportunity fill reads the 27-column template by name, only oppor
  const rows=['商机','客户公司','线索','联系人'].map(kind=>customerHeaders.map(h=>h==='记录类型'?kind:values[h]??''));
  assert.deepEqual(partnerRows([customerHeaders,...rows],'表一',undefined,true),[{
   sheet:'表一',row_number:2,no:'#000123',title:'一期',company:'甲公司',city:'上海',contact:'甲',country:'',phone:'+86123456789',
-  whatsapp:'001234567',email:'a@example.test',estimated_amount:'1200.00',currency:'USD',quantity:'0',project_status:'已中标',
+  whatsapp:'001234567',email:'a@example.test',estimated_amount:'1200.00',currency:'USD',quantity:'0',project_status:'已中标',signing_term:'1年',
   product_category:'钢门',expected_close_date:'2028-02-29',source:'exhibition',source_detail:'区域展',demand_summary:'门锁\n新型号'}]);
 });
 test('fill permits partial templates, rejects duplicate and formula columns, keeps prior mode separate',()=>{
@@ -77,4 +77,15 @@ test('supplement recognizes partial sheets, preserves formatted dates and never 
  assert.equal(partnerRows(sheet,'示例',undefined,true,()=>({y:2028,m:2,d:29}))[0].expected_close_date,'2028-02-29');
  const csv=importResultCsv([{kind:'partner',multi:true,row:items[0],changes:items[0],notes:{},status:'filled'}]);
  for(const s of ['产品品类 防盗门','预计采购日期 2027-01-02','来源渠道 销售自主开发','渠道明细 现场','需求摘要 跟进'])assert.ok(csv.includes(s));
+});
+
+test('existing opportunity normalizes legacy status and validates its type without assigning a type independently',()=>{
+ const h=['项目名称','类型','项目状态','签约期限'];
+ const check=(type,status)=>partnerRows([h,['示例',type,status,'9个月']],'表',undefined,true)[0];
+ const r=check('田里','分包已中标');
+ assert.equal(r.project_status,'分包中标');
+ assert.equal(r.signing_term,'9个月');
+ assert.throws(()=>check('碗里','分包已中标'),/类型与项目状态不符/);
+ assert.throws(()=>check('锅里',''),/补充项目状态/);
+ assert.throws(()=>partnerRows([h,['示例','','','1年']],'表',(r,c)=>c===3,true),/公式/);
 });

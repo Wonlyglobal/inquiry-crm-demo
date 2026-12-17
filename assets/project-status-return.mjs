@@ -1,5 +1,5 @@
 import {mountWorkbookPicker} from './workbook-picker.mjs';
-import {customerHeaders,previousHeaders,inputHeaders,originalHeaders} from './customer-template.mjs?v=20261216-city23';
+import {cityHeaders,termHeaders,customerHeaders,previousHeaders,inputHeaders,originalHeaders} from './customer-template.mjs?v=20261217-number25';
 import {projectNode} from './project-nodes.mjs?v=20261216-nodes17';
 
 const text = x => String(x ?? '').replace(/\r\n?/g,'\n').trim();
@@ -12,15 +12,15 @@ export async function identity(row) {
 }
 export async function readReturns(X,bytes) {
  const book=X.read(bytes,{type:'array',cellFormula:true,cellDates:false,sheetRows:501});
- if(book.SheetNames.length!==1)throw Error('请使用一张工作表的原始 17、22 或 23 列 Excel');
+ if(book.SheetNames.length!==1)throw Error('请使用一张工作表的原始 17、22、23、24 或 25 列 Excel');
  const s=book.Sheets[book.SheetNames[0]];
  const rect=X.utils.decode_range(s['!fullref']||s['!ref']||'A1');
- const formats=[inputHeaders,originalHeaders,previousHeaders,customerHeaders].filter(h=>h.length===rect.e.c+1);
- if(rect.e.r>498||!formats.length||rect.s.r||rect.s.c)throw Error('需要原表 17、22 或 23 列，最多 498 条商机');
+ const formats=[inputHeaders,originalHeaders,previousHeaders,cityHeaders,termHeaders,customerHeaders].filter(h=>h.length===rect.e.c+1);
+ if(rect.e.r>498||!formats.length||rect.s.r||rect.s.c)throw Error('需要原表 17、22、23、24 或 25 列，最多 498 条商机');
  if(Object.values(s).some(c=>c?.f||c?.F||c?.t==='e'))throw Error('请先移除公式和错误值，保留原表数据');
  const [head,...rows]=X.utils.sheet_to_json(s,{header:1,range:0,defval:'',raw:true,blankrows:true});
  const headers=formats.find(keys=>keys.every((key,j)=>text(head?.[j])===key));
- if(!headers)throw Error('表头或列顺序不符，请使用原始 17、22 或 23 列文件');
+ if(!headers)throw Error('表头或列顺序不符，请使用原始 17、22、23、24 或 25 列文件');
  const items=[],lines=[];
  // Restore A:Q of the old file before hashing. Never include system data.
  const order=inputHeaders.map(key=>headers.indexOf(key));
@@ -38,7 +38,7 @@ export async function readReturns(X,bytes) {
 export function mountReturns(root,{client,loadXlsx,afterSave}){
  root.innerHTML=`<div style="display:grid;grid-template-columns:minmax(0,1fr);gap:14px;padding:18px;border:1px solid #dce5df;border-radius:16px;background:white">
  <strong>仅补填项目状态</strong>
- <span>支持本次 498 条总表或按业务员拆分的原表。只填「项目状态」（新版 O 列，旧版 N 或 Q 列），类型自动匹配。请保留其他业务字段原值。兼容 17、22、23 列，城市和系统信息不回写。</span>
+ <span>支持本次 498 条总表或按业务员拆分的原表。只填「项目状态」（新版 P 列，旧版按表头定位），类型自动匹配。请保留其他业务字段原值。兼容 17、22、23、24、25 列，编号、城市、签约期限和系统信息不回写。</span>
  <input type="file" accept=".xlsx">
  <p class="hint">仅处理本次 360 条清单中状态仍为空的商机。不会新建商机、变更阶段、有效性或负责人，也不会发通知。</p>
  <div role="status" aria-live="polite">选择文件后自动核对，确认前不会写入。</div>
@@ -46,7 +46,7 @@ export function mountReturns(root,{client,loadXlsx,afterSave}){
  </div>`;
  const file=root.querySelector('input'),msg=root.querySelector('[role=status]'),box=root.querySelector('[data-results]'),btn=document.createElement('button');
  btn.className='primary';btn.type='button';
- mountWorkbookPicker(file,'17、22 或 23 列 Excel 原表','XLSX');
+ mountWorkbookPicker(file,'17、22、23、24 或 25 列 Excel 原表','XLSX');
  let pending;
  const resetButton=()=>{btn.disabled=true;btn.textContent='确认补填项目状态';};
  resetButton();box.before(btn);

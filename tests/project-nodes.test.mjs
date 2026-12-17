@@ -1,3 +1,4 @@
+import {partnerRows,hasPartnerNumbers} from '../assets/partner-import.mjs';
 import {systemHeaders,inputHeaders,originalHeaders} from '../assets/customer-template.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -14,17 +15,22 @@ test('all nodes, ambiguous statuses and legacy terms',()=>{
  assert.equal(projectNode('分包已中标').number,3);
  for(const x of ['已报价','收到询盘','已收质保金','合同签订中','received','won','尚未中标的项目'])assert.equal(projectNode(x),null);
 });
-test('23 columns round trip through actual xlsx and import parser',()=>{
- const source={trace:'synthetic',records:{customers:[{id:'c',name:'测试公司',city:'金华'}],contacts:[{id:'p',company_id:'c',email:'test@example.com',phone:'00123',whatsapp:'+123',full_name:'测试'}],opportunities:milestones.map((title,i)=>({id:String(i),company_id:'c',contact_id:'p',title,project_name:'工程'+i,target_country:'中国',status:'received',source:'outbound',source_detail:'展会资料',quantity:'20套',product_category:'门',demand_summary:'需求记录',estimated_amount:0,currency:'CNY',expected_close_date:'2026-12-20'}))}};
+test('25 columns round trip through actual xlsx and import parser',()=>{
+ const source={trace:'synthetic',records:{customers:[{id:'c',name:'测试公司',city:'金华'}],contacts:[{id:'p',company_id:'c',email:'test@example.com',phone:'00123',whatsapp:'+123',full_name:'测试'}],opportunities:milestones.map((title,i)=>({id:String(i),inquiry_no:1818+i,company_id:'c',contact_id:'p',title,project_name:'工程'+i,target_country:'中国',status:'received',source:'outbound',source_detail:'展会资料',quantity:'20套',product_category:'门',demand_summary:'需求记录',estimated_amount:0,currency:'CNY',expected_close_date:'2026-12-20'}))}};
  const book=X.read(companyExportXlsx(source,'customer'),{type:'array'});
  const matrix=X.utils.sheet_to_json(book.Sheets[book.SheetNames[0]],{header:1,defval:''});
  const blank=X.read(customerTemplateXlsx(),{type:'array'});
  const template=X.utils.sheet_to_json(blank.Sheets[blank.SheetNames[0]],{header:1});
  assert.deepEqual(template,[matrix[0]]);
- assert.deepEqual(matrix[0],['公司名称','合作方所在城市','工程 / 项目名称（商机标题）','联系人','客户邮箱（选填）','电话','WhatsApp','国家/地区','产品品类','数量','预计金额','币种','预计采购日期','类型','项目状态','项目负责人','创建人','创建时间','修改人','修改时间','来源渠道','渠道明细','需求摘要']);
+ assert.deepEqual(matrix[0],['商机编号','公司名称','合作方所在城市','工程 / 项目名称（商机标题）','联系人','客户邮箱（选填）','电话','WhatsApp','国家/地区','产品品类','数量','预计金额','币种','预计采购日期','类型','项目状态','签约期限','项目负责人','创建人','创建时间','修改人','修改时间','来源渠道','渠道明细','需求摘要']);
  for(const file of ['index.html','grace.html'])assert.match(readFileSync(file,'utf8'),/new Blob\(\[customerTemplateXlsx\(\)\]/);
  assert.equal(matrix.length,16);
- assert.deepEqual(matrix[1].map(String),['测试公司','金华','工程0','测试','test@example.com','00123','+123','中国','门','20套','0','CNY','2026-12-20','田里','立项/设计','','','','','','outbound','展会资料','需求记录']);
+ assert.deepEqual(matrix[1].map(String),['#001818','测试公司','金华','工程0','测试','test@example.com','00123','+123','中国','门','20套','0','CNY','2026-12-20','田里','立项/设计','','','','','','','outbound','展会资料','需求记录']);
+ assert.equal(hasPartnerNumbers(matrix),true);
+ const partners=partnerRows(matrix);
+ assert.equal(partners[0].no,'#001818');
+ assert.equal(partners[0].title,'工程0');
+ assert.equal(partners[0].country,'中国');
  const out=prepareTableImport(matrix);assert.deepEqual(out.errors,[]);assert.deepEqual(out.warnings,[]);
  out.rows.forEach((r,i)=>{const f=projectFields(r);assert.equal(f.node.number,i+1);assert.equal(f.demand,'需求记录');assert.equal(f.title,'工程'+i);assert.equal(f.node.type,r.raw.类型)});
  assert.equal(workbookTables(source)[0].rows[0][8],'田里');
@@ -47,14 +53,15 @@ test('missing, conflicting and unknown fields do not manufacture milestones',()=
  assert.equal(projectFields({status:'won',title:'普通工程',demand_summary:'已签合同'}).node,null);
  assert.equal(projectFields({project_status:'未中标',title:'总包已中标'}).node.type,'锅里');
 });
-test('both self-service forms parse the same 23, 17 and 15 columns',()=>{
+test('both self-service forms parse the same 25, 17 and 15 columns',()=>{
  const book=X.read(customerTemplateXlsx(),{type:'array'});
  const [headers]=X.utils.sheet_to_json(book.Sheets[book.SheetNames[0]],{header:1});
  const cells=['客户','联系人','','00123','','中国','outbound','','产品需求','门','1','工程','25.50','CNY','2026-12-20','锅里','未中标'];
  for(const file of ['index.html','grace.html']){
   const html=readFileSync(file,'utf8');
   const parse=new Function("systemHeaders",html.slice(html.indexOf('      const customerImportKeys='),html.indexOf('      function downloadCustomerImportTemplate'))+'; return mapCustomerImportRows;')(systemHeaders);
-  const [record]=parse([headers,headers.map(h=>cells[originalHeaders.indexOf(h)]??'不要写入')]);
+  assert.throws(()=>parse([headers,['#001818']]),/已有编号/);
+  const [record]=parse([headers,headers.map(h=>h==="商机编号"?"":cells[originalHeaders.indexOf(h)]??'不要写入')]);
   assert.deepEqual([record],parse([inputHeaders,cells]));
   assert.equal(record.project_type,'锅里');assert.equal(record.project_status,'未中标');
   assert.equal(record.title,'工程');assert.equal(record.company,'客户');
@@ -97,12 +104,12 @@ test('actual XLSX audit names and Beijing times are distinct, never mapped or gu
  const records={opportunities:[{...base,id:'1','负责业务员姓名':'甲','记录人姓名':'乙','修改人姓名':'丙',created_at:'2026-12-15T16:01:02Z',updated_at:'2026-12-16T02:04:05+00:00'},{...base,id:'2','外部负责人姓名':'丁'}]};
  const b=X.read(companyExportXlsx({records,trace:'test'},'customer'),{type:'array'});
  const matrix=X.utils.sheet_to_json(b.Sheets[b.SheetNames[0]],{header:1,raw:false,defval:''});
- assert.deepEqual(matrix[1].slice(15,20),['甲','乙','2026-12-16 00:01:02','丙','2026-12-16 10:04:05']);
- assert.deepEqual(matrix[2].slice(15,20),['丁','','','','']);
+ assert.deepEqual(matrix[1].slice(17,22),['甲','乙','2026-12-16 00:01:02','丙','2026-12-16 10:04:05']);
+ assert.deepEqual(matrix[2].slice(17,22),['丁','','','','']);
  const old=matrix.map(r=>inputHeaders.map(h=>r[matrix[0].indexOf(h)]));
  assert.deepEqual(prepareTableImport(matrix),prepareTableImport(old));
  const mapping=detectImportMapping(matrix[0]);
- mapping.fill('company',15,20);
+ matrix[0].forEach((h,i)=>{if(systemHeaders.includes(h))mapping[i]='company'});
  assert.deepEqual(prepareTableImport(matrix,mapping),prepareTableImport(old));
 });
 test('customer grid has a blue header and one pale green fill including amounts and timestamps',()=>{
@@ -114,20 +121,29 @@ test('customer grid has a blue header and one pale green fill including amounts 
   for(const row of [2,3])assert.equal(sheet[col+row].s.fgColor.rgb,'E1F3E7');
  }
 });
-test('fixed-height customer layout retains full notes, text identifiers and all 23 columns',()=>{
+test('fixed-height customer layout retains full notes, text identifiers and all 25 columns',()=>{
  const notes='原始文字\n'+'较长的客户需求'.repeat(80);
  const data={trace:'local',records:{opportunities:[{id:'x',company:'示例',phone:'00123456',estimated_amount:12,source_detail:notes},{id:'y',company:'其他'}]}};
  const bytes=companyExportXlsx(data,'customer');
  const sheet=X.read(bytes,{type:'array',cellStyles:true}).Sheets['CRM客户导入模板'];
- assert.equal(sheet.V2.v,notes);
- assert.equal(sheet.F2.v,'00123456');
- assert.equal(sheet.K2.v,12);
- assert.equal(sheet['!ref'],'A1:W3');
+ assert.equal(sheet.X2.v,notes);
+ assert.equal(sheet.G2.v,'00123456');
+ assert.equal(sheet.L2.v,12);
+ assert.equal(sheet['!ref'],'A1:Y3');
  const xml=new TextDecoder().decode(bytes);
  assert.equal(xml.match(/ht="22" customHeight="1"/g)?.length,2);
- assert.match(xml,/xSplit="3" ySplit="1"/);
- assert.match(xml,/autoFilter ref="A1:W3"/);
+ assert.match(xml,/xSplit="4" ySplit="1"/);
+ assert.match(xml,/autoFilter ref="A1:Y3"/);
  assert.match(xml,/borderId="1".*applyBorder="1"/);
- assert.match(xml,/sqref="O2:O1048576"/);
+ assert.match(xml,/sqref="Q2:Q1048576"/);
+ assert.match(xml,/3个月,6个月,9个月,1年,2年/);
+ assert.match(xml,/sqref="P2:P1048576"/);
  assert.match(new TextDecoder().decode(customerTemplateXlsx()),/defaultRowHeight="22"/);
+});
+
+test('only an exported opportunity may supply the first column, never a UUID or lead number',()=>{
+ const records={opportunities:[{id:'uuid1',inquiry_no:'1234567'},{id:'uuid2'}],leads:[{id:'l1',inquiry_no:25}],contacts:[{id:'p'}],customers:[{id:'c'}]};
+ const table=workbookTables({records,trace:'example'},'customer')[0];
+ assert.deepEqual(table.rows.map(r=>r[0]),['#1234567','','','','']);
+ assert.equal(hasPartnerNumbers([table.headers,...table.rows.slice(1)]),false);
 });

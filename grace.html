@@ -190,7 +190,8 @@
       #import-recycle-form label{display:grid;gap:6px;font-size:13px;font-weight:650;min-width:0}
       #import-recycle-form .input{box-sizing:border-box;min-width:0;width:100%;min-height:42px;font-size:14px}
       #customer-import-workbench #import-recycle-form select{padding:9px 38px 9px 12px;border-radius:12px}
-      #import-recycle-form :is([data-other-reason],button,[role=status]){grid-column:1/-1}
+      #import-recycle-form :is([data-other-reason],[data-matches],button,[role=status]){grid-column:1/-1}
+      #import-recycle-form label[hidden]{display:none}
       #import-recycle-form button{justify-self:start}
       #customer-import-workbench #import-recycle-form [role=status]{margin:0;overflow-wrap:anywhere}
       #import-recycle-form [role=status]:empty{display:none}
@@ -2938,10 +2939,10 @@
     </script>
     <script type="module">
       import {inquiryOwnerName} from "./assets/inquiry-external-owner.mjs?v=20261207-external1";
-      import {systemHeaders} from './assets/customer-template.mjs?v=20261216-city23';
-      import {customerTemplateXlsx} from './assets/company-export-workbook.mjs?v=20261216-classic23';
+      import {systemHeaders} from './assets/customer-template.mjs?v=20261217-number25';
+      import {customerTemplateXlsx} from './assets/company-export-workbook.mjs?v=20261217-number25';
       import {projectNode,normalizeProjectColumns,bindProjectSelector} from './assets/project-nodes.mjs?v=20261216-nodes17';
-      import {mountCustomerTableImport,customerImportRequestAllowed} from "./assets/customer-table-import.mjs?v=20261216-autoid1";
+      import {mountCustomerTableImport,customerImportRequestAllowed} from "./assets/customer-table-import.mjs?v=20261217-number25";
       import {emptyMemberWorkspace,allowedMemberRoles,memberCreateRequestAllowed,configureMemberRoles} from "./assets/member-account-access.mjs?v=20261203-members1";
 import {readAnswerStream} from './assets/grace-answer-stream.mjs';
 import {recoveryIntent,recoveryRedirect,cleanRecoveryUrl,observePasswordRecovery} from "./assets/password-recovery.mjs?v=20261116-recovery1";
@@ -3476,7 +3477,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         $("#app").classList.remove("hidden");
         $("#ai-assistant-open").classList.remove("hidden");
         $("#user-name").textContent = profile.full_name;
-        void import('./assets/company-export-ui.mjs?v=20261216-classic23').then(({mountCompanyExportButton})=>mountCompanyExportButton({client:supabase,anchor:$('#customer-import'),openModal:openDashboardModal,escapeHtml:esc,saveFile:(filename,text)=>{const url=URL.createObjectURL(new Blob([text],{type:filename.endsWith('.xlsx')?'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet':'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}})).catch(()=>{});
+        void import('./assets/company-export-ui.mjs?v=20261217-number25').then(({mountCompanyExportButton})=>mountCompanyExportButton({client:supabase,anchor:$('#customer-import'),openModal:openDashboardModal,escapeHtml:esc,saveFile:(filename,text)=>{const url=URL.createObjectURL(new Blob([text],{type:filename.endsWith('.xlsx')?'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet':'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}})).catch(()=>{});
         $("#user-role").textContent = (profile.job_title || roleNames[profile.role] || profile.role) + (crmReadOnly ? " · 市场部只读" : "");
         applyReadOnlyControls();
         setMemberAvatar($("#avatar"), profile, "王");
@@ -5113,7 +5114,8 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         panel.className="import-history-card";
         panel.innerHTML=`<summary>误录处理 · 移入回收站</summary>
           <p>仅限表格导入的商机，包含所有业务员。保留客户档案与跟进记录，可由老板恢复。</p>
-          <form id="import-recycle-form"><label>商机编号<input class="input" name="number" placeholder="例如 #001818" required pattern="#?[0-9]{1,15}"></label>
+          <form id="import-recycle-form"><label>项目全名或商机编号<input class="input" name="number" placeholder="粘贴项目全名，或输入 #001818" required maxlength="500"></label>
+          <label data-matches hidden>多条匹配 · 请选择一条<select class="input" name="match"></select></label>
           <label>移入原因<select class="input" name="why" required>
             <option value="" disabled selected>请选择移入原因</option>
             <option>同一商机重复导入</option>
@@ -5137,19 +5139,41 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         };
         choice.onchange=syncReason;
         syncReason();
+        const query=form.elements.namedItem("number"),match=form.elements.namedItem("match");
+        const clearMatches=()=>{match.replaceChildren();match.parentElement.hidden=true;status.textContent=""};
+        query.oninput=clearMatches;
         form.onsubmit=async event=>{
           event.preventDefault();
           if(button.disabled)return;
-          const fields=new FormData(form),number=Number(fields.get("number").replace(/^#/,""));
-          if(!Number.isSafeInteger(number)||number<1){status.textContent="请检查商机编号";return}
+          const key=query.value.trim();
+          if(!key){status.textContent="请输入项目全名或商机编号";return}
+          const byNo=/^#?[0-9]{1,15}$/.test(key);
+          let number=byNo?Number(key):null;
           if(!choice.value){status.textContent="请选择移入原因";return}
           const reason=choice.value==="other"?other.value.trim():choice.value;
           if(reason.length<8||reason.length>1000){status.textContent="请填写 8 至 1000 个字的具体原因";return}
-          button.disabled=true;
+          button.disabled=query.disabled=match.disabled=choice.disabled=other.disabled=true;
           try{
             status.textContent="正在核对商机…";
-            const {data:item,error}=await supabase.from("inquiries").select("id,inquiry_no,title,project_name,updated_at").eq("inquiry_no",number).is("archived_at",null).maybeSingle();
-            if(error||!item){status.textContent="未找到可操作的商机，请核对编号或刷新后重试";return}
+            const lookup=field=>supabase.from("inquiries").select("id,inquiry_no,title,project_name,updated_at,target_country")
+              .is("archived_at",null).is("merged_into_id",null).eq("data_environment","production").eq("is_test_data",false)
+              .eq(field,field==="inquiry_no"?number:key).order("inquiry_no").limit(51);
+            const fields=byNo?["inquiry_no"]:["project_name","title"];
+            if(byNo&&!key.startsWith("#"))fields.push("project_name","title");
+            const replies=await Promise.all(fields.map(lookup));
+            if(query.value.trim()!==key)return;
+            if(replies.some(r=>r.error))throw Error("查询失败，请重试");
+            if(replies.some(r=>r.data.length>50)){status.textContent="同名结果过多，请用商机编号核对";return}
+            const rows=[...new Map(replies.flatMap(r=>r.data).filter(r=>(byNo&&Number(r.inquiry_no)===number)||(r.project_name?.trim()||r.title)===key).map(r=>[r.id,r])).values()];
+            if(!rows.length){clearMatches();status.textContent="未找到商机，请核对项目全名或编号";return}
+            const item=match.value?rows.find(r=>r.id===match.value):rows.length===1?rows[0]:null;
+            if(!item){
+              match.replaceChildren(new Option("请选择要核对的商机",""));
+              for(const r of rows)match.add(new Option("#"+r.inquiry_no+" · "+(r.target_country||"未填国家")+" · 更新 "+r.updated_at.slice(0,10)+" · "+(r.project_name||r.title),r.id));
+              match.parentElement.hidden=false;status.textContent="请选择一条，再点击核对商机";match.disabled=false;match.focus();return;
+            }
+            number=Number(item.inquiry_no);
+            if(!Number.isSafeInteger(number)||number<1)throw Error("商机编号异常，未归档");
             if(owner){
               // The existing owner RPC covers all inquiries. Only offer this shortcut for evidenced imports.
               const proof=await supabase.from("audit_logs").select("after_data").eq("entity_type","inquiry")
@@ -5159,7 +5183,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
                 status.textContent="未核实表格导入凭证，未归档";return;
               }
             }
-            const label="#"+String(item.inquiry_no).padStart(6,"0")+" · "+(item.project_name||item.title||"未命名");
+            const label="#"+String(item.inquiry_no).padStart(6,"0")+" · "+(item.project_name||item.title||"未命名")+(item.target_country?" · "+item.target_country:"");
             if(!await appConfirm(`将 ${label} 移入回收站？\n原因：${reason}\n操作将保留审计记录，可由老板恢复。`,{title:"核对导入商机",confirmText:"移入回收站"})){status.textContent="已取消";return}
             if(owner){
               const check=await supabase.from("inquiries").select("id").eq("id",item.id).eq("inquiry_no",number)
@@ -5173,10 +5197,10 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
               ? await supabase.rpc("archive_inquiry",{target_inquiry_id:item.id,archive_reason:reason})
               : await supabase.rpc("archive_imported_opportunity",{target_id:item.id,expected_number:number,expected_update:item.updated_at,reason});
             if(result.error)throw result.error;
-            form.reset();syncReason();status.textContent=label+" 已移入回收站";
+            form.reset();clearMatches();syncReason();status.textContent=label+" 已移入回收站";
             if(activeModuleView==="customers")loadModule("customers");
           }catch(err){status.textContent=err.message||"请刷新核对商机状态"}
-          finally{button.disabled=false}
+          finally{button.disabled=query.disabled=match.disabled=choice.disabled=false;other.disabled=choice.value!=="other"}
         };
       }
       async function openCustomerTableImporter(historyOnly=false){
@@ -5196,7 +5220,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
           button.onclick=async()=>{
             button.disabled=true;
             try{
-              const {mountReturns}=await import("./assets/project-status-return.mjs?v=20261216-city23");
+              const {mountReturns}=await import("./assets/project-status-return.mjs?v=20261217-number25");
               if(!root.isConnected)return;
               openDashboardModal("补填项目状态",'<div id="project-return-panel"></div>');
               mountReturns($("#project-return-panel"),{client:supabase,loadXlsx:loadCustomerImportXlsx,
@@ -5214,6 +5238,8 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         return mapCustomerImportRows(rows);
       }
       function mapCustomerImportRows(rows){
+        const idColumn=rows[0].findIndex(h=>String(h).trim()==="商机编号");
+        if(idColumn>=0&&rows.slice(1).some(row=>String(row[idColumn]??"").trim()))throw Error("新增商机请使用空白模板。已有编号的记录请勿重复新增。");
         const keep=rows[0].map(h=>!systemHeaders.includes(String(h).trim()));
         rows=rows.map(row=>row.filter((_,i)=>keep[i]));
         const headers=rows[0].map(value=>String(value).replace(/^\uFEFF/,"").trim()),mapped=headers.map(value=>customerImportKeys[value]);

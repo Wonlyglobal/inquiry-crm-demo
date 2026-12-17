@@ -450,4 +450,47 @@ assert.equal(roundTrip.length,1);
 for(const [k,v] of Object.entries(inputFields))assert.equal(roundTrip[0][k],v,k);
 assert.equal((await peek(roundTrip[0])).status,'skip');
 console.log('Fresh 27-column export and re-import of all five additional fields passed');
+{
+ await db.exec(migration('20261217140000_customer_import_project_owners'));
+ const idB='00000000-0000-0000-0000-000000000012',idC='00000000-0000-0000-0000-000000000013';
+ await db.exec(`update public.profiles set full_name='甲' where id='${target}';
+ insert into public.profiles(id,role,full_name,active) values
+ ('${idB}','sales','乙',true),('${idC}','sales','甲',true),('00000000-0000-0000-0000-000000000014','sales','停用',false);`);
+ const rows=['甲',' 乙 ','','停用','未知','乙'].map((project_owner,i)=>({...row('Owner Test '+(i===5?0:i)),row_number:i+2,email:'',project_status:'已中标',project_owner}));
+ const check=async(a,person=null)=>(await db.query('select public.preview_sales_customer_import($1,$2) p',[JSON.stringify(a),person])).rows[0].p;
+ const save=async(a,h,person=null)=>(await db.query('select public.commit_sales_customer_import($1,$2,$3,$4,$5,$6) p',[JSON.stringify(a),'owners.xlsx',sha,file.toString('base64'),h,person])).rows[0].p;
+ await actor(2);
+ await assert.rejects(check(rows),/按业务员/);
+ await db.exec("select set_config('test.uid','"+importer+"',false)");
+ await assert.rejects(check([row()]),/项目负责人/);
+ await assert.rejects(check([{...rows[0],owner_id:idB}]),/不支持/);
+ await assert.rejects(check(rows,target),/不支持/);
+ const bad=await check(rows);
+ assert.deepEqual(bad.rows.map(e=>e.status),['error','new','error','error','error','skip']);
+ assert.match(bad.rows[0].reason,/重名/);
+ assert.equal(bad.rows[1].owner_id,idB);
+ assert.equal((await check([{...rows[0],owner_choice:importer}])).rows[0].status,'error');
+ await assert.rejects(save(rows,bad.plan_hash),/错误行/);
+ const corrected=rows.map((r,i)=>bad.rows[i].owner_error?{...r,owner_choice:i===0?idC:target}:r);
+ const ok=await check(corrected);
+ assert.deepEqual(ok.rows.map(e=>e.owner_id),[idC,idB,target,target,target,null]);
+ await assert.rejects(save(corrected.map((r,i)=>i?r:{...r,owner_choice:target}),ok.plan_hash),/变化/);
+ await db.exec("update public.profiles set active=false where id='"+idB+"'");
+ await assert.rejects(save(corrected,ok.plan_hash),/变化/);
+ assert.equal((await db.query("select count(*)::int n from public.companies where name like 'Owner Test %'")).rows[0].n,0);
+ await db.exec("update public.profiles set active=true where id='"+idB+"'");
+ const receipt=await save(corrected,ok.plan_hash);
+ assert.equal(receipt.created_count,5);
+ assert.equal(receipt.skipped_count,1);
+ assert.equal((await save(corrected,ok.plan_hash)).reused,true);
+ for(const r of receipt.rows.slice(0,5)){
+  const saved=(await db.query("select i.owner_id,i.project_status,a.after_data->>'owner_id' audited from public.inquiries i join public.audit_logs a on a.entity_id=i.id where i.id=$1 and a.action='multichannel_customer_opportunity_created'",[r.inquiry_id])).rows[0];
+  assert.deepEqual(saved,{owner_id:r.owner_id,audited:r.owner_id,project_status:'已中标'});
+ }
+ const legacy=[row('Single Owner Test')];
+ assert.equal((await save(legacy,(await check(legacy,target)).plan_hash,target)).rows[0].owner_id,target);
+ assert.equal(await delivery(),notifications);
+ console.log('Owner matching: authorization, collisions, invalid and manual choices, replay, audit, atomicity and legacy target passed');
+}
+
 await db.close();

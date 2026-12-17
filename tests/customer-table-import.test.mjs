@@ -76,3 +76,19 @@ test('ordinary import uses the same trimmed worksheet without changing phone tex
  assert.equal(item.phone,'001234567');
  assert.equal(item.quantity,'0');
 });
+
+import {withProjectOwners} from '../assets/customer-table-import.mjs';
+test('named import uses original sheet rows, without enabling ownership in ordinary imports',()=>{
+ const matrix=[['公司名称','国家/地区',' 项目负责人 ','创建人'],['甲','中国',' 王甲 ','忽略'],[],['乙','中国','','陈乙']];
+ const {rows}=prepareTableImport(matrix);
+ const named=withProjectOwners(rows,matrix,new Map([[4,'chosen']]));
+ assert.deepEqual(named.map(r=>[r.row_number,r.project_owner,r.owner_choice]),[[2,'王甲',undefined],[4,'','chosen']]);
+ assert.ok(rows.every(r=>!('project_owner' in r)&&!('owner_choice' in r)&&!('项目负责人' in r.raw)&&!('创建人' in r.raw)));
+ assert.throws(()=>withProjectOwners(rows,[headers,row]),/项目负责人/);
+ assert.throws(()=>prepareTableImport([['公司名称','国家','项目负责人','项目负责人'],row]),/重复/);
+});
+test('import receipt distinguishes spreadsheet owner, actual recipient and manual selection',()=>{
+ const csv=importResultCsv([{row_number:4,status:'created',sheet_owner:'=1',owner_name:'王甲',manual_owner:true,row:{raw:{}}}]);
+ assert.match(csv,/表内项目负责人.*新增商机负责人.*人工指定/);
+ assert.ok(csv.includes('"\'=1","王甲","是"'));
+});

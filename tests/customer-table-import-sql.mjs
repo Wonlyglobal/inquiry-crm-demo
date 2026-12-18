@@ -593,4 +593,61 @@ console.log('Fresh 27-column export and re-import of all five additional fields 
  console.log('Form term: creation, duplicate, ACL, changes, stale and invalid follow-up rollback, clearing and export passed');
 }
 
+// The correction permit is narrower than a direct update, even for the named importer.
+{
+ await db.exec(`alter table public.inquiries add column score integer default 90,
+  add column grade text generated always as (case when score>=80 then 'A' else 'B' end) stored;`);
+ await db.exec(migration('20261218111000_correct_opportunity_estimate'));
+ const user=async n=>{await writer(n);await db.exec(`select set_config('test.jwt','{"role":"authenticated"}',false)`)};
+ const delegate=async()=>{await actor(2);await db.query("select set_config('test.uid',$1,false)",[designated])};
+ await user(3);
+ const sample=async (state='received',review=null,amount=80)=>(await db.query(`insert into public.inquiries
+ (title,owner_id,estimated_amount,currency,status,validity,invalid_review_status,is_test_data,data_environment)
+ values('Synthetic',auth.uid(),$1,'CNY',$2,'pending',$3,false,'production') returning id`,[amount,state,review])).rows[0].id;
+ const read=async id=>(await db.query('select *,updated_at::text stamp from public.inquiries where id=$1',[id])).rows[0];
+ const save=(i,v='135.50',code='USD',why='客户调整了采购数量')=>db.query(
+  'select public.correct_inquiry_estimate($1,$2,$3,$4,$5,$6,$7) r',[i.id,i.stamp,i.estimated_amount,i.currency,v,code,why]);
+ const check=async id=>(await db.query('select public.can_correct_imported_estimate($1) ok',[id])).rows[0].ok;
+ const id=await sample(), original=await read(id);
+ for(const values of [['-1'],['3.123'],['NaN'],['0','US'],['80','CNY'],['4','USD','   '],['4','USD','　']])await assert.rejects(save(original,...values));
+ for(const args of [['won'],['lost'],['received','pending'],['received',null,null]])await assert.rejects(save(await read(await sample(...args))));
+ await actor(3);await assert.rejects(save(original));
+ await user(99);await assert.rejects(save(original));
+ await actor(4);await assert.rejects(save(original));
+ await delegate();assert.equal(await check(id),false);await assert.rejects(save(original));
+ await user(3);
+ await assert.rejects(db.query('update public.inquiries set estimated_amount=900 where id=$1',[id]));
+ await db.exec('set role authenticated');
+ assert.equal((await save(original)).rows[0].r.estimated_amount,'135.50');
+ await db.exec('reset role');
+ const after=await read(id);
+ assert.equal(after.currency,'USD');
+ for(const key of ['status','validity','owner_id','won_amount','won_currency','project_status','score','grade'])assert.equal(after[key],original[key]);
+ const audit=(await db.query("select * from public.audit_logs where entity_id=$1 and action='inquiry_estimate_corrected'",[id])).rows;
+ assert.equal(audit.length,1);assert.equal(audit[0].actor_id,original.owner_id);
+ assert.equal(audit[0].reason,'客户调整了采购数量');
+ assert.deepEqual(audit[0].before_data,{estimated_amount:80,currency:'CNY'});
+ assert.deepEqual(audit[0].after_data,{estimated_amount:135.5,currency:'USD'});
+ await assert.rejects(save(original,'40'));
+ await assert.rejects(save({...after,stamp:'2020-01-01'},'40'));
+ await user(1);await save(after,'500','CNY');
+ await delegate();
+ const imported=await read((await db.query('select id from public.inquiries where inquiry_no=$1',[ref.no])).rows[0].id);
+ assert.equal(await check(imported.id),true);
+ await db.exec('set role crm_marketing_readonly');
+ await save(imported,'42','GBP');
+ await db.exec('reset role');
+ const corrected=await read(imported.id);
+ assert.equal(corrected.updated_by,designated);
+ await db.exec('update private.customer_table_import_grants set can_supplement_imported=false where profile_id=auth.uid()');
+ assert.equal(await check(imported.id),false);await assert.rejects(save(corrected));
+ await user(1);
+ await db.exec(`create or replace function private.fail_import_audit() returns trigger language plpgsql as $$begin
+ if new.action='inquiry_estimate_corrected' then raise exception 'audit failure';end if;return new;end$$;
+ create trigger fail before insert on public.audit_logs for each row execute function private.fail_import_audit();`);
+ await assert.rejects(save(corrected),/audit failure/);
+ assert.deepEqual(await read(imported.id),corrected);
+ assert.equal((await db.query('select * from private.estimate_correction_permits')).rows.length,0);
+ console.log('Estimate correction permissions, evidence, stale writes, isolated delta and audit rollback passed');
+}
 await db.close();

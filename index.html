@@ -1006,7 +1006,11 @@
       .estimate-fields :is(.input,button):focus-visible {outline:2px solid #222;outline-offset:2px}
       .estimate-form #estimate-note {display:block;margin-top:10px;line-height:1.5;color:#555;overflow-wrap:anywhere}
       .estimate-form #estimate-note.estimate-error {color:#171717;font-weight:700}
-      .estimate-result {font-size:14px;font-weight:650;margin:0 0 12px;overflow-wrap:anywhere}
+      .estimate-fields .estimate-reason {flex-basis:100%}
+      .estimate-fields .ghost,.estimate-result .estimate-edit {border:1px solid #bbb;background:#fff;color:#171717;padding:9px 15px;border-radius:10px;font-size:14px;min-height:40px}
+      .estimate-fields .ghost:hover:not(:disabled),.estimate-result .estimate-edit:hover {background:#eee;border-color:#333}
+      .estimate-result .estimate-edit:focus-visible {outline:2px solid #222;outline-offset:2px}
+      .estimate-result {display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:14px;font-weight:650;margin:0 0 12px;overflow-wrap:anywhere}
       @container (max-width:510px) { .estimate-fields > * {flex-basis:100%;width:100%} }
       #detail-followup-form > .form-actions { justify-content:flex-start; }
       #detail-stage-editor { margin-top:20px; }
@@ -3076,7 +3080,7 @@
     </script>
     <script type="module">
       import {inquiryOwnerName} from "./assets/inquiry-external-owner.mjs?v=20261207-external1";
-      import {mountEstimate} from './assets/estimate-fill.mjs?v=20261217-amount';
+      import {mountEstimate} from './assets/estimate-fill.mjs?v=20261218-correction';
       import {bindProjectEditor,fillSigningTerms} from './assets/project-editor.mjs?v=20261217-editor';
       import {systemHeaders,signingTerms} from './assets/customer-template.mjs?v=20261217-terms';
       import {customerTemplateXlsx} from './assets/company-export-workbook.mjs?v=20261217-terms';
@@ -3185,6 +3189,9 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         const url = new URL(typeof input === "string" ? input : input.url, location.href);
         if (url.pathname.startsWith("/auth/v1/")) return true;
         if (memberCreateRequestAllowed(url.pathname,method,init,memberAccountWorkspace)) return true;
+        if(method==="POST"&&["/rest/v1/rpc/can_correct_imported_estimate","/rest/v1/rpc/correct_inquiry_estimate"].includes(url.pathname)){
+          return customerImportWorkspace.can_import===true&&customerImportWorkspace.can_supplement_imported===true;
+        }
         if(customerImportRequestAllowed(url.pathname,method,customerImportWorkspace))return true;
         if (url.pathname.startsWith("/functions/v1/")) return false;
         if (method === "POST" && /^\/storage\/v1\/object\/(sign|list)\//.test(url.pathname)) return true;
@@ -3192,6 +3199,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         return method === "POST" && ["/rest/v1/rpc/member_account_creation_workspace", "/rest/v1/rpc/get_inquiry_channel_origins", "/rest/v1/rpc/customer_visit_workspace", "/rest/v1/rpc/customer_visit_details", "/rest/v1/rpc/company_export_workspace", "/rest/v1/rpc/get_shared_inquiry_mailbox_status", "/rest/v1/rpc/finish_initial_password_change", "/rest/v1/rpc/finish_readonly_initial_password_change", "/rest/v1/rpc/get_my_sales_360_workspace", "/rest/v1/rpc/submit_sales_360_evaluation"].includes(url.pathname);
       }
       function readOnlyMutationControl(button) {
+        if(customerImportWorkspace.can_import===true&&customerImportWorkspace.can_supplement_imported===true&&button.closest("#detail-estimate,#quick-estimate"))return false;
         if(button.id==="app-dialog-confirm"&&button.dataset?.importArchive==="true"){
           return !(customerImportWorkspace.can_import===true&&customerImportWorkspace.can_archive_imported===true);
         }
@@ -3228,7 +3236,8 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         }
       }, true);
       document.addEventListener("submit", event => {
-        if (crmReadOnly && !(customerImportWorkspace.can_import===true&&customerImportWorkspace.can_archive_imported===true&&event.target.id==="import-recycle-form")
+        if (crmReadOnly && !(customerImportWorkspace.can_import===true&&customerImportWorkspace.can_supplement_imported===true&&event.target.matches("#detail-estimate > form.estimate-correction,#quick-estimate > form.estimate-correction"))
+          && !(customerImportWorkspace.can_import===true&&customerImportWorkspace.can_archive_imported===true&&event.target.id==="import-recycle-form")
           && !(memberAccountWorkspace.can_create&&event.target.id==="member-form") && !["login-form","password-form","forgot-password-form","sales360-evaluation-form","company-export-request","company-export-review","customer-visit-date-filter"].includes(event.target.id)) {
           event.preventDefault(); event.stopImmediatePropagation(); toast("当前账号为市场部只读权限");
         }
@@ -7950,14 +7959,14 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         const main=$("#detail-estimate"),popup=$("#quick-estimate");
         (quick?main:popup).replaceChildren();
         mountEstimate(quick?popup:main,{
-          record,profile,readOnly:crmReadOnly,client:supabase,
+          record,profile,readOnly:crmReadOnly,client:supabase,importWorkspace:customerImportWorkspace,
           isCurrent:()=>currentInquiry===record,
-          onSaved:data=>{
+          onSaved:(data,editing)=>{
             $("#detail-estimated-amount").value=data.estimated_amount;
             $("#detail-estimated-currency").value=data.currency;
             customerDirectoryRefreshPending=true;
             for(const key of ["customers","inquiries","sales-today"])moduleMemoryCache.delete(key);
-            toast("预计金额已补录，商机阶段和有效性未改变");
+            toast(editing?"预计金额已修改，商机阶段和有效性未改变":"预计金额已补录，商机阶段和有效性未改变");
           }
         });
       }
@@ -9513,12 +9522,17 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
             const saved=await supabase.from("inquiries").update(update).eq("id",currentInquiry.id).eq("owner_id",mailReview.owner_id).eq("status",mailReview.status).eq("updated_at",mailReview.updated_at).select("id,updated_at").maybeSingle();
             error=saved.error||(!saved.data?{message:"询盘已被更新，请刷新后重新核对邮件建议"}:null);if(!error&&saved.data.updated_at)currentInquiry.updated_at=saved.data.updated_at;
           }else{
-            // Never erase a concurrent fill when the hidden stage fields were blank.
-            if(currentInquiry.estimated_amount==null&&update.estimated_amount==null){
+            // An unrelated stage save must not restore a stale estimate.
+            const sameAmount=String(currentInquiry.estimated_amount??"")===String($("#detail-estimated-amount").value);
+            if(sameAmount&&(currentInquiry.estimated_amount==null||update.currency===(currentInquiry.currency||null))){
               delete update.estimated_amount;
               delete update.currency;
             }
-            ({ error } = await supabase.from("inquiries").update(update).eq("id", currentInquiry.id));
+            let stageWrite=supabase.from("inquiries").update(update).eq("id",currentInquiry.id);
+            if(Object.hasOwn(update,"estimated_amount"))stageWrite=stageWrite.eq("updated_at",currentInquiry.updated_at);
+            const saved=await stageWrite.select("id,updated_at").maybeSingle();
+            error=saved.error||(!saved.data?{message:"商机已变化，请重新打开核对"}:null);
+            if(!error)currentInquiry.updated_at=saved.data.updated_at;
           }
         }
         button.disabled = false;

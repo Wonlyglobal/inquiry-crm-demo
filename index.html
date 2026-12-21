@@ -2616,7 +2616,7 @@
           <div class="field"><label>主题</label><input id="mail-compose-subject" class="input mail-directional" dir="auto" required /></div>
           <div class="field mail-pictures">
             <div class="mail-picture-tools"><label for="mail-compose-body">正文</label><button class="secondary" type="button" data-insert-picture aria-describedby="mail-picture-hint">插入图片</button></div>
-            <small id="mail-picture-hint">将光标放在插图位置，可直接粘贴或拖入图片。支持 JPG、PNG、GIF，最多 10 张，共 8 MB，仅限立即发送。</small>
+            <small id="mail-picture-hint">将光标放在插图位置，可直接粘贴或拖入图片。支持 JPG、PNG、GIF，最多 10 张，合计 8 MB。正文图片随草稿保存，支持定时发送。</small>
             <div role="status" aria-live="polite"></div>
             <textarea id="mail-compose-body" class="input mail-directional" dir="auto" rows="12" required aria-describedby="mail-picture-hint"></textarea>
             <div data-picture-body hidden></div>
@@ -2634,7 +2634,7 @@
           </div><small class="hint">大文件先上传至物料库，再从「我上传的」选择。每封最多 100 个文件，合计 4 GB。</small></div>
           <label class="mail-tracking-option"><input type="checkbox" id="mail-track" class="crm-switch" checked><span>互动追踪<small id="mail-track-caption">发出后开始，可取消</small></span></label>
           <small class="hint">确认获准后勾选。90 天内记录图片加载和正文中王力官网 HTTPS 链接的点击。限时附件只统计主动下载请求，不能确认是否保存。普通附件不追踪。</small>
-          <div class="field"><label for="mail-compose-scheduled-at">定时发送（可选）</label><input id="mail-compose-scheduled-at" class="input" type="datetime-local" /><small class="hint">留空立即发送。可安排 2 分钟后至 30 天内发送，定时邮件的附件使用限时下载链接。</small></div>
+          <div class="field"><label for="mail-compose-scheduled-at">定时发送（可选）</label><input id="mail-compose-scheduled-at" class="input" type="datetime-local" /><small class="hint">留空立即发送。可安排 2 分钟后至 30 天内发送，正文图片直接显示在邮件中，普通附件使用限时下载链接。</small></div>
           <p class="hint">邮件将从当前登录业务员已连接的阿里邮箱发出，并同步到“已发送”和客户沟通记录。</p>
           <div class="form-actions"><button id="cancel-mail-compose" class="ghost" type="button">取消</button><button id="preview-mail-compose" type="button" class="secondary">预览邮件</button><button id="send-mail-compose" class="primary" type="submit">发送</button></div>
         </form>
@@ -4385,10 +4385,10 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
       import {mailCriteria,rankCatalog,mailFormat,MAX_FILES_BYTES,modeFor,planFiles,compressLocal,stageFiles,showMailFiles} from "./assets/mail-files.mjs?v=20261221b";
       import {showTrackingLeads,composeTracking} from "./assets/tracking-leads.mjs?v=channels1";
       const trackingChoice=composeTracking($("#mail-track"),$("#mail-track-caption"),$("#mail-compose-cc"),$("#mail-compose-scheduled-at"),$("#mail-compose-to"));
-      import {mailNotes,withSignature,signatureContact} from "./assets/mail-notes.mjs?v=20261216-links1";
-      import {pictureEditor} from "./assets/mail-picture-editor.mjs?v=20261221a";
+      import {mailNotes,withSignature,signatureContact,storeMailPictures} from "./assets/mail-notes.mjs?v=20261221b";
+      import {pictureEditor} from "./assets/mail-picture-editor.mjs?v=20261221b";
       const mailPictures=pictureEditor($("#mail-compose-body"),$("#mail-compose-scheduled-at"));
-      const composeNotes=mailNotes(supabase,$,trackingChoice,()=>mailAiDraftId,value=>{mailAiDraftId=value;mailFactCheckState=null;renderMailFactCheck()},()=>{$("#mail-delivery-mode").value="auto";$("#mail-file-days").value="30";$("#mail-compose-files").value="";selectedMaterialAttachments=[];renderSelectedMaterialAttachments();updateMailAttachmentSummary()});
+      const composeNotes=mailNotes(supabase,$,trackingChoice,()=>mailAiDraftId,value=>{mailAiDraftId=value;mailFactCheckState=null;renderMailFactCheck()},()=>{$("#mail-delivery-mode").value="auto";$("#mail-file-days").value="30";$("#mail-compose-files").value="";selectedMaterialAttachments=[];renderSelectedMaterialAttachments();updateMailAttachmentSummary()},mailPictures);
       async function openMailComposer(message=null,lead=null,quotation=false){
         const {data:sendBoxes,error:sendBoxError}=await supabase.from("mailbox_connections").select("id,email,status").eq("user_id",profile.id).eq("mailbox_kind","personal").eq("status","connected").order("created_at");
         if(sendBoxError||!sendBoxes?.length)return toast("请先连接本人邮箱");
@@ -4412,6 +4412,8 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         ["#mail-ai-reply","#mail-ai-minimum"].forEach(selector=>{$(selector).disabled=!(message?.direction==="inbound"&&message?.inquiry_id);$(selector).title=$(selector).disabled?"只有已关联客户询盘的来信才能生成上下文回复":""});
         const minimum=new Date(Date.now()+2*60000);minimum.setSeconds(0,0);$("#mail-compose-scheduled-at").min=localDateTimeInputValue(minimum.toISOString());
         trackingChoice.reset();
+        $("#cancel-mail-compose").textContent=quotation?"关闭":"保存并关闭";
+        $("#close-mail-compose").setAttribute("aria-label",quotation?"关闭写邮件":"保存草稿并关闭");
         await composeNotes.start(quotation?null:lead?"lead:"+lead.id:message?"reply:"+message.id:"new");
         await loadMailTemplates();$("#mail-template-select").value="";
         $("#mail-compose-modal").classList.remove("hidden");
@@ -11146,8 +11148,14 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
       });
       $("#calendar-generate-daily").addEventListener("click",generateDailyReportFromCalendar);
       ["#close-mail-compose","#cancel-mail-compose"].forEach(selector=>$(selector).addEventListener("click",async()=>{
-        if((await composeNotes.persist())===false)return toast("草稿保存失败，请重试");
-        $("#mail-compose-modal").classList.add("hidden");
+        const form=$("#mail-compose-form"),close=$("#close-mail-compose"),cancel=$("#cancel-mail-compose");
+        if(form.inert||composeSending)return;
+        const label=cancel.textContent;
+        form.inert=true;close.disabled=true;cancel.textContent="保存中…";
+        try{
+          if((await composeNotes.persist())===false)return toast("草稿尚未保存，请检查正文图片或网络后重试");
+          $("#mail-compose-modal").classList.add("hidden");
+        }finally{form.inert=false;close.disabled=false;cancel.textContent=label}
       }));
       $("#mail-compose-language").addEventListener("change",syncMailComposerDirection);
       $("#mail-template-select").addEventListener("change",applySelectedMailTemplate);
@@ -11259,8 +11267,11 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         button.textContent="发送中…";
         if(scheduledAt){
           const ccList=$("#mail-compose-cc").value.split(/[,;，；]/).map(value=>value.trim().toLowerCase()).filter(Boolean);
+          if(images.length)button.textContent="保存定时图片…";
+          const pictureId=images.length?await storeMailPictures(supabase,senderBox,null,images):null;
+          if(!unchanged())return toast("内容已变化，未安排定时发送，请重新确认");
           dispatching=true;
-          const {error}=await supabase.rpc(bundle?"schedule_mail_with_files":"schedule_mailbox_message_from_signed",{...(bundle?{bundle_id:bundle}:{}),signature_text:signature,enabled:track,lead_id:$("#mail-compose-to").dataset.leadId||null,target_connection_id:$("#mail-compose-from").value,target_inquiry_id:$("#mail-compose-inquiry").value||null,recipient_email:to,cc_list:ccList,mail_subject:subject,mail_body:signedBody,reply_message_id:$("#mail-compose-reply-id").value||null,scheduled_for:scheduledAt.toISOString(),target_quotation_id:$("#mail-compose-quotation").value||null});
+          const {error}=await supabase.rpc(pictureId?"schedule_mail_with_pictures":bundle?"schedule_mail_with_files":"schedule_mailbox_message_from_signed",{...(pictureId?{picture_id:pictureId,bundle_id:bundle}:bundle?{bundle_id:bundle}:{}),signature_text:signature,enabled:track,lead_id:$("#mail-compose-to").dataset.leadId||null,target_connection_id:$("#mail-compose-from").value,target_inquiry_id:$("#mail-compose-inquiry").value||null,recipient_email:to,cc_list:ccList,mail_subject:subject,mail_body:signedBody,reply_message_id:$("#mail-compose-reply-id").value||null,scheduled_for:scheduledAt.toISOString(),target_quotation_id:$("#mail-compose-quotation").value||null});
           button.disabled=false;button.textContent="发送";if(error)return errorHint("定时发送失败："+error.message);
           await composeNotes.persist(true);$("#mail-compose-modal").classList.add("hidden");mailboxFolder="scheduled";$$('#mailbox-folder-tabs [data-mailbox-folder]').forEach(item=>item.classList.toggle("active",item.dataset.mailboxFolder==="scheduled"));toast("定时邮件已保存，发送前可在“定时发送”中取消");return loadModule("mailbox");
         }

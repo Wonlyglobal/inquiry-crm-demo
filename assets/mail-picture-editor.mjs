@@ -14,9 +14,9 @@ export function pictureEditor(body,schedule){
   const missing=pictures.some(item=>!item);
   choose.disabled=loading;
   choose.textContent=loading?'读取中…':'插入图片';
-  notice.textContent=message||(missing?'草稿仅保存插图位置，请补图或移除后再发送。':
-   pictures.length&&schedule.value?'定时发送暂不支持正文图片，请清空定时时间或改用附件。':
-   pictures.length?'已插入 '+pictures.length+' 张 · 草稿仅保留位置，重新打开时需补图。':'');
+  notice.textContent=message||(missing?'部分图片未恢复，请重新打开草稿或补图后再发送。':
+   pictures.length&&schedule.value?'已插入 '+pictures.length+' 张 · 图片将随定时邮件一起发送。':
+   pictures.length?'已插入 '+pictures.length+' 张 · 图片将嵌入邮件正文。':'');
  };
  function update(){
   revision++;
@@ -132,6 +132,11 @@ export function pictureEditor(body,schedule){
  async function insert(files,replace=-1){
   if(!files.length||loading)return;
   const version=++revision,at=active,start=at.selectionStart,end=at.selectionEnd;
+  const quote=body.value.search(/\n\s*-{10,}\s*原始邮件\s*-{10,}/);
+  const offset=pieces.slice(0,pieces.indexOf(at)).reduce((n,e)=>n+e.value.length+marker.length,0);
+  if(replace<0&&quote>=0&&offset+start>quote){
+   display('请把光标移到引用原文之前，再插入图片。');return;
+  }
   loading=true;display('正在读取图片…');
   let error='';
   try{
@@ -166,6 +171,18 @@ export function pictureEditor(body,schedule){
  return {
   get version(){return revision},
   get count(){return pictures.length},
+  get loading(){return loading},
+  restore(images){
+   if(!Array.isArray(images)||!images.length||images.length!==pictures.length)throw Error();
+   prepareInline(body.value.trim(),images);
+   const items=images.map(base64=>{
+    const {type,bytes}=imageFormat(base64);
+    return {src:'data:'+type+';base64,'+base64,bytes,base64};
+   });
+   revision++;
+   pictures=items;
+   draw(body.value.split(marker),0,0,false);
+  },
   append(extra){
    const last=pieces.at(-1)||body;
    last.value+=extra;
@@ -176,7 +193,6 @@ export function pictureEditor(body,schedule){
    try{
     if(loading)throw Error('请等待图片读取完成');
     if(pictures.some(item=>!item))throw Error('请补齐草稿图片，或移除不需要的图片');
-    if(schedule.value&&pictures.length)throw Error('定时发送暂不支持正文图片，请清空定时时间或改用附件');
     const images=pictures.map(item=>item.base64);
     const {bytes}=prepareInline(body.value.trim(),images);
     return {images,bytes};

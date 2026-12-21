@@ -1,3 +1,4 @@
+import {scheduledPictures,clearRetiredPictures} from './mail-pictures.mjs';
 import {recoverWebMail} from './web-recovery.mjs';
 import {fetchByUid, checkReceipts} from './p9.mjs';
 import { isProvider, receiveP7 } from './p7.mjs';
@@ -175,12 +176,14 @@ async function processOutbox(edge=false){
       const transport=nodemailer.createTransport({host:connection.smtp_host,port:connection.smtp_port,secure:Number(connection.smtp_port)===465,auth:{user:connection.email,pass:password},connectionTimeout:15000,greetingTimeout:15000,socketTimeout:30000});
       const threadId=headerId(job.in_reply_to||intake?.message_id);
       const parts=scheduledParts(job);
-      const tracking=await prepareScheduledTracking(db,{...job,body_text:parts.core},connection,url);
+      const pictures=await scheduledPictures(db,job);
+      const tracking=await prepareScheduledTracking(db,{...job,body_text:pictures.separate(parts.core)},connection,url);
       const cid=crypto.randomUUID()+'@wonlyglobal.com';
       const delivery=await prepareFiles(db,job.mail_bundle_id,job.sender_user_id,job.id,tracking?.id||null,job.subject,job.recipient_email,job.inquiry_id);
-      const html=(delivery?.html||'')+finishHtml(tracking?.content||(parts.signature?plainHtml(parts.core):emailHtml(parts.core)),parts,cid);
-      const attachments=parts.signature?[{filename:'WONLY.png',content:signatureLogo,encoding:'base64',contentType:'image/png',cid}]:undefined;
-      const sent=await transport.sendMail({from:`"${sender.full_name||connection.email}" <${connection.email}>`,to:job.recipient_email,...(job.cc_emails?.length?{cc:job.cc_emails}:{}),subject:job.subject,text:(delivery?.text||'')+job.body_text,html,attachments,...(threadId?{inReplyTo:threadId,references:[threadId]}:{})});
+      const html=(delivery?.html||'')+pictures.render(finishHtml(tracking?.content||(parts.signature?plainHtml(parts.core):emailHtml(parts.core)),parts,cid));
+      const attachments=[...pictures.attachments];
+      if(parts.signature)attachments.push({filename:'WONLY.png',content:signatureLogo,encoding:'base64',contentType:'image/png',cid});
+      const sent=await transport.sendMail({from:`"${sender.full_name||connection.email}" <${connection.email}>`,to:job.recipient_email,...(job.cc_emails?.length?{cc:job.cc_emails}:{}),subject:job.subject,text:(delivery?.text||'')+pictures.plain(job.body_text),html,attachments,...(threadId?{inReplyTo:threadId,references:[threadId]}:{})});
       accepted=true;
       const sentAt=new Date().toISOString();
       const filesActive=await activateFiles(db,delivery);
@@ -196,7 +199,7 @@ async function processOutbox(edge=false){
       if(messageKind==='outreach'){
         try{await recordScheduledMarketingContact(job,sentAt);contactPolicyRecorded=true}catch(error){console.error(`outbox contact policy ${job.id}:`,error?.message||error)}
       }
-      await writeOutboxAudit(job,'mailbox_scheduled_message_sent','CRM 定时邮件已发送',{tracking_id:tracking?.id||null,tracking_active:active,mail_bundle_id:job.mail_bundle_id||null,files_active:filesActive,message_id:sent.messageId||null,message_kind:messageKind,contact_policy_recorded:contactPolicyRecorded});
+      await writeOutboxAudit(job,'mailbox_scheduled_message_sent','CRM 定时邮件已发送',{tracking_id:tracking?.id||null,tracking_active:active,inline_image_count:pictures.attachments.length,mail_bundle_id:job.mail_bundle_id||null,files_active:filesActive,message_id:sent.messageId||null,message_kind:messageKind,contact_policy_recorded:contactPolicyRecorded});
     }catch(error){
       if(accepted){console.error('SMTP 已接受，禁止自动重发',job.id);continue}
       const attempts=Number(claimed.attempts||1),terminal=Boolean(error?.permanent)||attempts>=3,errorMessage=String(error?.message||error).slice(0,1000);
@@ -478,6 +481,7 @@ export async function runEdgeCycle(){
     log:message=>console.error(message),
     run:async()=>{
       await runOptionalCycleStage('scheduled mail',()=>processOutbox(true));
+      if(new Date().getUTCMinutes()%5===0)await runOptionalCycleStage('retired inline pictures',()=>clearRetiredPictures(db));
       if(new Date().getUTCMinutes()%5===0)await runOptionalCycleStage('expired mail files',()=>clearExpiredFiles(db));
       await runOptionalCycleStage('daily lead report',sendDailyLeadReport);
       const result=await runEdgeMailCycle({

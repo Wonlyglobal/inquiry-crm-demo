@@ -1,3 +1,4 @@
+import {recoverWebMail} from './web-recovery.mjs';
 import {fetchByUid, checkReceipts} from './p9.mjs';
 import { isProvider, receiveP7 } from './p7.mjs';
 import {prepareFiles,activateFiles,clearExpiredFiles,redactMailFiles} from './mail-files.mjs';
@@ -356,13 +357,23 @@ async function applyMatchedMessage(row, connection,{triggerAi=true}={}){
   }catch(error){console.error(`AI summary ${row.id}:`,error?.message||error)}
 }
 
+async function parseSyncMessage(msg,connection,folder){
+  const parsed=await simpleParser(msg.source);
+  const sent=isSentFolder(folder);
+  const originalAt=originalMailTime(parsed.date,msg.envelope?.date);
+  const references=Array.isArray(parsed.references)?parsed.references:(parsed.references?[parsed.references]:[]);
+  const record={mailbox_connection_id:connection.id,folder,uid:msg.uid,message_id:headerId(parsed.messageId),in_reply_to:headerId(parsed.inReplyTo),reference_ids:references.map(headerId),direction:sent?'outbound':'inbound',sender_email:cleanEmail(parsed.from?.value?.[0]?.address),recipient_emails:addrList(parsed.to),cc_emails:addrList(parsed.cc),subject:parsed.subject||'',body_text:redactMailFiles(parsed.text||''),body_html:typeof parsed.html==='string'?redactMailFiles(parsed.html):'',sent_at:sent?originalAt:null,received_at:sent?null:originalAt,attachment_count:parsed.attachments?.length||0,raw_headers:{original_date:originalAt,date_source:originalAt?'message_date':'unavailable',message_id:parsed.messageId||null,in_reply_to:parsed.inReplyTo||null,references}};
+  return {parsed,record};
+}
+
 async function syncFolder(connection,password,folder,{edge=false,maxMessages=Infinity,deadline=Infinity}={}){
   const client=new ImapFlow({host:connection.imap_host,port:connection.imap_port,secure:true,auth:{user:connection.email,pass:password},logger:false,connectionTimeout:edge?8000:15000,greetingTimeout:edge?8000:15000,socketTimeout:edge?15000:45000});
   await client.connect();
   try{
     const lock=await client.getMailboxLock(folder);
     try{
-      const {data:cursor}=await db.from('email_sync_cursors').select('*').eq('mailbox_connection_id',connection.id).eq('folder',folder).maybeSingle();
+      const {data:cursor,error:readError}=await db.from('email_sync_cursors').select('*').eq('mailbox_connection_id',connection.id).eq('folder',folder).maybeSingle();
+      if(readError)throw readError;
       const uidValidity=String(client.mailbox.uidValidity||'');
       const last=cursor?.uid_validity===uidValidity?Number(cursor.last_uid||0):0;
       // A newly connected mailbox starts at its current newest message. This
@@ -382,11 +393,7 @@ async function syncFolder(connection,password,folder,{edge=false,maxMessages=Inf
         if(Date.now()>=deadline){timedOut=true;break}
         if(processed>=maxMessages){hitLimit=true;break}
         maxUid=Math.max(maxUid,msg.uid);
-        const parsed=await simpleParser(msg.source);
-        const sent=isSentFolder(folder);
-        const originalAt=originalMailTime(parsed.date,msg.envelope?.date);
-        const references=Array.isArray(parsed.references)?parsed.references:(parsed.references?[parsed.references]:[]);
-        const record={mailbox_connection_id:connection.id,folder,uid:msg.uid,message_id:headerId(parsed.messageId),in_reply_to:headerId(parsed.inReplyTo),reference_ids:references.map(headerId),direction:sent?'outbound':'inbound',sender_email:cleanEmail(parsed.from?.value?.[0]?.address),recipient_emails:addrList(parsed.to),cc_emails:addrList(parsed.cc),subject:parsed.subject||'',body_text:redactMailFiles(parsed.text||''),body_html:typeof parsed.html==='string'?redactMailFiles(parsed.html):'',sent_at:sent?originalAt:null,received_at:sent?null:originalAt,attachment_count:parsed.attachments?.length||0,raw_headers:{original_date:originalAt,date_source:originalAt?'message_date':'unavailable',message_id:parsed.messageId||null,in_reply_to:parsed.inReplyTo||null,references}};
+        const {parsed,record}=await parseSyncMessage(msg,connection,folder);
         const nurturing=!junkFolder&&isInstantlyNurturing(record,connection);
         const systemNotice=classifySystemNotice(record);
         record.folder=folder;
@@ -413,6 +420,13 @@ async function syncFolder(connection,password,folder,{edge=false,maxMessages=Inf
       }
       const {error:cursorError}=await db.from('email_sync_cursors').upsert({mailbox_connection_id:connection.id,folder,uid_validity:uidValidity,last_uid:maxUid,last_synced_at:new Date().toISOString(),last_error:null},{onConflict:'mailbox_connection_id,folder'});
       if(cursorError)throw cursorError;
+      if(!hitLimit&&!timedOut&&last>0)try{
+        await recoverWebMail({db,client,connection,folder,uidValidity,last:maxUid,deadline,
+          parse:async msg=>{
+            const {record,parsed}=await parseSyncMessage(msg,connection,folder);
+            return parsed.from?.value?.length===1 && !classifySystemNotice(record) ? record : null;
+          }});
+      }catch{console.error('Website mail recovery failed; retry next cycle')}
       return {complete:!hitLimit&&!timedOut,processed};
     }finally{lock.release()}
   }finally{await client.logout().catch(()=>{})}

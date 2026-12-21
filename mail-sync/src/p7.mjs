@@ -15,6 +15,7 @@ export async function receiveP7(db, row, connection) {
   const received = row.received_at || new Date().toISOString();
   const unique = ['name','email','source','submission_id','form_version','landing_page','message']
     .every(k => body.match(new RegExp('^\\s*'+k+'[ \\t]*:', 'gim'))?.length === 1);
+  let reviewCode = unique ? 'invalid_envelope' : 'missing_or_duplicate_field';
   if (unique && form && row.message_id && fields.form_version==='p7_1') {
     const payload = {
       submission_id:sid, form_version:'p7_1', source:form.sourceDetail,
@@ -29,17 +30,23 @@ export async function receiveP7(db, row, connection) {
     };
     const envelope = {message_id:row.message_id, subject:row.subject, body_text:row.body_text,
       creator:connection.created_by, recipient:connection.email, received_at:received, fields};
-    const {data,error} = await db.rpc('wonly_p7_receive',{payload,envelope});
-    if (error) throw error;
-    if (data?.submission_id === sid && data.inquiry_id && ['completed','duplicate'].includes(data.status))
-      return {id:data.inquiry_id,method:'website_p7_receipt'};
+    // Retry only a confirmed failed transaction with the same idempotency keys.
+    // Never retry a conflict, an ambiguous response, or an identity decision.
+    for (let attempt=0; attempt<2; attempt++) {
+      const {data,error} = await db.rpc('wonly_p7_receive',{payload,envelope});
+      if (error) throw error;
+      if (data?.submission_id === sid && data.inquiry_id && ['completed','duplicate'].includes(data.status))
+        return {id:data.inquiry_id,method:'website_p7_receipt'};
+      reviewCode = ['review','invalid','failed'].includes(data?.status) ? data.status : 'unconfirmed';
+      if (reviewCode !== 'failed') break;
+    }
   }
   // Unverified identities stay independent. Do not match by subject or reply headers.
   const {error} = await db.from('email_intake').upsert({
     message_id:row.message_id || null, sender_email:row.sender_email, recipient_email:connection.email,
     subject:row.subject, body_text:row.body_text || '', received_at:received,
     processing_status:'pending_review', created_by:connection.created_by,
-    parsed_data:{detected_source:'website',triage_reason:'website_identity_review',submission_id:sid || null},
+    parsed_data:{detected_source:'website',triage_reason:'website_identity_review',review_code:reviewCode,submission_id:sid || null},
   },{onConflict:'message_id',ignoreDuplicates:true});
   if (error) throw error;
   return {id:null,method:'website_identity_review'};

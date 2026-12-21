@@ -1,3 +1,4 @@
+import {fetchByUid, checkReceipts} from './p9.mjs';
 import { isProvider, receiveP7 } from './p7.mjs';
 import {prepareFiles,activateFiles,clearExpiredFiles,redactMailFiles} from './mail-files.mjs';
 import {scheduledParts,finishHtml,plainHtml} from './mail-signature.mjs';
@@ -376,7 +377,7 @@ async function syncFolder(connection,password,folder,{edge=false,maxMessages=Inf
       }
       const start=last?last+1:Math.max(1,Number(client.mailbox.uidNext||1)-initialLimit);
       let maxUid=last,processed=0,hitLimit=false,timedOut=false;
-      for await(const msg of client.fetch(`${start}:*`,{uid:true,source:{start:0,maxLength:12_000_000},envelope:true,headers:['message-id','in-reply-to','references']})){
+      for await(const msg of fetchByUid(client,start)){
         if(msg.uid<=last)continue;
         if(Date.now()>=deadline){timedOut=true;break}
         if(processed>=maxMessages){hitLimit=true;break}
@@ -449,6 +450,7 @@ async function cycle(){
   try{manuallySyncedConnectionId=await processManualSharedMailSync({db,syncMailbox,log:message=>console.error(message)})}catch(error){console.error(`manual mail sync request stage failed: ${error?.name||'Error'}`)}
   const {data,error}=await db.from('mailbox_connections').select('*').eq('status','connected').eq('sync_enabled',true);if(error)throw error;
   await Promise.allSettled((data||[]).filter(connection=>connection.id!==manuallySyncedConnectionId).map(async connection=>{try{await syncMailbox(connection);console.log(`${connection.mailbox_kind} mailbox synced`)}catch(error){console.error(`${connection.mailbox_kind} mailbox sync failed: ${error?.name||'Error'}`);await db.from('mailbox_connections').update({error_message:String(error?.message||error).slice(0,1000)}).eq('id',connection.id)}}));
+  await runOptionalCycleStage('receipt alerts',()=>checkReceipts(db));
   await writeFile('/tmp/healthy',new Date().toISOString());
 }
 
@@ -462,13 +464,15 @@ export async function runEdgeCycle(){
       await runOptionalCycleStage('scheduled mail',()=>processOutbox(true));
       if(new Date().getUTCMinutes()%5===0)await runOptionalCycleStage('expired mail files',()=>clearExpiredFiles(db));
       await runOptionalCycleStage('daily lead report',sendDailyLeadReport);
-      return runEdgeMailCycle({
+      const result=await runEdgeMailCycle({
       db,
       now:Date.now(),
       processManual:()=>processManualSharedMailSync({db,syncMailbox:connection=>syncForEdge(connection,{manual:true}),log:message=>console.error(message)}),
       syncMailbox:connection=>syncForEdge(connection),
       log:message=>console.error(message),
       });
+      if(Date.now()+5000<deadline)await runOptionalCycleStage('receipt alerts',()=>checkReceipts(db));
+      return result;
     },
   });
 }

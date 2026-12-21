@@ -71,6 +71,19 @@ Deno.serve(async request=>{
   const serviceKey=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")||"";
   if(!url||!serviceKey)return json({error:"Service configuration unavailable"},503,request);
   const db=createClient(url,serviceKey,{auth:{persistSession:false,autoRefreshToken:false}});
+  if (payload.form_version === "p7_1") {
+    // Whitelist browser inputs. Never expose internal customer or inquiry ids.
+    const keys = ["name","country","company","job_title","email","phone","message","product",
+      "quantity","timeline","business_type","source","entry_channel","utm_source","utm_medium",
+      "utm_campaign","landing_page","referrer_url","session_ref","delivery_error","form_version"];
+    const fields = Object.fromEntries(keys.filter(k=>typeof payload[k]==="string").map(k=>[k,payload[k]]));
+    const {data,error} = await db.rpc("wonly_p7_receive",{payload:{...fields,submission_id:submissionId,
+      journey_events:Array.isArray(payload.journey_events)?payload.journey_events.slice(-40):[]},envelope:null});
+    if (error || !data?.inquiry_id || data.submission_id!==submissionId ||
+        !["completed","duplicate"].includes(data.status))
+      return json({status:"unconfirmed"},data?.status==="review"?409:503,request);
+    return json({status:data.status,submission_id:submissionId,protocol:"p7_1"},200,request);
+  }
   const {data,error}=await db.rpc("ingest_website_inquiry",{payload});
   if(error)return json({status:"failed",submission_id:submissionId,error:"CRM intake failed"},503,request);
   if(data?.status==="failed")return json({status:"failed",submission_id:submissionId,error:data.error||"CRM intake failed"},503,request);

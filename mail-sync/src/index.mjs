@@ -1,3 +1,4 @@
+import { isProvider, receiveP7 } from './p7.mjs';
 import {prepareFiles,activateFiles,clearExpiredFiles,redactMailFiles} from './mail-files.mjs';
 import {scheduledParts,finishHtml,plainHtml} from './mail-signature.mjs';
 import {logo as signatureLogo} from './wonly-logo.mjs';
@@ -247,13 +248,13 @@ async function matchInquiry(message, connection){
 }
 
 async function reconcileMessageCopies(row){
-  if(!row?.message_id||!row?.inquiry_id)return row;
+  if(!row?.message_id||!row?.inquiry_id||isProvider(row))return row;
   const {data:copies,error}=await db.from('email_messages')
-    .select('id,direction,inquiry_id,created_at')
+    .select('id,direction,inquiry_id,created_at,sender_email')
     .eq('message_id',row.message_id)
     .not('inquiry_id','is',null);
   if(error)throw error;
-  if(!copies||copies.length<2)return row;
+  if(!copies||copies.length<2||copies.some(isProvider))return row;
   // The sender's Sent copy is the authoritative CRM association. Shared-mailbox
   // delivery can be synchronized at the same moment and otherwise fall back to
   // an unrelated inquiry that happens to use the same internal email address.
@@ -388,8 +389,10 @@ async function syncFolder(connection,password,folder,{edge=false,maxMessages=Inf
         const nurturing=!junkFolder&&isInstantlyNurturing(record,connection);
         const systemNotice=classifySystemNotice(record);
         record.folder=folder;
-        let match=systemNotice?{id:null,method:'system_notice_filter'}:nurturing?{id:null,method:'instantly_warmup_filter'}:junkFolder&&connection.mailbox_kind==='shared_inquiry'?{id:null,method:'shared_mailbox_junk_pending_triage'}:await matchInquiry(record,connection);
-        if(!systemNotice&&!nurturing&&!match.id)match=await createInquiryFromShared(record,connection,{junkFolder:junkFolder&&connection.mailbox_kind==='shared_inquiry'})||match;
+        const receipt = !systemNotice && !nurturing && !junkFolder && !isCentralMailbox(connection)
+          ? await receiveP7(db,record,connection) : null;
+        let match=receipt || (systemNotice?{id:null,method:'system_notice_filter'}:nurturing?{id:null,method:'instantly_warmup_filter'}:junkFolder&&connection.mailbox_kind==='shared_inquiry'?{id:null,method:'shared_mailbox_junk_pending_triage'}:await matchInquiry(record,connection));
+        if(!receipt&&!systemNotice&&!nurturing&&!match.id)match=await createInquiryFromShared(record,connection,{junkFolder:junkFolder&&connection.mailbox_kind==='shared_inquiry'})||match;
         const {data:storedRow,error}=await db.from('email_messages').upsert({...record,inquiry_id:match.id,association_status:systemNotice||nurturing?'ignored':match.id?'matched':'pending',association_method:match.method},{onConflict:'mailbox_connection_id,folder,uid'}).select('*').single();
         if(error)throw error;
         // Junk messages are untrusted; keep their body for human review but do

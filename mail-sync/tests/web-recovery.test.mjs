@@ -27,4 +27,10 @@ test('inspect gaps only, UID not sequence, never replay normal intake',async()=>
   assert.deepEqual(calls,[]);
   await recoverWebMail(args);
   assert.deepEqual(calls,[10,12]);
+  const stages=[];
+  await recoverWebMail({...args,report:s=>stages.push(s),db:{...db,rpc(name,{item}){
+    return item.uid===10?{error:{code:'42501'}}:db.rpc(name,{item});
+  }}});
+  assert.deepEqual(calls,[10,12,12]);
+  assert.ok(stages.includes('42501') && stages.includes('linked'));
 });

@@ -366,7 +366,7 @@ async function parseSyncMessage(msg,connection,folder){
   return {parsed,record};
 }
 
-async function syncFolder(connection,password,folder,{edge=false,maxMessages=Infinity,deadline=Infinity}={}){
+async function syncFolder(connection,password,folder,{edge=false,maxMessages=Infinity,deadline=Infinity,report=()=>{}}={}){
   const client=new ImapFlow({host:connection.imap_host,port:connection.imap_port,secure:true,auth:{user:connection.email,pass:password},logger:false,connectionTimeout:edge?8000:15000,greetingTimeout:edge?8000:15000,socketTimeout:edge?15000:45000});
   await client.connect();
   try{
@@ -421,25 +421,25 @@ async function syncFolder(connection,password,folder,{edge=false,maxMessages=Inf
       const {error:cursorError}=await db.from('email_sync_cursors').upsert({mailbox_connection_id:connection.id,folder,uid_validity:uidValidity,last_uid:maxUid,last_synced_at:new Date().toISOString(),last_error:null},{onConflict:'mailbox_connection_id,folder'});
       if(cursorError)throw cursorError;
       if(!hitLimit&&!timedOut&&last>0)try{
-        await recoverWebMail({db,client,connection,folder,uidValidity,last:maxUid,deadline,
+        await recoverWebMail({db,client,connection,folder,uidValidity,last:maxUid,deadline,report,
           parse:async msg=>{
             const {record,parsed}=await parseSyncMessage(msg,connection,folder);
             return parsed.from?.value?.length===1 && !classifySystemNotice(record) ? record : null;
           }});
-      }catch{console.error('Website mail recovery failed; retry next cycle')}
+      }catch(e){report(/^[A-Z0-9]{5,9}$/.test(e?.code)?e.code:'error');console.error('Website mail recovery failed; retry next cycle')}
       return {complete:!hitLimit&&!timedOut,processed};
     }finally{lock.release()}
   }finally{await client.logout().catch(()=>{})}
 }
 
-async function syncMailbox(connection,{edge=false,maxMessagesPerFolder=Infinity,deadline=Infinity}={}){
+async function syncMailbox(connection,{edge=false,maxMessagesPerFolder=Infinity,deadline=Infinity,report=()=>{}}={}){
   const password=await secretFor(connection.id);
   const probe=new ImapFlow({host:connection.imap_host,port:connection.imap_port,secure:true,auth:{user:connection.email,pass:password},logger:false,connectionTimeout:edge?8000:15000,greetingTimeout:edge?8000:15000,socketTimeout:edge?15000:45000});
   await probe.connect();let boxes;try{boxes=await probe.list()}finally{await probe.logout().catch(()=>{})}
   let complete=true;
   for(const folder of selectSyncFolders(boxes,{includeJunk:connection.mailbox_kind==='shared_inquiry'})){
     if(Date.now()>=deadline){complete=false;break}
-    const result=await syncFolder(connection,password,folder,{edge,maxMessages:maxMessagesPerFolder,deadline});
+    const result=await syncFolder(connection,password,folder,{edge,maxMessages:maxMessagesPerFolder,deadline,report});
     if(!result?.complete)complete=false;
   }
   const syncState=complete
@@ -470,7 +470,9 @@ async function cycle(){
 
 export async function runEdgeCycle(){
   const deadline=Date.now()+105_000;
-  const syncForEdge=(connection,{manual=false}={})=>syncMailbox(connection,{edge:true,maxMessagesPerFolder:manual?60:30,deadline});
+  const stages=[];
+  const report=stage=>stages.push(stage);
+  const syncForEdge=(connection,{manual=false}={})=>syncMailbox(connection,{edge:true,maxMessagesPerFolder:manual?60:30,deadline,report});
   return runWithEdgeWorkerLease({
     db,
     log:message=>console.error(message),
@@ -486,7 +488,7 @@ export async function runEdgeCycle(){
       log:message=>console.error(message),
       });
       if(Date.now()+5000<deadline)await runOptionalCycleStage('receipt alerts',()=>checkReceipts(db));
-      return result;
+      return {...result,gap:stages.join(',')};
     },
   });
 }

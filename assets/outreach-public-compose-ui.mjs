@@ -52,7 +52,7 @@ export async function generatePublicOutreach(ctx){
    }
    state.gaps=result.gaps;render(ctx);$('#outreach-public-panel').open=true;
    $('#outreach-status').textContent='自动检索完成 · '+Object.entries(result.counts).map(([kind,n])=>({company_facts:'公司',market_facts:'市场',product_facts:'产品'}[kind])+' '+n+' 条').join(' · ')+(result.gaps.length?'。资料缺口：'+result.gaps.join('；'):'')+'。候选需核对，未发送模型。';
-  }catch(e){$('#outreach-status').textContent='自动补齐未完成：'+e.message+'；已有正文未修改，未调用模型。';ctx.toast(e.message);return}
+  }catch(e){ctx.usage?.('outreach_evidence');$('#outreach-status').textContent='自动补齐未完成：'+e.message+'；已有正文未修改，未调用模型。';ctx.toast(e.message);return}
   finally{button.textContent='一键生成开发信'}
  }
  if(!$('#outreach-public-confirm').checked){
@@ -60,7 +60,7 @@ export async function generatePublicOutreach(ctx){
   const selected=[...document.querySelectorAll('[data-public-evidence-index]:checked')].map(box=>state.items[Number(box.dataset.publicEvidenceIndex)]).filter(Boolean);
   const evidence=selected.map(item=>`${item.statement}\n来源：${item.source}｜日期：${item.date}`).join('\n\n');
   const message=`请核实以下所选公开依据并确认允许用于本次生成：\n\n${evidence}`;
-  if(selected.length&&(!ctx.confirm||!await ctx.confirm(message+'\n\n仅将上述公开摘要交给已批准的百炼北京；不发送原邮件、联系人或内部画册，不自动发送邮件。',{title:'确认本次生成范围',confirmText:'确认并生成'})))return ctx.toast('未确认生成范围，未调用模型');
+  if(selected.length&&(!ctx.confirm||!await ctx.confirm(message+'\n\n仅将上述公开摘要交给已批准的百炼北京；不发送原邮件、联系人或内部画册，不自动发送邮件。',{title:'确认本次生成范围',confirmText:'确认并生成'}))){ctx.usage?.('outreach_cancel');return ctx.toast('未确认生成范围，未调用模型')}
   if(ctx.getInquiry()?.id!==inquiry.id)return;
   $('#outreach-public-confirm').checked=true;
  }
@@ -69,8 +69,8 @@ export async function generatePublicOutreach(ctx){
  try{
   const selected=[...document.querySelectorAll('[data-public-evidence-index]:checked')].map(box=>state.items[Number(box.dataset.publicEvidenceIndex)]).filter(Boolean);
   input=composeRequest({inquiry_id:inquiry.id,objective:$('#outreach-objective').value,tone:$('#outreach-tone').value,confirmed_public:true,...Object.fromEntries(['company_facts','market_facts','product_facts'].map(kind=>[kind,selected.filter(item=>item.kind===kind).map(({statement,source,date})=>({statement,source,date}))]))});
- }catch(e){return ctx.toast(e.message)}
- const recipient=ctx.recipient();
+ }catch(e){ctx.usage?.('outreach_evidence');return ctx.toast(e.message)}
+ const recipient=ctx.recipient();let saving=false;
  const id=inquiry.id;button.disabled=true;button.textContent='正在按公开依据生成…';$('#outreach-status').textContent='仅发送已确认的公开摘要；不会发送客户邮箱电话、原邮件或内部画册。';
  try{
   const response=await ctx.invoke('outreach-compose',{body:input});
@@ -83,9 +83,9 @@ export async function generatePublicOutreach(ctx){
   inquiry.outreachDraftId=null;inquiry.latestOutreachDraft=null;ctx.setMode('outreach');
   $('#outreach-draft').classList.remove('hidden');$('#outreach-draft-title').textContent='研究型开发信草稿';
   revealOutreachPreview($);
-  if(!recipient){ctx.quality(result.subject,body);$('#outreach-status').textContent='正文已生成，可编辑；尚无收件人，未保存或发送。';$('#send-outreach').disabled=true;return}
-  await ctx.save();if(ctx.getInquiry()?.id!==id)return;
+  if(!recipient){ctx.usage?.('outreach_address');ctx.quality(result.subject,body);$('#outreach-status').textContent='正文已生成，可编辑；尚无收件人，未保存或发送。';$('#send-outreach').disabled=true;return}
+  saving=true;await ctx.save();if(ctx.getInquiry()?.id!==id)return;
   ctx.quality(result.subject,body);$('#save-outreach').disabled=false;$('#send-outreach').disabled=false;$('#send-outreach').classList.remove('hidden');
   $('#outreach-status').textContent=`已保存并回读 · 公司 ${input.company_facts.length} 条 / 市场 ${input.market_facts.length} 条 / 产品 ${input.product_facts.length} 条 · 待人工审核，未发送`;ctx.toast('开发信已保存，请核对研究事实、产品主张与沟通目标；未发送');
- }catch(e){if(ctx.getInquiry()?.id===id)$('#outreach-status').textContent=`生成或保存未完成：${e.message}；未发送`;ctx.toast(e.message)}finally{button.disabled=false;button.textContent='一键生成开发信'}
+ }catch(e){ctx.usage?.(saving?'outreach_save_failed':'outreach_error');if(ctx.getInquiry()?.id===id)$('#outreach-status').textContent=`生成或保存未完成：${e.message}；未发送`;ctx.toast(e.message)}finally{button.disabled=false;button.textContent='一键生成开发信'}
 }

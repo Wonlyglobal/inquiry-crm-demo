@@ -1839,6 +1839,7 @@
   <link rel="stylesheet" href="assets/dashboard-action-charts.css?v=owner-dates-20261216">
   <link rel="stylesheet" href="assets/inquiry-mail-conversation.css?v=20261216-insights1">
   <link rel="stylesheet" href="./assets/mail-files.css?v=20261221b">
+    <link rel="stylesheet" href="./assets/sales-usage.css?v=20261221-1" />
   </head>
   <body>
     <section id="boot" class="boot-shell">
@@ -1961,6 +1962,10 @@
             <button id="logout" class="ghost">退出</button>
           </div>
         </header>
+        <details id="usage-notice" class="hidden">
+          <summary>CRM 使用统计说明 · 页面操作汇总保留 90 天</summary>
+          <p>为改进功能，系统按账号汇总页面操作与反馈的类型、次数和最近时间，保留 90 天。李铧燕可查看汇总和依据业务记录计算的使用分。新增统计不采集输入内容、客户联系方式或邮件正文，不计入 360 绩效。原业务记录与审计按原规则保留。</p>
+        </details>
         <section id="agent-world-page" class="hidden"></section>
         <section id="lead-workspace-page" class="page hidden"><iframe id="company-candidates-frame" title="待开发线索池" class="lead-workspace-frame hidden"></iframe><iframe id="sales-leads-frame" title="客户线索录入与看板" class="lead-workspace-frame hidden"></iframe></section>
         <section id="dashboard-page" class="page">
@@ -2167,6 +2172,7 @@
             <div><h1 id="module-title">业务页面</h1><p id="module-subtitle"></p></div>
             <div class="heading-actions">
               <button id="inquiry-definitions" class="ghost hidden">询盘口径说明 ?</button>
+              <button type="button" id="usage-open" class="ghost hidden">业务员使用分析</button>
               <button id="add-member" class="ghost hidden">+ 新增成员</button>
               <button id="connect-shared-inquiry" class="ghost hidden">连接公共询盘邮箱</button>
               <button id="connect-central-inquiry" class="ghost hidden">连接统一转发邮箱</button>
@@ -3078,6 +3084,7 @@
       })();
     </script>
     <script type="module">
+      import {canReview,openUsage,report,trackEntry,usageHelp} from "./assets/sales-usage.mjs?v=20261221-1";
       import {inquiryOwnerName} from "./assets/inquiry-external-owner.mjs?v=20261207-external1";
       import {mountEstimate} from './assets/estimate-fill.mjs?v=20261218-correction';
       import {bindProjectEditor,fillSigningTerms} from './assets/project-editor.mjs?v=20261217-editor';
@@ -3581,6 +3588,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
           throw new Error("该成员账号已被管理员禁用");
         }
         if(profile?.id!==data.id)for(const key of ["company-candidates","sales-leads"]){const frame=$("#"+key+"-frame");frame.removeAttribute("src");}
+        document.querySelector("dialog.usage-review")?.close();
         profile = data;
         if (data.must_change_password) {
           passwordChangeMode = "initial";
@@ -3637,6 +3645,8 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         $("#password-modal").classList.add("hidden");
         $("#app").classList.remove("hidden");
         $("#ai-assistant-open").classList.remove("hidden");
+        $("#usage-notice").classList.toggle("hidden",profile.role!=="sales"||crmReadOnly);
+        recordUsage("workspace_seen");
         $("#user-name").textContent = profile.full_name;
         void import('./assets/company-export-ui.mjs?v=20261217-terms').then(({mountCompanyExportButton})=>mountCompanyExportButton({client:supabase,anchor:$('#customer-import'),openModal:openDashboardModal,escapeHtml:esc,saveFile:(filename,text)=>{const url=URL.createObjectURL(new Blob([text],{type:filename.endsWith('.xlsx')?'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet':'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}})).catch(()=>{});
         $("#user-role").textContent = (profile.job_title || roleNames[profile.role] || profile.role) + (crmReadOnly ? " · 市场部只读" : "");
@@ -5702,6 +5712,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
           }
         }
         $("#inquiry-definitions").classList.toggle("hidden",view!=="inquiries");
+        $("#usage-open").classList.toggle("hidden", view!=="settings"||crmReadOnly||!canReview(profile));
         $("#add-member").classList.toggle("hidden", view !== "settings" || !memberAccountWorkspace.can_create);
         if (view === "settings") { modulePrimary.textContent = profile.role === "owner" ? "连接业务员邮箱" : "连接我的邮箱"; $("#module-subtitle").textContent = profile.role === "owner" ? "成员、角色与首次登录状态" : "查看全部正式成员的基本资料与负责区域；管理自己的邮箱连接"; }
         if(delegatedMemberSettings){modulePrimary.classList.add("hidden");$("#module-subtitle").textContent="成员账号管理";}
@@ -8392,6 +8403,14 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         $("#ai-advisor-page").classList.add("hidden");
         $("#module-page").classList.add("hidden");
         $("#sales-profile-page").classList.add("hidden");
+        document.querySelectorAll(".usage-help").forEach(el=>el.remove());
+        if(profile.role==="sales"&&!crmReadOnly){
+          for(const key of ["research","outreach"]){
+            const bar=document.createElement("div");bar.className="usage-help";
+            $(key==="research"?"#detail-research-status":"#outreach-status").after(bar);
+            usageHelp(bar,key,recordUsage,setDetailTab);
+          }
+        }
         $("#detail-modal").classList.remove("hidden");
         acknowledgeInquiryUpdates(id, unreadSnapshot, unreadUserId).catch(error=>console.warn("更新已读状态失败",error));
         setDetailTab(profile.role==="sales"&&inquiry.owner_id===profile.id?"followup":profile.role==="marketing"?"research":"summary");
@@ -8408,7 +8427,9 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         if(!shouldRefreshResearch&&(currentInquiry.websiteEnglishSignals.status!=="ready"||[...currentInquiry.websiteEnglishSignals.seo,...currentInquiry.websiteEnglishSignals.projects].some(x=>x.kind==="gap"))&&$("#detail-research-domain").value.trim())queueMicrotask(()=>{if(currentInquiry?.id===id)refreshEnglishWebsiteSummary()});
         if (shouldRefreshResearch) setTimeout(() => {
           if (currentInquiry?.id === id && autonomousResearchInquiryId !== id && !$("#run-business-research").disabled) {
-            $("#run-business-research").click();
+            const source=$("#run-business-research");
+            source.dataset.autorun="yes";
+            try{$("#run-business-research").click()}finally{delete source.dataset.autorun}
           }
         }, 0);
         else if(postCreateAutomationInquiryId===id)setTimeout(()=>maybeGeneratePostCreateOutreach(),0);
@@ -10010,20 +10031,27 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         postCreateAutomationInquiryId=null;
         const quality=assessResearchQuality(),recipient=resolveInquiryRecipient();
         if(!quality.generated||!quality.ready){
+          recordUsage("outreach_auto_gap");
           setDetailTab("research");
           $("#detail-research-status").textContent="背调状态：已自动执行；证据不足，开发信草稿未生成";
           return toast("背调已完成；证据不足，开发信草稿未生成");
         }
         if(!recipient){
+          recordUsage("outreach_auto_address");
           setDetailTab("outreach");
           $("#outreach-status").textContent="背调已完成；缺少已核验客户邮箱，补充邮箱后可生成开发信草稿";
           return toast("背调已完成；缺少已核验客户邮箱，未生成开发信草稿");
         }
         if(currentInquiry.id!==inquiryId)return;
         setDetailTab("outreach");
+        recordUsage("outreach_auto");
         await generateOutreach();
       }
       $("#run-business-research").addEventListener("click", async () => {
+        if(!currentInquiry||autonomousResearchInquiryId)return;
+        const auto=$("#run-business-research").dataset.autorun==="yes";
+        if(auto)recordUsage("research_auto");
+        const reportIssue=code=>recordUsage(auto?(code==="research_failed"?"research_auto_failed":"research_auto_gap"):code);
         if(currentInquiry?.company_id){
           const id=currentInquiry.id,button=$("#run-business-research");if(autonomousResearchInquiryId)return;
           autonomousResearchInquiryId=id;button.disabled=true;button.setAttribute("aria-busy","true");
@@ -10046,7 +10074,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
             const {loadAttemptHistory}=await import("./assets/research-attempt-history.mjs?v=20261202-partial2");
             await loadAttemptHistory({client:supabase,inquiryId:id,panel:$("#research-attempt-history"),isCurrent:()=>currentInquiry?.id===id});
             if(currentInquiry?.id===id)$("#detail-research-status").textContent="分项背调已保存并回读；客户自述、公开披露分开保留。";
-          }catch(e){if(currentInquiry?.id===id)$("#detail-research-status").textContent="本次补充未确认完成："+e.message+"；已有资料保留，可刷新核对。"}
+          }catch(e){reportIssue("research_failed");if(currentInquiry?.id===id)$("#detail-research-status").textContent="本次补充未确认完成："+e.message+"；已有资料保留，可刷新核对。"}
           finally{autonomousResearchInquiryId=null;button.disabled=false;button.removeAttribute("aria-busy")}
           return;
         }
@@ -10061,7 +10089,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         }
         $("#company-identity-candidates")?.remove();
         if (!$("#detail-research-domain").value.trim()) {
-          if(!claimed.company){$("#detail-research-status").textContent=claimed.companies.length?"原文包含多个公司名称，请先确认研究对象，再继续核验。":"未识别出邮件原文中的公司，请补充公司名称及所在地后核验；不要求先有官网。";return toast("请先核对原文中声称的公司");}
+          if(!claimed.company){reportIssue("research_missing");$("#detail-research-status").textContent=claimed.companies.length?"原文包含多个公司名称，请先确认研究对象，再继续核验。":"未识别出邮件原文中的公司，请补充公司名称及所在地后核验；不要求先有官网。";return toast("请先核对原文中声称的公司");}
           $("#detail-research-company").value=claimed.company;
           autonomousResearchInquiryId=id;button.disabled=true;
           $("#detail-research-status").textContent="正在检索原文声称的公司与所在地（客户自述，待核验）…";
@@ -10076,16 +10104,17 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
             if(currentInquiry?.id!==id)return;
             $("#detail-research-summary").value=identitySummary(claimed,result);
             $("#detail-research-deep-status").value="company_match_required";
+            if(result.status!=="completed")reportIssue("research_failed");
             $("#detail-research-status").textContent=result.status==="completed"?"已保存待核验背调记录，刷新后可查看；尚未独立验证公司身份或存入 Business。":"公开检索暂不可用，保留客户自述，稍后可重试；不能判断公司不存在。";
             let panel=$("#company-identity-candidates");if(!panel){panel=document.createElement("section");panel.id="company-identity-candidates";$("#detail-research-status").after(panel)}
             panel.replaceChildren();const title=document.createElement("p");title.textContent="客户自述："+claimed.company+" · "+(claimed.location||"所在地未识别")+"（未核验）";panel.append(title);
             for(const item of result.candidates||[]){const url=safeExternalUrl(item.url);if(!url)continue;const row=document.createElement("p"),link=document.createElement("a"),note=document.createElement("small");link.href=url;link.target="_blank";link.rel="noopener noreferrer";link.textContent=item.title||url;note.textContent=" — 待核验候选："+(item.summary||"");row.append(link,note);panel.append(row)}
-          }catch{if(currentInquiry?.id===id)$("#detail-research-status").textContent="公开候选检索未完成；客户自述尚未证实，请稍后重试。";}
+          }catch{reportIssue("research_failed");if(currentInquiry?.id===id)$("#detail-research-status").textContent="公开候选检索未完成；客户自述尚未证实，请稍后重试。";}
           finally{autonomousResearchInquiryId=null;button.disabled=false;}
           return;
         }
         const {researchCompanyDomain}=await import("./assets/business-public-research.mjs?v=20261022-2");
-        if(!researchCompanyDomain($("#detail-research-domain").value.trim()))return toast("邮箱平台或表单服务商不能当作客户官网，请核对邮件正文中的真实公司网站");
+        if(!researchCompanyDomain($("#detail-research-domain").value.trim())){reportIssue("research_domain");return toast("邮箱平台或表单服务商不能当作客户官网，请核对邮件正文中的真实公司网站");}
         autonomousResearchInquiryId=id; button.disabled=true;
         const originalLabel=button.textContent,loading=$("#research-loading"),loadingStep=$("#research-loading-step");
         button.textContent="背调中…";button.setAttribute("aria-busy","true");loading.classList.remove("hidden");loading.scrollIntoView({block:"center"});
@@ -10096,7 +10125,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
           await loadCompanyImages();
           if(currentInquiry?.id!==id)return;
           const fresh=currentInquiry.publicWebsiteResearch;
-          if(!fresh){$("#detail-research-status").textContent="官网访问未完成，保留历史证据；尚未发布或入库。请核对域名或补充可公开来源。";return;}
+          if(!fresh){reportIssue("research_failed");$("#detail-research-status").textContent="官网访问未完成，保留历史证据；尚未发布或入库。请核对域名或补充可公开来源。";return;}
           loadingStep.textContent="2/3 正在整理公开事实与证据来源…";
           const {websiteFacts,appendPublicFactRow}=await import("./assets/business-public-research.mjs?v=20261022-2");
           const editor=$("#business-public-evidence-rows");editor.replaceChildren();editor.dataset.inquiryId=id;
@@ -10112,7 +10141,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
           loadingStep.textContent="3/3 正在检查证据覆盖及未核实项…";
           assessResearchQuality();
           await maybeGeneratePostCreateOutreach();
-        }catch{if(currentInquiry?.id===id)$("#detail-research-status").textContent="本次背调未完成，未公开保存；请刷新页面后重试，必要时补充公开证据。";}
+        }catch{reportIssue("research_failed");if(currentInquiry?.id===id)$("#detail-research-status").textContent="本次背调未完成，未公开保存；请刷新页面后重试，必要时补充公开证据。";}
         finally{autonomousResearchInquiryId=null;button.disabled=false;button.textContent=originalLabel;button.removeAttribute("aria-busy");loading.classList.add("hidden");}
       });
       bindResearchGenerateEntry({source:$("#run-business-research"),shortcut:$("#generate-detail-research")});
@@ -10475,18 +10504,18 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         if(result.internal.catalogue){const {renderCatalogueEvidence}=await import('./assets/outreach-product-selection.mjs?v=20261024-4');if(selection!==snapshot())throw Error('选型已变化');renderCatalogueEvidence($("#grace-outreach-catalogue-evidence"),result.internal.catalogue);$("#grace-outreach-catalogue-status").textContent='自动读取的内部画册页，仅供产品核对；未自动外发或转为公开主张。';}
         result.isCurrent=()=>selection===snapshot();return result;
       }
-      function publicOutreachContext(){return {collect:autoCollectOutreachEvidence,getInquiry:()=>currentInquiry,find:$,toast,confirm:appConfirm,research:assessResearchQuality,lines:researchLines,parse:parseResearchEvidenceLine,recipient:resolveInquiryRecipient,contactName:()=>$("#detail-smart-name").value||currentInquiry?.contact_name,signature:unifiedEnglishSignature,save:saveOutreachDraft,setMode:mode=>{outreachComposeMode=mode},quality:(subject,body)=>evaluateOutreachDraft(subject,body,$("#detail-research-company").value.trim(),$("#detail-research-domain").value.trim()),invoke:(name,options)=>supabase.functions.invoke(name,options),edgeError:edgeFunctionErrorMessage};}
-      $("#outreach-public-prepare").addEventListener('click',async()=>{const {preparePublicOutreachEvidence}=await import('./assets/outreach-public-compose-ui.mjs?v=20261028-auto2');preparePublicOutreachEvidence(publicOutreachContext())});
-      $("#outreach-public-add").addEventListener('click',async()=>{const {addPublicOutreachEvidence}=await import('./assets/outreach-public-compose-ui.mjs?v=20261028-auto2');addPublicOutreachEvidence(publicOutreachContext())});
+      function publicOutreachContext(){return {usage:recordUsage,collect:autoCollectOutreachEvidence,getInquiry:()=>currentInquiry,find:$,toast,confirm:appConfirm,research:assessResearchQuality,lines:researchLines,parse:parseResearchEvidenceLine,recipient:resolveInquiryRecipient,contactName:()=>$("#detail-smart-name").value||currentInquiry?.contact_name,signature:unifiedEnglishSignature,save:saveOutreachDraft,setMode:mode=>{outreachComposeMode=mode},quality:(subject,body)=>evaluateOutreachDraft(subject,body,$("#detail-research-company").value.trim(),$("#detail-research-domain").value.trim()),invoke:(name,options)=>supabase.functions.invoke(name,options),edgeError:edgeFunctionErrorMessage};}
+      $("#outreach-public-prepare").addEventListener('click',async()=>{const {preparePublicOutreachEvidence}=await import('./assets/outreach-public-compose-ui.mjs?v=20261221-usage');preparePublicOutreachEvidence(publicOutreachContext())});
+      $("#outreach-public-add").addEventListener('click',async()=>{const {addPublicOutreachEvidence}=await import('./assets/outreach-public-compose-ui.mjs?v=20261221-usage');addPublicOutreachEvidence(publicOutreachContext())});
       async function generateOutreach() {
         const button=$("#generate-outreach");if(button.dataset.requestActive==='true')return;
         button.dataset.requestActive='true';button.disabled=true;
         try{
         finalizedOutreachCopy=null;
-        const {generatePublicOutreach}=await import('./assets/outreach-public-compose-ui.mjs?v=20261028-auto2');
+        const {generatePublicOutreach}=await import('./assets/outreach-public-compose-ui.mjs?v=20261221-usage');
         await generatePublicOutreach(publicOutreachContext());
         updateOutreachLanguageSelection();
-        }catch(e){toast('生成未完成：'+e.message)}finally{delete button.dataset.requestActive;button.disabled=false;}
+        }catch(e){recordUsage('outreach_error');toast('生成未完成：'+e.message)}finally{delete button.dataset.requestActive;button.disabled=false;}
       }
       $("#generate-outreach").addEventListener("click",generateOutreach);
       function clearCataloguePreview(){ $("#grace-outreach-catalogue-evidence").replaceChildren();$("#grace-outreach-catalogue-status").textContent="选择已变化，请重新读取对应画册；旧结果已清除。"; }
@@ -10586,7 +10615,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
           if(currentInquiry?.id===copy.inquiry_id){currentInquiry.outreachDraftHistory=[data.draft,...(currentInquiry.outreachDraftHistory||[]).filter(x=>x.id!==data.draft.id)];renderOutreachHistory(currentInquiry.outreachDraftHistory);}
         }
           if(currentInquiry?.id===copy.inquiry_id)$("#outreach-final-status").textContent=`已保存并回读 ${results.length} 个语言草稿。请从历史版本打开、修改及核对；未发送。`;
-        }catch(e){toast(e.message);if(currentInquiry?.id===copy.inquiry_id)$("#outreach-final-status").textContent=`本次已保存 ${results.length} 个译稿；${e.message}`;}finally{translatingOutreach=false;updateOutreachLanguageSelection()}
+        }catch(e){recordUsage('outreach_translate_error');toast(e.message);if(currentInquiry?.id===copy.inquiry_id)$("#outreach-final-status").textContent=`本次已保存 ${results.length} 个译稿；${e.message}`;}finally{translatingOutreach=false;updateOutreachLanguageSelection()}
       }
       function updateOutreachLanguageSelection(){
         document.querySelectorAll('[data-outreach-language-code]').forEach(box=>box.disabled=translatingOutreach);
@@ -10616,8 +10645,14 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
       }));
       $("#copy-outreach").addEventListener("click", async () => {
         const text = `Subject A: ${$("#outreach-subject-a").value}\nSubject B: ${$("#outreach-subject-b").value}\n\n${$("#outreach-body").value}`;
-        await navigator.clipboard.writeText(text);
-        toast("开发信已复制");
+        try{
+          await navigator.clipboard.writeText(text);
+          if(outreachComposeMode!=="reply")recordUsage("outreach_copy");
+          toast("开发信已复制");
+        }catch{
+          if(outreachComposeMode!=="reply")recordUsage("outreach_copy_failed");
+          toast("复制未完成，请检查剪贴板权限或手动选择正文复制");
+        }
       });
       async function saveOutreachDraft() {
         if (!currentInquiry) throw new Error("请先打开询盘");
@@ -10637,6 +10672,8 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         const quality = evaluateOutreachDraft(subject, body, $("#detail-research-company").value.trim(), $("#detail-research-domain").value.trim());
         if (!quality.passed) throw new Error(quality.blockers.map((item) => item.label).join("；"));
         const languageCodes={英文:"en",西班牙文:"es",葡萄牙文:"pt",法文:"fr",阿拉伯文:"ar",俄文:"ru"};
+        const prior=currentInquiry.latestOutreachDraft;
+        const wasEdited=prior&&prior.body!==body;
         const payload={ inquiry_id: currentInquiry.id, created_by: profile.id, recipient_email: recipient, subject_a: subjectA, subject_b: subjectB, selected_subject: subject, body, language: languageCodes[$("#outreach-target-language").value]||"en", tone: $("#outreach-tone").value, objective: $("#outreach-objective").value, status: "draft" };
         if(currentInquiry.latestOutreachDraft?.source_final_copy_id)payload.source_final_copy_id=currentInquiry.latestOutreachDraft.source_final_copy_id;
         const query=supabase.from("outreach_drafts").insert(payload);
@@ -10646,6 +10683,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         if(readback.error||readback.data?.body!==body||readback.data?.selected_subject!==subject)throw Error('草稿可能已保存，但回读未确认，请刷新历史版本');
         if(currentInquiry?.id!==inquiryId)throw Error('草稿已保存，当前询盘已切换，请回原询盘查看');
         finalizedOutreachCopy=null;
+        if(outreachComposeMode!=="reply")recordUsage(wasEdited?"outreach_edited":"outreach_saved");
         currentInquiry.outreachDraftId = data.id;
         currentInquiry.latestOutreachDraft=data;
         currentInquiry.outreachDraftHistory=[data,...(currentInquiry.outreachDraftHistory||[])];renderOutreachHistory(currentInquiry.outreachDraftHistory);
@@ -10655,7 +10693,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
       }
       $("#save-outreach").addEventListener("click", async () => {
         const button = $("#save-outreach"); button.disabled = true;
-        try { await saveOutreachDraft(); toast("开发信草稿已保存并保留版本"); } catch (error) { toast("草稿保存失败：" + (error.message || error)); }
+        try { await saveOutreachDraft(); toast("开发信草稿已保存并保留版本"); } catch (error) { if(outreachComposeMode!=="reply")recordUsage("outreach_save_failed");toast("草稿保存失败：" + (error.message || error)); }
         finally { button.disabled = false; }
       });
       ["#outreach-subject-a", "#outreach-subject-b", "#outreach-body", "#outreach-selected-subject"].forEach((selector) => $(selector).addEventListener("input", () => {
@@ -10668,10 +10706,10 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
       $("#refresh-research-monitor").addEventListener("click",async()=>{if(!currentInquiry)return;const button=$("#refresh-research-monitor"),original=button.textContent;button.disabled=true;button.textContent="检查中…";const {data,error}=await supabase.rpc("refresh_inquiry_research_monitor",{target_inquiry_id:currentInquiry.id});button.disabled=false;button.textContent=original;if(error)return toast("背调监控检查失败："+error.message);currentInquiry.companies={...(currentInquiry.companies||{}),research_health:data,research_checked_at:data?.checked_at,research_refresh_due_at:data?.refresh_due_at};renderResearchMonitor(data||{},currentInquiry.companies);toast("背调新鲜度与冲突检查已更新")});
       $("#send-outreach").addEventListener("click", async () => {
         const recipient = $("#outreach-recipient").value.trim();
-        if (!recipient) return toast("询盘没有可用的客户邮箱");
+        if (!recipient) {if(outreachComposeMode!=="reply")recordUsage("outreach_address");return toast("询盘没有可用的客户邮箱")}
         const isReply=outreachComposeMode==="reply";
         const senderId=await chooseSenderMailbox();if(!senderId)return;
-        if (!await appConfirm(`确认使用你已连接的业务员邮箱，${isReply?"回复询盘给":"发送开发邮件给"} ${recipient}？`,{title:isReply?"回复询盘":"发送开发邮件",confirmText:"确认发送"})) return;
+        if (!await appConfirm(`确认使用你已连接的业务员邮箱，${isReply?"回复询盘给":"发送开发邮件给"} ${recipient}？`,{title:isReply?"回复询盘":"发送开发邮件",confirmText:"确认发送"})){if(!isReply)recordUsage("outreach_send_cancel");return}
         const button = $("#send-outreach"); button.disabled = true; button.textContent = "发送中…";
         try {
           const draft = await saveOutreachDraft();
@@ -10685,7 +10723,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
             $("#outreach-status").textContent = `等待邮件服务发送 · ${fmtDate(data?.queued_at)}`;
             toast("开发信已加入发送队列");
           }
-        } catch (error) { $("#outreach-status").textContent = "发送失败，可修改后重试"; toast("开发信发送失败：" + (error.message || error)); }
+        } catch (error) { if(!isReply)recordUsage("outreach_send_failed");$("#outreach-status").textContent = "发送失败，可修改后重试"; toast("开发信发送失败：" + (error.message || error)); }
         finally { if (!button.classList.contains("hidden")) button.disabled = false; button.textContent = "用我的邮箱发送"; }
       });
       $("#save-detail-research").addEventListener("click", async () => {
@@ -10754,7 +10792,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
           error = audit.error;
         }
         button.disabled = false;
-        if (error) return toast("背调保存失败：" + error.message);
+        if (error) {recordUsage("research_save_failed");return toast("背调保存失败：" + error.message)}
         currentInquiry.company_id = companyId;
         currentInquiry.companies = saved;
         $("#detail-research-reason").value = "";
@@ -11186,6 +11224,16 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         if(error)return toast("公共邮箱状态加载失败："+error.message);
         const status={connected:"已连接",error:"连接异常",disabled:"已停用"}[data?.status]||"未连接";
         openDashboardModal("公共询盘邮箱状态",`<div class="legacy-detail-grid"><div class="legacy-detail-item"><span>邮箱</span><div>inquiry@wonlyglobal.com</div></div><div class="legacy-detail-item"><span>状态</span><div>${esc(status)}</div></div><div class="legacy-detail-item"><span>最近测试</span><div>${data?.last_tested_at?fmtDate(data.last_tested_at):"—"}</div></div><div class="legacy-detail-item"><span>最近同步</span><div>${data?.last_synced_at?fmtDate(data.last_synced_at):"—"}</div></div></div>${data?.error_message?`<p class="danger-text">异常：${esc(data.error_message)}</p>`:""}<p class="hint">市场部仅查看同步状态；连接凭据和集成配置由系统管理员维护。</p>`);
+      });
+      function recordUsage(code){
+        if(!crmReadOnly&&profile?.role==="sales"&&!isGraceApp())return report(supabase,profile,code);
+      }
+      document.addEventListener("click",event=>{
+        if(profile?.role==="sales"&&!crmReadOnly&&!$("#app").classList.contains("hidden"))
+          trackEntry(event,recordUsage,canAccessView,outreachComposeMode==="reply",detailTabsEditing);
+      },true);
+      $("#usage-open").addEventListener("click",()=>{
+        if(!crmReadOnly&&canReview(profile)&&!document.querySelector("dialog.usage-review[open]"))openUsage(supabase);
       });
       $("#add-member").addEventListener("click", () => {
         if(!memberAccountWorkspace.can_create)return toast("当前账号无新增成员权限");

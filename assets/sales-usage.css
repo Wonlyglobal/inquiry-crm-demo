@@ -1,0 +1,72 @@
+.usage-review{box-sizing:border-box;max-width:calc(100vw - 20px);max-height:92dvh;width:980px;padding:0;color:#191919;background:#fff;border:1px solid #ddd;border-radius:20px;box-shadow:0 18px 56px #0002;overflow:hidden;font-size:14px;line-height:1.55}
+.usage-review[open]{display:flex;flex-direction:column}
+.usage-review::backdrop{background:#0007}
+.usage-review header,.usage-wrap,.usage-tabs,.usage-steps,.usage-help{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.usage-review header{justify-content:space-between;padding:16px 24px;border-bottom:1px solid #e4e4e4;background:white;flex:none}
+.usage-review h2{font-size:21px;margin:0;color:inherit}
+.usage-review .usage-body{overflow:auto;overscroll-behavior:contain;padding:20px 24px;scrollbar-color:#aaa transparent}
+.usage-review :is(input,select,button),.usage-help button,#usage-open{box-sizing:border-box;width:auto;min-width:0;max-width:100%;min-height:38px;padding:7px 12px;color:#202020;border:1px solid #d3d3d3;border-radius:10px;background:#fff;box-shadow:none;font:inherit;line-height:1.5;transition:background .15s}
+.usage-review select{appearance:none;padding-right:26px;background:linear-gradient(45deg,transparent 50%,#222 50%) right 14px center/5px 5px no-repeat,linear-gradient(135deg,#222 50%,transparent 50%) right 9px center/5px 5px no-repeat,#fff}
+.usage-review label{display:flex;align-items:center;gap:6px;font-size:13px;color:#454545;min-width:0}
+.usage-review :is(button,summary),.usage-help button,#usage-open{cursor:pointer;font-weight:600;white-space:normal;overflow-wrap:anywhere}
+.usage-review :is(button,summary):hover,.usage-help button:hover,#usage-open:hover{background:#f1f1f1}
+.usage-review :is(button,input,select,summary):focus-visible,.usage-help button:focus-visible,#usage-open:focus-visible{outline:2px solid #141414;outline-offset:2px}
+.usage-review button.usage-primary,.usage-review button[aria-pressed=true],.usage-help button[aria-pressed=true]{color:white;background:#191919;border-color:#191919}
+.usage-review button[aria-pressed=true]:hover,.usage-review button.usage-primary:hover{background:#373737}
+.usage-review :disabled,.usage-help button:disabled{cursor:not-allowed;opacity:.65}
+.usage-review small,.usage-review p,.usage-help small{display:block;font-size:13px;color:#595959;line-height:1.65;overflow-wrap:anywhere}
+.usage-review [role=status]:empty{margin:8px 0}
+.usage-metrics{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:16px 0}
+.usage-metrics button{text-align:left;padding:12px 16px;font-size:13px}
+.usage-metrics b{display:block;font-size:26px;font-variant-numeric:tabular-nums}
+.usage-review .usage-tabs{margin-bottom:14px;border-bottom:1px solid #ddd;gap:14px}
+.usage-review .usage-tabs button{border:none;border-radius:0;border-bottom:3px solid transparent;padding:9px 2px}
+.usage-review .usage-tabs button[aria-pressed=true]{background:#fff;color:#111;border-color:#111}
+.usage-wrap{margin:8px 0}
+.usage-review .usage-steps span{padding:6px 10px;background:#f5f5f5;border-radius:8px;font-size:13px}
+.usage-review .usage-member,.usage-review .usage-entry,.usage-review .usage-bar{display:grid;width:100%;grid-template-columns:1fr 1.4fr 1.45fr .7fr;gap:10px;align-items:center;border:0;border-top:1px solid #ebebeb;padding:12px 0;text-align:left;border-radius:0;overflow-wrap:anywhere}
+.usage-member>button{text-align:left;border:0;padding-left:6px}
+.usage-member details[open]{grid-column:1/-1;background:#f6f6f6;border-radius:12px;padding:10px}
+.usage-review summary{padding:7px 3px}
+.usage-review .usage-entry{grid-template-columns:1fr 1.5fr .6fr 1.8fr}
+.usage-review .usage-bar{grid-template-columns:1fr 1.4fr .8fr 2fr;font-size:14px}
+.usage-meter,.usage-meter i{display:block;height:7px;background:#ededed;border-radius:6px}
+.usage-meter i{background:#222}
+.usage-help{margin:10px 0 16px;padding:10px 12px;border:1px solid #ddd;border-radius:12px;color:#222;background:white;font-size:13px}
+.usage-help small{flex-basis:100%}
+.usage-help button{padding:5px 10px;min-height:34px}
+@media(max-width:700px){
+ .usage-review .usage-body,.usage-review header{padding:12px}
+ .usage-review .usage-body{padding-bottom:36px}
+ .usage-review .usage-wrap label{width:100%;justify-content:space-between}
+ .usage-review :is(input,select){flex:1;min-height:42px;font-size:16px}
+ .usage-review .usage-metrics,.usage-review .usage-member,.usage-review .usage-entry,.usage-review .usage-bar{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+ .usage-review .usage-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px;font-size:13px}
+ .usage-review header h2{font-size:18px}
+ .usage-review small{font-size:12px}
+ .usage-review .usage-member>span:nth-child(3),.usage-review .usage-bar small{grid-column:1/-1}
+ .usage-review .usage-member details:not([open]){grid-area:1/2;text-align:right}
+ .usage-review .usage-member>span:nth-child(2){grid-column:1/-1}
+ .usage-review .usage-meter{grid-row:2;grid-column:1/-1}
+ .usage-help button{min-height:40px}
+}
+.usage-help summary{cursor:pointer;line-height:2.2}
+.usage-help summary:focus-visible{outline:2px solid #151515;outline-offset:2px}
+.usage-help button[aria-pressed=true]:disabled{opacity:1;color:#fff;background:#202020}
+.usage-review .usage-notice{padding:6px 10px;border-left:3px solid #555;background:#f6f6f6;margin-top:6px;color:#333}
+.usage-review details{scroll-margin-block:14px}
+@media(max-width:700px){
+ .usage-review form .usage-wrap{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+ .usage-review form .usage-wrap label{flex-wrap:wrap;gap:2px}
+ .usage-review form .usage-wrap input{flex-basis:100%;padding:5px 3px}
+ .usage-review form .usage-wrap button[type=submit]{grid-column:1/-1}
+ .usage-review .usage-metrics button{padding:7px 10px;display:flex;align-items:center;justify-content:space-between;gap:4px}
+ .usage-review .usage-metrics b{font-size:19px}
+ .usage-review .usage-metrics{margin:10px 0}
+ .usage-review .usage-entry>small{grid-column:1/-1}
+}
+#usage-notice{margin:0 0 12px;color:#474747;font-size:13px;line-height:1.65;overflow-wrap:anywhere}
+#usage-notice summary{cursor:pointer;padding:8px 0;width:fit-content;max-width:100%;font-weight:600}
+#usage-notice summary:hover{color:#111;text-decoration:underline}
+#usage-notice summary:focus-visible{outline:2px solid #222;outline-offset:2px}
+#usage-notice p{margin:0;padding:12px 16px;border-left:3px solid #444;background:#fff;color:#333}

@@ -163,18 +163,16 @@ export function featureStats(data,person=''){
 
 const escape=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const optionList=entries=>Object.entries(entries).map(([k,v])=>`<option value="${escape(k)}">${escape(v)}</option>`).join('');
-export function openUsage(client){
- const modal=document.createElement('dialog');
- modal.className='usage-review';
- modal.setAttribute('aria-labelledby','usage-heading');
- modal.innerHTML=`<header><h2 id="usage-heading">业务员使用分析</h2><button data-do="close" aria-label="关闭">×</button></header>
- <div class="usage-body"><form>
+export function mountUsage(client,host){
+ const panel=document.createElement('div');
+ panel.className='usage-review';
+ panel.innerHTML=` <div class="usage-body"><form>
  <div class="usage-wrap"><button type="button" data-days="7">近 7 天</button><button type="button" data-days="30">近 30 天</button>
  <label>从<input name="from" type="date" required></label><label>至<input name="to" type="date" required></label>
  <button class="usage-primary" type="submit">查询</button></div>
  <p role="status"></p></form><div data-results></div></div>`;
- document.body.append(modal);
- const find=s=>modal.querySelector(s),form=find('form'),out=find('[data-results]'),status=find('[role=status]');
+ host.replaceChildren(panel);
+ const find=s=>panel.querySelector(s),form=find('form'),out=find('[data-results]'),status=find('[role=status]');
  const start=form.elements.from,end=form.elements.to;
  let snapshot,from,to,pane='people',group='',person='',feature='',kind='',page=0,busy=false;
  const pageSize=12;
@@ -233,12 +231,17 @@ export function openUsage(client){
   }
   html.push(`<p>页面操作按日保留 90 天，当前覆盖从 ${escape(snapshot.start)} 开始。此前仅有部分业务和读取记录。无记录不等于没有使用。读取可能来自预加载，前端上报可能遗漏。</p>`);
   const focus=document.activeElement;
+  const moveFocus=out.contains(focus);
   out.innerHTML=html.join('');
   for(const [key,value] of Object.entries({person,group,feature,kind})){
    const select=find('select[name="'+key+'"]');if(select)select.value=value;
   }
   if(focus?.name&&focus.tagName==='SELECT')find('select[name="'+focus.name+'"]')?.focus({preventScroll:true});
-  else {find('[data-pane="'+pane+'"]').focus({preventScroll:true});find('.usage-body').scrollTop=0}
+  else if(moveFocus){
+   const tab=find('[data-pane="'+pane+'"]');
+   tab.focus({preventScroll:true});
+   if(tab.getBoundingClientRect().top<0)tab.scrollIntoView({block:'start'});
+  }
  }
  async function load(){
   if(busy)return;
@@ -251,7 +254,7 @@ export function openUsage(client){
   status.textContent='正在核对使用记录…';
   try{
    const {data,error}=await client.rpc('sales_usage_review',{from_day:from,to_day:to});
-   if(!modal.open)return;
+   if(!panel.isConnected)return;
    if(error||!Array.isArray(data?.people)||!Array.isArray(data?.rows))throw Error();
    snapshot=data;person=feature=kind=group='';page=0;
    render();status.textContent='';
@@ -262,10 +265,10 @@ export function openUsage(client){
  start.max=end.max=dayCN(Date.now());
  form.onsubmit=e=>{e.preventDefault();load()};
  form.oninput=()=>{out.replaceChildren();status.textContent='日期已变更，点击查询更新。'};
- modal.addEventListener('toggle',e=>{
+ panel.addEventListener('toggle',e=>{
   if(e.target.tagName==='DETAILS'&&e.target.open)e.target.scrollIntoView({block:'nearest'});
  },true);
- modal.onchange=e=>{
+ panel.onchange=e=>{
   if(!snapshot||e.target.tagName!=='SELECT')return;
   const {name,value}=e.target;
   if(name==='person')person=value;
@@ -274,10 +277,9 @@ export function openUsage(client){
   if(name==='group')group=value;
   page=0;render();
  };
- modal.onclick=e=>{
+ panel.onclick=e=>{
   const button=e.target.closest('button');if(!button)return;
   const a=button.dataset;
-  if(a.do==='close')return modal.close();
   if(a.days)return preset(Number(a.days));
   if(!out.contains(button)||!snapshot)return;
   if(a.person)return drill('',a.person);
@@ -289,8 +291,7 @@ export function openUsage(client){
   if(a.do==='reset')return drill('');
   render();
  };
- modal.addEventListener('close',()=>{snapshot=null;modal.remove()},{once:true});
- modal.showModal();preset(30);
+ preset(30);
 }
 
 export function usageHelp(host,feature,send,go){

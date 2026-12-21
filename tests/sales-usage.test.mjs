@@ -1,4 +1,5 @@
 import test from 'node:test';
+import vm from 'node:vm';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {actions,canReview,dayCN,featureStats,range,report,scorecard,scored,summarize,trackEntry} from '../assets/sales-usage.mjs';
@@ -52,6 +53,26 @@ test('no customer text, forged outcomes, inactive access or synthetic click attr
   const doc=readFileSync(new URL('../'+name+'.html',import.meta.url),'utf8');
   const views=JSON.parse(doc.match(/sales: new Set\((\[.*?\])\)/)[1]);
   for(const view of views)assert.ok(actions['open:'+view],view);
-  assert.match(doc,/view!=="settings"\|\|crmReadOnly\|\|!canReview\(profile\)/);
+ }
+});
+
+test('usage is a dedicated management view with the same account gate for navigation, shortcut and direct links',()=>{
+ const reviewer={id:'c43bd3c2-6e3a-4228-99c7-dc95f33643f2',role:'owner',active:true};
+ for(const file of ['index','grace']){
+  const html=readFileSync(new URL('../'+file+'.html',import.meta.url),'utf8');
+  assert.match(html,/class="nav hidden" data-view="sales-usage"/);
+  assert.match(html,/key:"management".*?"sales-usage"/);
+  assert.match(html,/id="sales-usage-page" class="page hidden"/);
+  assert.match(html,/view!=="settings"\|\|!canAccessView\("sales-usage"\)/);
+  assert.match(html,/if \(canAccessView\(initialView\[1\]\)\) await switchView/);
+  const gate=html.slice(html.indexOf('function canAccessView('),html.indexOf('function renderRoleGuideLive('));
+  const allowed=(profile,crmReadOnly=false)=>vm.runInNewContext(gate+';canAccessView("sales-usage")',
+   {profile,canReview,crmReadOnly,isGraceApp:()=>file==='grace'});
+  assert.equal(allowed(reviewer),file==='index');
+  assert.equal(allowed(reviewer,true),false);
+  for(const change of [{id:'another'},{role:'sales'},{role:'marketing'},{role:'sales_manager'},{active:false}]){
+   assert.equal(allowed({...reviewer,...change}),false);
+  }
+  assert.equal(allowed(null),false);
  }
 });

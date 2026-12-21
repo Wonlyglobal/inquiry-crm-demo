@@ -30,7 +30,12 @@ export function repeatedSignature(rows,address){
 export function withSignature(body,signature){
  return signedParts(body,signature).text;
 }
-export function mailNotes(client,$,tracking,getAI,setAI,resetAttachments=()=>{}){
+export async function storeMailPictures(client,box,slot,images){
+ const {data,error}=await client.functions.invoke('mail-inline-pictures',{body:{action:'store',box,slot,images}});
+ if(error||!data?.id)throw Error('正文图片保存失败，请重试');
+ return data.id;
+}
+export function mailNotes(client,$,tracking,getAI,setAI,resetAttachments=()=>{},pictures=null){
  const field=k=>$('#mail-compose-'+k), form=field('form'),from=field('from');
  const panel=document.createElement('section');
  panel.className='mail-signature';
@@ -90,15 +95,37 @@ export function mailNotes(client,$,tracking,getAI,setAI,resetAttachments=()=>{})
   clearTimeout(timer);
   const s=state;
   if(!s||!s.key||field('quotation').value)return Promise.resolve(true);
+  if(!remove&&pictures?.loading){
+   status.textContent='正在读取正文图片，请稍后再试';
+   if(s.dirty)timer=setTimeout(()=>persist(),800);
+   return Promise.resolve(false);
+  }
   if(!remove&&!s.dirty)return queue;
   const data=snapshot();
+  let images=[];
+  if(!remove&&pictures){
+   try{
+    images=pictures.read().images;
+    if(images.length!==data.body.split('【正文插图】').length-1)
+     throw Error('请把图片移到引用原文之前');
+   }catch(err){status.textContent='草稿未保存 · '+err.message;return Promise.resolve(false)}
+  }
   s.dirty=false;
+  if(images.length)status.textContent='正在保存草稿和正文图片…';
   queue=queue.then(async()=>{
    try{
+    // Reuse the immutable draft object when only text changed. A scheduled
+    // message always gets its own copy, independent of later draft changes.
+    if(images.length){
+     const same=s.saved?.images.length===images.length&&images.every((img,i)=>s.saved.images[i]===img);
+     data.picture_set=same?s.saved.id:await storeMailPictures(client,s.box,s.key,images);
+    }
     await rpc(s,s.key,remove?'delete':'save',remove?null:data);
-    if(state===s)status.textContent=remove?'草稿已清除':'草稿已保存 · 附件和定时需重新选择';
+    s.saved=data.picture_set?{images,id:data.picture_set}:null;
+    if(state===s&&!s.dirty)status.textContent=remove?'草稿已清除':
+     (images.length?'已保存草稿和 '+images.length+' 张正文图片':'草稿已保存')+' · 普通附件和定时需重新选择';
     return true;
-   }catch{if(state===s){s.dirty=true;status.textContent='草稿保存失败，请保留当前窗口'}return false}
+   }catch{if(state===s){s.dirty=true;status.textContent='草稿保存失败，请保留当前窗口并重试'}return false}
   });
   return queue;
  }
@@ -136,7 +163,21 @@ export function mailNotes(client,$,tracking,getAI,setAI,resetAttachments=()=>{})
     const original=field('body').value,i=original.search(divider);
     field('body').value=d.body+(i<0?'':original.slice(i));
     setAI(d.ai||null);tracking.reset(d.track!==false);
-    status.textContent='已恢复上次草稿 · 附件和定时需重新选择';
+    if(d.picture_set&&pictures){
+     status.textContent='正在恢复正文图片…';
+     const version=pictures.version;
+     try{
+      const {data,error}=await client.functions.invoke('mail-inline-pictures',{body:{action:'read',box:s.box,slot:key,id:d.picture_set}});
+      if(s!==state||s.dirty||pictures.version!==version)return;
+      if(error)throw error;
+      pictures.restore(data.images);
+      s.saved={id:d.picture_set,images:data.images};
+     }catch{
+      if(state===s)status.textContent='正文图片未恢复，请重新打开草稿或补图。原草稿仍保留。';
+      return;
+     }
+    }
+    status.textContent=(s.saved?'已恢复草稿和 '+s.saved.images.length+' 张正文图片':'已恢复上次草稿')+' · 普通附件和定时需重新选择';
    }catch{if(state===s)status.textContent='暂时无法恢复草稿'}
   })()]);
   s.loading=false;

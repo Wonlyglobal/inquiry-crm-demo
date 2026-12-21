@@ -48,6 +48,8 @@ test('no customer text, forged outcomes, inactive access or synthetic click attr
  trackEntry({isTrusted:false},()=>assert.fail(),()=>true,false,false);
  const sql=readFileSync(new URL('../supabase/migrations/20261221110000_sales_usage.sql',import.meta.url),'utf8');
  const accepted=[...sql.split('event_code not in (')[1].split(') then')[0].matchAll(/'([^']+)'/g)].map(m=>m[1]);
+ const update=readFileSync(new URL('../supabase/migrations/20261221120000_sales_behavior.sql',import.meta.url),'utf8');
+ assert.match(update,/workspace_seen.*login_success/);accepted.push('login_success');
  for(const [key,[,kind]] of Object.entries(actions))assert.equal(accepted.includes(key),!['read','result'].includes(kind)&&key!=='research_auto_saved',key);
  for(const name of ['index','grace']){
   const doc=readFileSync(new URL('../'+name+'.html',import.meta.url),'utf8');
@@ -75,4 +77,24 @@ test('usage is a dedicated management view with the same account gate for naviga
   }
   assert.equal(allowed(null),false);
  }
+});
+
+import {analyze,dimensions,combine,flags,renderBehavior} from '../assets/sales-behavior.mjs';
+test('behavior summary uses account-level ratios, scope and no inference from absent data',()=>{
+ const sample={people,rows:[...rows,event('a','login_success'),event('a','research_run'),event('d','outreach_error')],
+  business:{people:{a:{leads:30,contacted:3,quotes:2,quote_won:1,generated_projects:5,mailed_projects:0,unanswered:2},b:{leads:4,contacted:4}}}};
+ const list=analyze(sample,scorecard(sample,since,end),end,actions);
+ const a=list.find(x=>x.id==='a');
+ assert.equal(a.gap,0);
+ assert.equal(a.days,2);assert.equal(a.usesAI,true);
+ assert.equal(a.axes[0].value,10);assert.equal(a.axes[4].value,50);
+ assert.equal(a.axes[1].value,null);
+ assert.equal(combine(list).m.leads,34);
+ assert.equal(combine(list).issues,1);
+ assert.deepEqual(a.alerts.map(t=>t.key),['unanswered','contact','draft']);
+ assert.equal(list.find(x=>x.id==='g').gap,null);
+ assert.ok(dimensions(combine([]).m).every(x=>x.value===null));
+ assert.deepEqual(flags({m:{leads:29,contacted:0,generated_projects:5,mailed_projects:1},issues:2,events:{}}),[]);
+ const ui=renderBehavior({pane:'profile',rows:[{...a,name:'<img onerror=alert(1)>'}],person:'a',choices:'',meta:{loginSince:since}});
+ assert.doesNotMatch(ui,/<img/);assert.match(ui,/数据不足/);
 });

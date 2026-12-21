@@ -60,5 +60,59 @@ try{
  assert.equal((await val(read)).rows.length,0);await act(sales);await assert.rejects(record('open:customers'));
  await act(reviewer);await run('set role anon');await assert.rejects(val(read));
  await run(`reset role;insert into risk_user_controls values('${reviewer}',true,false,false);set role authenticated`);await assert.rejects(val(read));
- console.log('PASS sales usage SQL');
+ await run(`
+ reset role;
+ delete from risk_user_controls;
+ update profiles set active=true;
+ alter table inquiries add column owner_id uuid,add column company_id uuid,add column created_at timestamptz,add column assigned_at timestamptz,add column first_valid_contact_at timestamptz,add column first_contact_due_at timestamptz,
+ add column next_follow_up_at timestamptz,add column status text,add column won_at timestamptz,add column deal_type text,add column lead_priority text,add column validity text,add column data_environment text default 'production',add column archived_at timestamptz,add column merged_into_id uuid,add column external_owner_name text;
+ alter table quotation_versions add column sent_at timestamptz;
+ alter table outreach_final_copies add column inquiry_id uuid;
+ create table email_messages(direction text,received_at timestamptz,mailbox_connection_id uuid,sender_email text,in_reply_to text,inquiry_id uuid,sent_at timestamptz);
+ create table mailbox_connections(id uuid,mailbox_kind text,user_id uuid,email text);
+ create table mail_engagement(sender uuid,source_lead_id uuid,sent_at timestamptz);
+ create table mail_outbox(sender_user_id uuid,source_lead_id uuid,sent_at timestamptz,status text);
+ alter table inquiries add column source text default 'website';
+ alter table follow_ups add column original_due_at timestamptz,add column next_follow_up_at timestamptz,add column completed_at timestamptz;
+ insert into follow_ups(author_id,is_task,inquiry_id,original_due_at,next_follow_up_at,completed_at) values ('${sales}',true,'${other}','2024-05-04','2024-05-06','2024-05-05');
+ create table email_reply_reminders(owner_id uuid,inquiry_id uuid,received_at timestamptz,status text,replied_at timestamptz);
+ create table inquiry_stage_history(id bigint,inquiry_id uuid,from_status text,to_status text,changed_by uuid,entered_at timestamptz);
+ create table private.sales_leads(id uuid,sales_id uuid,recorded_at timestamptz,acquired_on date,company text,country text,email text,phone text,inquiry_id uuid,converted_at timestamptz);
+ update inquiries set owner_id='${sales}',company_id='${idle}',created_at='2024-05-01',assigned_at='2024-05-01',status='won',won_at='2024-05-06';
+ insert into private.sales_leads values('${idle}','${sales}','2024-05-01','2024-04-30','PRIVATE','US','a@example.invalid',null,'${other}','2024-05-02'),
+ (gen_random_uuid(),'${sales}','2024-05-02','2024-05-01',null,'US','a@example.invalid',null,null,null),
+ (gen_random_uuid(),'${sales}','2024-05-07 16:00+00','2024-05-07',null,'US','b@example.invalid',null,null,null);
+ alter table private.sales_leads add column customer_grade text,add column progress_at timestamptz,add column next_due_at timestamptz,add column next_done_at timestamptz;
+ update private.sales_leads set customer_grade='A',progress_at=now()-interval '1 day',next_due_at=now()-interval '1 hour' where company is null and country='US' and email='a@example.invalid';
+ insert into audit_logs values ('${sales}','company','${idle}','research_update','manual','{"main_business":"test","company_type":"test"}','2024-05-02'),
+ ('${sales}','inquiry','${other}','outreach_email_sent','sent','{"recipient":"a@example.invalid","message_id":"<abc>","mailbox_connection_id":"${idle}"}','2024-05-03');
+ insert into email_messages values ('inbound','2024-05-04','${idle}','a@example.invalid','abc','${other}',null),
+ ('inbound','2024-05-03','${sales}','a@example.invalid','abc','${other}',null);
+ alter table email_messages add column recipient_emails text[], add column message_id text;
+ insert into mailbox_connections values ('${idle}','personal','${sales}','u@example.invalid');
+ insert into email_messages(direction,sent_at,mailbox_connection_id,sender_email,recipient_emails,message_id)
+ values('outbound','2024-05-04','${idle}','u@example.invalid',array['a@example.invalid'],'out');
+ insert into quotation_versions values ('${sales}','2024-05-01','${other}','2024-05-05'),('${sales}','2024-05-01','${other}',null);
+ insert into inquiry_stage_history values(1,'${other}','received','qualified','${sales}','2024-05-02');
+ insert into email_reply_reminders values ('${sales}','${other}','2024-05-04 00:00+00','replied','2024-05-04 03:00+00');
+ `);
+ await run(readFileSync('supabase/migrations/20261221120000_sales_behavior.sql','utf8'));
+ const analysis="sales_behavior_review('2024-05-01','2024-05-07')";
+ await run('set role authenticated');
+ await act(sales);assert.equal(await record('login_success'),true);
+ for(const id of [sales,other,idle]){await act(id);await assert.rejects(val(analysis),/无权/)}
+ await act(reviewer);
+ await assert.rejects(val("sales_behavior_review('2024-04-01','2024-05-07')"),/31/);
+ const result=await val(analysis),m=result.business.people[sales];
+ assert.doesNotMatch(JSON.stringify(result),/@|PRIVATE|<abc>/);
+ assert.deepEqual(result.business.people[idle],{});
+ for(const [key,n] of Object.entries({leads:2,contacted:1,official:0,due_tasks:1,late_tasks:1,finished_on_time:0,missing:1,repeats:1,converted:1,grade_a:1,grade_a_recent:1,grade_a_due:1,researched:1,sent:1,replied:1,quoted:1,won:1,steps:1,quotes:1,quote_won:1,response_hours:3,filled:1,responded:1}))assert.equal(m[key],n,key);
+ await run("reset role; update email_messages set in_reply_to='other' where mailbox_connection_id='"+idle+"';set role authenticated");
+ const mismatch=(await val(analysis)).business.people[sales];
+ assert.equal(mismatch.replied,0);assert.equal(mismatch.quoted,0);assert.equal(mismatch.won,0);
+ await run("reset role;update private.sales_leads set email='enough@example.invalid' where id='"+idle+"';set role authenticated");
+ assert.equal((await val(analysis)).business.people[sales].contacted,2);
+ await run("reset role;insert into risk_user_controls values('"+reviewer+"',false,true,false);set role authenticated");
+ await assert.rejects(val(analysis),/无权/);await run("set role anon");await assert.rejects(val(analysis),/permission denied/);
+ console.log('PASS sales usage SQL and behavior analytics');
 }finally{await db.close()}

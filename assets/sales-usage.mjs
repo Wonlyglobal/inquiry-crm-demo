@@ -1,3 +1,4 @@
+import {sections,analyze,renderBehavior} from './sales-behavior.mjs?v=20261221-1';
 // Stable, content-free codes. Never send an input value, URL, customer or message identifier.
 export const modules = {
  research:'客户背调',outreach:'开发信',mailbox:'我的邮箱',customers:'客户管理',inquiries:'官方询盘',
@@ -98,6 +99,7 @@ export function summarize(data,person='',feature='',kind=''){
 
 Object.assign(kinds,{session:'打开工作区',read:'读取记录'});
 Object.assign(actions,{
+ login_success:['workspace','session','密码登录成功'],
  workspace_seen:['workspace','session','打开 CRM 工作区'],
  research_auto_saved:['research','auto','系统自动保存'],
  lead_contact_updated:['sales-leads','result','补录联系方式'],lead_profile_corrected:['sales-leads','result','修正线索资料'],
@@ -174,14 +176,15 @@ export function mountUsage(client,host){
  host.replaceChildren(panel);
  const find=s=>panel.querySelector(s),form=find('form'),out=find('[data-results]'),status=find('[role=status]');
  const start=form.elements.from,end=form.elements.to;
- let snapshot,from,to,pane='people',group='',person='',feature='',kind='',page=0,busy=false;
+ let snapshot,from,to,pane='team',group='',person='',feature='',kind='',page=0,busy=false;
  const pageSize=12;
  function drill(key,id=''){
   feature=key;person=id;kind='';page=0;pane='detail';render();
  }
- const tabs={people:'业务员评分',features:'功能使用',detail:'操作明细'};
+
  function render(){
   const roster=scorecard(snapshot,from,to);
+  const tabs={...sections,detail:'操作明细'};
   const cards=roster.filter(p=>!group||(group==='idle'?!p.days:p.state===group));
   const active=roster.filter(p=>p.days).length;
   const features=featureStats(snapshot,person).filter(f=>f.key!=='workspace');
@@ -189,12 +192,15 @@ export function mountUsage(client,host){
   const choices=`<label>业务员<select name="person"><option value="">全部业务员</option>${optionList(Object.fromEntries(roster.map(p=>[p.id,p.name])))}</select></label>`;
   const stats=summarize(snapshot,person,feature,kind);
   const missingCoverage=from<=String(snapshot.start).slice(0,10);
-  const participants=feature?features.find(f=>f.key===feature).people:null;
+  const participants=feature?features.find(f=>f.key===feature)?.people:null;
   const html=[`<small>北京时间　${from} 至 ${to} · 正式销售账号</small>
    ${missingCoverage?'<small class="usage-notice">所选日期包含未记录页面点击的时段。零分只表示没有查到计分操作。</small>':''}
    <div class="usage-metrics">${[['全部账号',roster.length,''],['有业务操作',active,'有业务操作'],['无计分操作',roster.length-active,'idle'],['从未登录',roster.filter(p=>p.state==='从未登录').length,'从未登录']].map(([name,n,g])=>`<button data-group="${g}" aria-pressed="${pane==='people'&&group===g}">${name}<b>${n}</b></button>`).join('')}</div>
    <div class="usage-tabs">${Object.entries(tabs).map(([k,v])=>`<button data-pane="${k}" aria-pressed="${pane===k}">${v}</button>`).join('')}</div>`];
-  if(pane==='people'){
+  if(!['people','features','detail'].includes(pane)){
+   const rows=analyze(snapshot,roster,to,actions);
+   html.push(renderBehavior({pane,rows,person,choices,meta:snapshot.business}));
+  }else if(pane==='people'){
    const states=[...new Set(roster.map(p=>p.state))];
    html.push(`<div class="usage-wrap"><label>使用状态<select name="group"><option value="">全部状态</option><option value="idle">无计分操作</option>${optionList(Object.fromEntries(states.map(s=>[s,s])))}</select></label><small>${cards.length} 个账号 · 使用分从低到高</small></div>
     <details><summary>使用分怎么算？</summary><p>活跃天数 40 分，使用广度 30 分，跨功能使用 30 分。每日有一项计分操作算活跃一天，使用每类功能得 10 分，最多三类。同一天使用至少两类算跨功能一天。两项天数均按目标天数折算、四舍五入并封顶。目标为区间内开户后自然日数 × 5/7 向上取整。</p>
@@ -253,10 +259,13 @@ export function mountUsage(client,host){
   busy=true;form.querySelectorAll('button,input').forEach(el=>el.disabled=true);
   status.textContent='正在核对使用记录…';
   try{
-   const {data,error}=await client.rpc('sales_usage_review',{from_day:from,to_day:to});
+   const {data,error}=await client.rpc('sales_behavior_review',{from_day:from,to_day:to});
    if(!panel.isConnected)return;
-   if(error||!Array.isArray(data?.people)||!Array.isArray(data?.rows))throw Error();
-   snapshot=data;person=feature=kind=group='';page=0;
+   if(error||!data?.business?.people||!Array.isArray(data?.people)||!Array.isArray(data?.rows))throw Error();
+   snapshot=data;
+   if(!data.people.some(p=>p.id===person))person='';
+   if(pane!=='detail')feature=kind='';
+   group='';page=0;
    render();status.textContent='';
   }catch{out.replaceChildren();status.textContent='读取未完成，请核对登录账号和权限后重新查询。'}
   finally{busy=false;form.querySelectorAll('button,input').forEach(el=>el.disabled=false)}
@@ -282,9 +291,10 @@ export function mountUsage(client,host){
   const a=button.dataset;
   if(a.days)return preset(Number(a.days));
   if(!out.contains(button)||!snapshot)return;
+  if(a.profile){person=a.profile;pane='profile';page=0;group=feature=kind='';return render()}
   if(a.person)return drill('',a.person);
   if(a.feature)return drill(a.feature,person);
-  if(a.pane){pane=a.pane;page=0;group='';if(pane==='people')person=feature=kind=''}
+  if(a.pane){pane=a.pane;page=0;group='';if(pane==='team'||pane==='people')person='';if(pane!=='detail')feature=kind=''}
   if('group' in a){pane='people';group=a.group;person=feature=kind=''}
   if(a.do==='prev')page--;
   if(a.do==='next')page++;

@@ -1842,7 +1842,7 @@
   <link rel="stylesheet" href="assets/dashboard-action-charts.css?v=owner-dates-20261216">
   <link rel="stylesheet" href="assets/inquiry-mail-conversation.css?v=20261216-insights1">
   <link rel="stylesheet" href="./assets/mail-files.css?v=20261221b">
-    <link rel="stylesheet" href="./assets/sales-usage.css?v=20261221-tab" />
+    <link rel="stylesheet" href="./assets/sales-usage.css?v=20261221-behavior" />
   </head>
   <body>
     <section id="boot" class="boot-shell">
@@ -1969,7 +1969,7 @@
         </header>
         <details id="usage-notice" class="hidden">
           <summary>CRM 使用统计说明 · 页面操作汇总保留 90 天</summary>
-          <p>为改进功能，系统按账号汇总页面操作与反馈的类型、次数和最近时间，保留 90 天。李铧燕可查看汇总和依据业务记录计算的使用分。新增统计不采集输入内容、客户联系方式或邮件正文，不计入 360 绩效。原业务记录与审计按原规则保留。</p>
+          <p>为改进功能，系统按账号汇总成功登录、页面操作与反馈的类型、次数和最近时间，保留 90 天。李铧燕可查看汇总、使用分和依据现有业务记录计算的开发转化、响应、跟进、资料完整度等指标及待核实提醒。新增统计不采集输入内容、客户联系方式或邮件正文，不计入 360 绩效。原业务记录与审计按原规则保留。</p>
         </details>
         <section id="agent-world-page" class="hidden"></section>
         <section id="sales-usage-page" class="page hidden" aria-labelledby="usage-heading">
@@ -3096,7 +3096,7 @@
       })();
     </script>
     <script type="module">
-      import {canReview,mountUsage,report,trackEntry,usageHelp} from "./assets/sales-usage.mjs?v=20261221-tab";
+      import {canReview,mountUsage,report,trackEntry,usageHelp} from "./assets/sales-usage.mjs?v=20261221-behavior";
       import {inquiryOwnerName} from "./assets/inquiry-external-owner.mjs?v=20261207-external1";
       import {mountEstimate} from './assets/estimate-fill.mjs?v=20261218-correction';
       import {bindProjectEditor,fillSigningTerms} from './assets/project-editor.mjs?v=20261217-editor';
@@ -8754,6 +8754,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
           }
           data = result.data;
           await loadProfileWithRetry(data.user);
+          if(profile?.id===data.user.id&&!profile.must_change_password)recordUsage("login_success");
         } catch (err) {
           const hasAuthenticatedUser = Boolean(data?.user);
           if (!hasAuthenticatedUser) {

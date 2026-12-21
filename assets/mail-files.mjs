@@ -3,6 +3,7 @@ const DIRECT=50*MB, TRY_ZIP=100*MB;
 const formats=/\.(pdf|docx?|xlsx?|pptx?|txt|csv|jpe?g|png|webp|zip|gz|mp4|mov|webm|dwg|dxf|step|stp|rar|7z)$/i;
 const bytes=items=>items.reduce((n,f)=>n+Number(f.sizeBytes??f.size),0);
 const filename=item=>String(item.name||'').split('/').pop().trim();
+export const mailFormat=item=>formats.test(filename(item))&&filename(item).length<=180;
 const size=n=>(n/MB).toFixed(1)+' MB';
 export function modeFor(total,scheduled,force){
  if(!total)return 'empty';
@@ -30,7 +31,8 @@ export async function planFiles(files,materials,scheduled,force,days,compress=co
   if(!Number.isSafeInteger(bytes([item]))||bytes([item])<1)throw Error('文件为空或大小未知，请重新选择');
   if(!formats.test(name)||name.length>180||/[\\<>\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]/.test(name))throw Error('文件格式或名称不支持：'+name);
  }
- let mode=modeFor(total,scheduled,force),compressed=false;
+ if(materials.length&&days>30)throw Error('物料库链接最长 30 天');
+ let mode=modeFor(total,scheduled,force||materials.length>0),compressed=false;
  if(mode==='compress'){
   mode='link';
   if(files.length&&bytes(materials)<DIRECT){
@@ -42,6 +44,7 @@ export async function planFiles(files,materials,scheduled,force,days,compress=co
    }catch{/* Preserve originals and show the fallback before confirmation. */}
   }
  }
+ if(bytes(files)>DIRECT)throw Error('本地文件超过 50 MB，请先上传到物料库，再从「我上传的」选择');
  const linked=mode==='link';
  const label=linked?count+' 个原文件 · 有效期 '+days+' 天 · 持有链接的人均可下载':
   count?(compressed?'压缩后直发（.gz）':'普通附件直发')+' · '+size(bytes(files)+bytes(materials)):'';
@@ -95,9 +98,9 @@ export async function stageFiles(client,plan,status,unchanged){
    report(n);
   });
   else{
-   status('正在转存物料 '+(i+1)+' / '+items.length+' · '+items[i].name);
+   status('正在核验物料分享权限 '+(i+1)+' / '+items.length+' · '+items[i].name);
    const result=await client.functions.invoke('material-library',{body:{action:'stage-mail-file',file_id:row.id}});
-   if(result.error||!result.data?.ready)throw Error('物料转存失败，请重新选择，或从电脑上传原文件');
+   if(result.error||!result.data?.ready)throw Error('物料已变化或无分享权限，请核对物料库账号后重新选择');
   }
   completed+=items[i].size;
   report(0);
@@ -151,4 +154,74 @@ export async function showMailFiles(host,client,ref,confirm){
   const card=row.engagement&&host.querySelector('[data-file-track="'+row.engagement+'"]');
   if(card)card.textContent='附件下载请求 '+row.files.reduce((n,f)=>n+Number(f.requests),0)+' 次 · '+note.textContent;
  }
+}
+
+// Interpret only the current subject and newly written text, never quoted correspondence.
+const normalize=s=>String(s||'').toLowerCase().normalize('NFD').replace(/\p{M}/gu,'').replace(/[‐‑–—]/g,'-');
+const languageNames={Spanish:'西班牙语',English:'英语',French:'法语',Portuguese:'葡萄牙语',Chinese:'中文',Arabic:'阿拉伯语',Russian:'俄语'};
+const languageTerms=[
+ ['西班牙语',/\b(hola|estimad[oa]s?|espanol|gracias|puertas?|cerraduras?|adjuntamos|enviamos|nuestro|para|necesitamos|quisiera|podria|adjunto|acero|incendios|madera|saludos|informacion|oferta|catalogo)\b/g],
+ ['葡萄牙语',/\b(portugues|obrigad[oa]|portas?|fechaduras?|madeira|prezad[oa]|incendio|seguranca|informacoes|orcamento)\b/g],
+ ['法语',/\b(bonjour|merci|portes?|serrures?|bois|francais|veuillez|notre|pour|acier|cordialement)\b/g],
+ ['英语',/\b(dear|hello|attached|the|this|please|doors?|locks?|find|information|steel|fire|smart|our|for|would|send)\b/g],
+];
+const topics=[
+ ['防火门','防火门|防火钢门|fire door|fire rated|fire-rated|fireproof|cortafuego|corta fuego|contra incendio|puerta ignifuga|coupe-feu|противопожар|ابواب الحريق'],
+ ['防盗门','防盗门|安全门|security door|anti-theft door|puerta de seguridad|puertas de seguridad|puerta blindada|puerta acorazada|porte blindee|باب امان'],
+ ['木门','木门|实木门|wooden door|wood door|madera|porte en bois|madeira|деревянн|باب خشبي'],
+ ['钢质门','钢质门|钢制门|钢门|钢板门|steel door|puerta de acero|puertas de acero|porte en acier|стальн|باب فولاذي'],
+ ['铝合金门','铝合金门|铝门|aluminium door|aluminum door|aluminio|porte en aluminium'],
+ ['入户门','入户门|进户门|entrance door|entry door|front door|puerta de entrada|puertas de entrada'],
+ ['室内门','室内门|内门|interior door|internal door|puertas interiores|puerta interior|puertas de interior'],
+ ['车库门','车库门|garage door|puerta de garaje|puertas de garaje'],
+ ['推拉门','推拉门|sliding door|puerta corredera|puertas correderas|puerta corrediza'],
+ ['智能锁','智能锁|指纹锁|电子锁|智能门锁|掌静脉|smart lock|smart door lock|digital lock|fingerprint lock|electronic lock|cerradura inteligente|cerraduras inteligentes|cerradura digital|cerraduras digitales|cerradura electronica|cerradura biometrica|fechadura digital|serrure connectee|умный замок|قفل ذكي'],
+ ['机械锁','机械锁|mechanical lock|cerradura mecanica|cerraduras mecanicas'],
+ ['锁芯','锁芯|lock cylinder|cilindro de cerradura|cilindros de cerradura'],
+ ['锁体','锁体|mortise lock|lock body|cuerpo de cerradura'],
+ ['踢脚线','踢脚线|skirting board|rodapie|zocalo'],
+ ['门窗','门窗|windows and doors|puertas y ventanas'],
+].map(([name,list])=>[name,list.split('|')]);
+const kinds=[['画册',/画册|目录|样本|catalog|brochure|folleto|型录/],['视频',/视频|video|演示|\.mp4|\.mov/],['证书',/认证|证书|certific|test report/],['安装说明',/说明书|安装|manual|instala|installation/],['参数表',/规格|参数|data ?sheet|ficha tecnica|specificat/]];
+function products(s){
+ const specific=topics.filter(([,keys])=>keys.some(k=>s.includes(k)));
+ if(!specific.some(([n])=>/锁/.test(n))&&/门锁|锁具|\blocks?\b|cerraduras?|fechaduras?|serrures?/.test(s))specific.push(['门锁',['锁','lock','cerradura','fechadura','serrure']]);
+ if(!specific.some(([n])=>n.includes('门')||n.includes('锁'))&&/门|\bdoors?\b|\bpuertas?\b|\bportes?\b/.test(s))specific.push(['门类',['门','door','puerta','porte']]);
+ return specific;
+}
+function codes(s){
+ return [...new Set([...s.matchAll(/(?<![a-z0-9])([a-z]{1,4})[- ]?(\d{2,5})(?:-?([a-z]{1,2}))?(?![a-z0-9])/gi)]
+  .filter(m=>!/^(iso|en|bs|ul|din|gb|astm|nfpa|usd|eur|qty|lot|po|rfq|no|tel|for|the|of|de|un|el|la)$/i.test(m[1]))
+  .map(m=>(m[1]+m[2]+(m[3]||'')).toUpperCase()))].slice(0,5);
+}
+export function mailCriteria(subject,body,language){
+ const raw=subject+'\n'+body.split(/(?:^|\n)(?:\s*>|\s*-{3,}\s*(?:原始邮件|original message|mensaje original)|On .{1,250} wrote:|El .{1,250} escribi[oó]:|From:|De:|发件人:|--\s*$)/im)[0].slice(0,12000);
+ const s=normalize(raw);
+ const best=languageTerms.map(([name,regex])=>[name,(s.match(regex)||[]).length]).sort((a,b)=>b[1]-a[1])[0];
+ const lang=/西班牙语|西语|\bin spanish\b|\ben espanol\b/.test(s)?'西班牙语':/[\u0600-\u06ff]{3}/.test(s)?'阿拉伯语':/[а-я]{4}/i.test(s)?'俄语':/[\u4e00-\u9fff]{3}/.test(s)&&best[1]<3?'中文':best[1]&&!(best[0]==='英语'&&best[1]<3&&language!=='English')?best[0]:languageNames[language]||'';
+ const models=codes(s),matched=products(s),kind=kinds.find(([,r])=>r.test(s))?.[0];
+ const terms=models.length?models.flatMap(code=>[code,code.replace(/([a-z])(\d)/i,'$1-$2'),code.replace(/([a-z])(\d)/i,'$1 $2')]):matched.flatMap(([,keys])=>keys);
+ return {language:lang,models,topics:matched.map(([name])=>name),kind,terms:[...new Set(terms)].slice(0,36)};
+}
+export function rankCatalog(items,criteria){
+ const {language,models,topics:wanted,kind}=criteria;
+ if(!wanted.length&&!models.length)return [];
+ return items.flatMap(asset=>{
+  if(asset.type==='设计源文件'||!formats.test(asset.name)||asset.sizeBytes>MAX_FILES_BYTES)return [];
+  const file=normalize(asset.name),path=normalize([asset.name,asset.relativePath,...(asset.tags||[])].join(' '));
+  const known=asset.language&&!['未知','无配音/字幕'].includes(asset.language);
+  if(known&&asset.language!==language)return [];
+  const lang=known?asset.language:[['西班牙语',/西语|西班牙|espanol|spanish|(?:^|[\W_])es(?:[\W_]|$)/],['英语',/英语|英文|english|(?:^|[\W_])en(?:[\W_]|$)/],['中文',/中文|chinese/],['法语',/法语|法文|french|francais/],['俄语',/俄语|俄文|russian/],['葡萄牙语',/葡语|葡萄牙语|portugues/],['阿拉伯语',/阿语|阿拉伯|arabic/]].find(([,r])=>r.test(path))?.[0];
+  if(language&&lang!==language)return [];
+  const ownCodes=codes(file),matches=(ownCodes.length?ownCodes:codes(path)).filter(code=>models.includes(code));
+  if(models.length&&!matches.length)return [];
+  const exact=products(file).map(([n])=>n),all=products(path).map(([n])=>n);
+  const common=wanted.filter(t=>all.includes(t)||(t==='门类'&&all.some(n=>n.includes('门')&&!n.includes('锁')))||(t==='门锁'&&all.some(n=>n.includes('锁'))));
+  if(!matches.length&&!common.length)return [];
+  if(wanted.length&&exact.length&&!exact.some(n=>wanted.includes(n))&&!wanted.some(n=>n==='门类'||n==='门锁'))return [];
+  const type=kinds.find(([,re])=>re.test(file+' '+asset.type))?.[0];
+  const why=[lang,...matches,...common,type].filter(Boolean).join(' · ');
+  const score=matches.length*60+common.length*20+(exact.some(t=>wanted.includes(t))?10:0)+(kind&&kind===type?25:0)+(known?5:0)+(/\.pdf$/i.test(file)?4:0);
+  return [{...asset,why,score}];
+ }).sort((a,b)=>b.score-a.score||Date.parse(b.updatedAt)-Date.parse(a.updatedAt)).slice(0,12);
 }

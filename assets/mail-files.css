@@ -32,3 +32,25 @@
 #mail-compose-form #send-mail-compose:enabled:hover{background:#333}
 #mail-compose-form #send-mail-compose:disabled{opacity:.6;cursor:wait}
 @media(forced-colors:active){.mail-delivery select.input{appearance:auto;background-image:none}}
+#mail-smart-label{display:block;width:100%;min-height:40px;margin:6px 0 10px;border-radius:10px;border:1px solid #d6d6d6;background:#f7f7f7;color:#202020;font-size:13px;text-align:left;padding:10px 12px;overflow-wrap:anywhere;cursor:pointer}
+#mail-smart-label:hover{background:#eee}
+.mail-picker{font-size:14px;color:#191919;min-width:0}
+.mail-picker button{background:#fff;border:1px solid #ccc;padding:9px 13px;border-radius:10px;min-height:40px;cursor:pointer;color:#171717;font-size:14px;line-height:1.3;font-weight:600}
+.mail-picker button:hover:not(:disabled){background:#eee}
+.mail-picker button[aria-pressed=true],.mail-picker #material-confirm-selection:enabled{background:#191919;color:#fff;border-color:#191919}
+.mail-picker button[aria-pressed=true]:hover,.mail-picker #material-confirm-selection:enabled:hover{background:#393939}
+.mail-picker :is(button,input):focus-visible{outline:2px solid #161616;outline-offset:2px}
+.mail-picker button:disabled{background:#f0f0f0;color:#636363;cursor:not-allowed}
+.mp-tabs{display:flex;gap:6px;flex-wrap:wrap;padding:3px}
+.mp-tabs button{flex:1 1 auto}
+.mail-picker .mp-note{font-size:13px;color:#555;line-height:1.6;margin:10px 0;overflow-wrap:anywhere}
+#material-picker-search{display:flex;gap:8px;margin:8px 0}
+#material-picker-query.input{min-width:0;flex:1;padding:10px;border-radius:10px;border:1px solid #bbb;background:white;color:#171717;font-size:15px}
+#mp-list{border-top:1px solid #ddd;max-height:42vh;overflow:auto;overscroll-behavior:contain;scrollbar-color:#999 #eee;padding:0 4px}
+.mp-item,.mp-footer{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 0;border-bottom:1px solid #e4e4e4}
+.mp-item>div,.mp-footer>div{min-width:0;overflow-wrap:anywhere;line-height:1.45}
+.mp-item small,.mp-footer small{display:block;font-size:12px;color:#5c5c5c;margin-top:4px}
+.mp-item button{max-width:110px;flex:none}
+.mp-footer{border:0;padding-bottom:0}
+.mp-footer button{flex:none}
+@media(max-width:520px){.mp-tabs{gap:4px}.mp-tabs button{padding:9px 4px;font-size:13px}.mp-footer{align-items:stretch;flex-direction:column}.mp-item{gap:6px}.mp-item button{max-width:82px;padding:9px}.mp-item b{font-size:13px}#mp-list{max-height:36svh}}

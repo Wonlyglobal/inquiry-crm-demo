@@ -2,7 +2,7 @@ begin;
 set local lock_timeout='5s';
 -- Private, immutable objects. A mail contains random capabilities, never object keys.
 insert into storage.buckets(id,name,public,file_size_limit)
- values('mail-files','mail-files',false,4294967296);
+ values('mail-files','mail-files',false,52428800);
 create table private.mail_bundles(
  id uuid primary key default gen_random_uuid(), sender uuid not null references public.profiles,
  created_at timestamptz not null default now(), days integer not null check(days in(7,30,90)),
@@ -12,7 +12,7 @@ create table private.mail_bundles(
 create index mail_bundle_owner on private.mail_bundles(sender,created_at desc);
 create table private.mail_files(
  id uuid primary key default gen_random_uuid(), bundle uuid not null references private.mail_bundles,
- ordinal bigint generated always as identity, filename text not null, bytes bigint not null check(bytes between 1 and 4294967296), material text,
+ ordinal bigint generated always as identity, filename text not null, bytes bigint not null check(bytes between 1 and 4294967296), material text, verified_version text, member_email text,
  digest bytea unique, requests bigint not null default 0, last_request timestamptz
 );
 create index mail_files_by_bundle on private.mail_files(bundle);
@@ -39,7 +39,7 @@ end $$;
 
 create function public.start_mail_files(items jsonb,valid_days integer) returns jsonb
  language plpgsql security definer set search_path='' as $$
-declare actor uuid:=private.mail_file_actor(); b uuid; f jsonb; n text; m text; total bigint:=0;
+declare actor uuid:=private.mail_file_actor(); b uuid; f jsonb; n text; m text; total bigint:=0; local_bytes bigint:=0;
 begin
  if jsonb_typeof(items) is distinct from 'array' or jsonb_array_length(items) not between 1 and 100
  or valid_days is null or valid_days not in(7,30,90) then raise exception '请核对附件数量和有效期';end if;
@@ -54,6 +54,10 @@ begin
    or coalesce(f->>'size','')!~'^[1-9][0-9]{0,9}$' or (m is not null and m!~'^[a-zA-Z0-9_-]{1,100}$')
   then raise exception '文件名、格式或大小不支持';end if;
   total:=total+(f->>'size')::bigint;
+  if m is null then
+   local_bytes:=local_bytes+(f->>'size')::bigint;
+   if local_bytes>52428800 then raise exception '本地文件合计不能超过 50 MB，请从物料库选择';end if;
+  elsif valid_days>30 then raise exception '物料分享最多 30 天';end if;
   if total>4294967296 then raise exception '附件合计不能超过 4 GB';end if;
   insert into private.mail_files(bundle,filename,bytes,material) values(b,n,(f->>'size')::bigint,m);
  end loop;
@@ -84,11 +88,26 @@ create function public.mail_material_target(file_id uuid) returns jsonb language
  join private.mail_bundles b on f.bundle=b.id where f.id=file_id and f.material is not null
  and b.sender=private.mail_file_actor() and b.created_at>now()-interval '2 hours' and b.revoked_at is null and b.job is null and b.attempt is null
 $$;
+create function public.confirm_mail_material(file_id uuid,actor uuid,version_hash text,account text) returns boolean
+ language plpgsql security definer set search_path='' as $$
+begin
+ if version_hash is null or version_hash!~'^[a-f0-9]{64}$' or not private.mail_files_allowed(actor)
+  or not exists(select from auth.users u where u.id=actor and u.email_confirmed_at is not null and lower(btrim(u.email))=account)
+ then return false;end if;
+ update private.mail_files f set verified_version=version_hash,member_email=account
+ from private.mail_bundles b where f.id=file_id and f.material is not null and f.verified_version is null
+ and f.bundle=b.id and b.sender=actor and b.attempt is null and b.job is null and b.revoked_at is null and b.created_at>now()-interval '2 hours';
+ return found;
+end $$;
 create function private.check_mail_objects(bid uuid) returns void language plpgsql security definer set search_path='' as $$
 begin
  if not exists(select from private.mail_files where bundle=bid) or exists(
  select from private.mail_files f left join storage.objects o on o.bucket_id='mail-files' and o.name=bid::text||'/'||f.id::text
- where f.bundle=bid and (o.metadata->>'size')::bigint is distinct from f.bytes)
+ where f.bundle=bid and (
+ (f.material is null and (o.metadata->>'size')::bigint is distinct from f.bytes)
+ or (f.material is not null and (f.verified_version is null or not exists(
+   select from auth.users u join private.mail_bundles parent on parent.sender=u.id where parent.id=f.bundle
+    and u.email_confirmed_at is not null and lower(btrim(u.email))=f.member_email)))))
  then raise exception '附件上传不完整，请重新选择后重试';end if;
 end $$;
 create function private.bind_mail_bundle(job_id uuid,bid uuid) returns void
@@ -152,15 +171,16 @@ create function public.mail_download_target(secret text,record_request boolean) 
 declare x record;
 begin
  if secret is null or secret!~'^[0-9a-f]{64}$' then return null;end if;
- select b.id bundle,b.expires_at,b.engagement,f.id,f.filename into x from private.mail_files f
+ select b.id bundle,b.expires_at,b.engagement,f.id,f.filename,f.material,f.member_email,f.bytes,f.verified_version into x from private.mail_files f
  join private.mail_bundles b on b.id=f.bundle where f.digest=sha256(convert_to(secret,'UTF8'))
  and b.sent_at is not null and b.revoked_at is null and b.removed_at is null and b.expires_at>clock_timestamp()+interval '2 seconds'
- and private.mail_files_allowed(b.sender) for share of b;
+ and private.mail_files_allowed(b.sender) and (f.material is null or exists(select from auth.users u
+   where u.id=b.sender and u.email_confirmed_at is not null and lower(btrim(u.email))=f.member_email)) for share of b;
  if not found then return null;end if;
  if record_request and x.engagement is not null then
   update private.mail_files set requests=requests+1,last_request=clock_timestamp() where id=x.id;
  end if;
- return jsonb_build_object('path',x.bundle::text||'/'||x.id::text,'name',x.filename,
+ return jsonb_build_object('path',x.bundle::text||'/'||x.id::text,'name',x.filename,'material',x.material,'version',x.verified_version,'email',x.member_email,'bytes',x.bytes,
   'ttl',least(60,floor(extract(epoch from x.expires_at-clock_timestamp()))::integer-1));
 end $$;
 
@@ -187,7 +207,7 @@ create function public.expired_mail_files() returns table(bid uuid,paths text[])
   (b.sent_at is null and b.created_at<now()-interval '1 day' and (b.job is null or
    not exists(select from public.mail_outbox o where o.id=b.job and o.status in('pending','sending')))))
   order by b.created_at limit 5)
- select s.id,array_agg(s.id::text||'/'||f.id::text) from stale s join private.mail_files f on f.bundle=s.id group by s.id
+ select s.id,coalesce(array_agg(s.id::text||'/'||f.id::text) filter(where f.material is null),'{}'::text[]) from stale s join private.mail_files f on f.bundle=s.id group by s.id
 $$;
 create function public.mark_mail_files_removed(bid uuid) returns void language sql security definer set search_path='' as $$
  update private.mail_bundles set removed_at=now() where id=bid and removed_at is null
@@ -198,12 +218,12 @@ declare f regprocedure; name text;
 begin
  for f,name in select p.oid::regprocedure,p.proname from pg_proc p where
  (p.pronamespace='private'::regnamespace and p.proname in('mail_file_actor','mail_files_allowed','mail_upload_allowed','check_mail_objects','bind_mail_bundle'))
- or (p.pronamespace='public'::regnamespace and p.proname in('start_mail_files','mail_material_target','schedule_mail_with_files','prepare_mail_files','activate_mail_files','mail_download_target','my_mail_files','revoke_mail_files','expired_mail_files','mark_mail_files_removed'))
+ or (p.pronamespace='public'::regnamespace and p.proname in('start_mail_files','mail_material_target','schedule_mail_with_files','confirm_mail_material','prepare_mail_files','activate_mail_files','mail_download_target','my_mail_files','revoke_mail_files','expired_mail_files','mark_mail_files_removed'))
  loop
   execute format('revoke all on function %s from public,anon,authenticated,crm_marketing_readonly,service_role',f);
   if name in ('start_mail_files','mail_upload_allowed','mail_material_target','schedule_mail_with_files','bind_mail_bundle','my_mail_files','revoke_mail_files') then
    execute format('grant execute on function %s to authenticated',f);
-  elsif name in ('prepare_mail_files','activate_mail_files','mail_download_target','expired_mail_files','mark_mail_files_removed') then
+  elsif name in ('confirm_mail_material','prepare_mail_files','activate_mail_files','mail_download_target','expired_mail_files','mark_mail_files_removed') then
    execute format('grant execute on function %s to service_role',f);
   end if;
  end loop;

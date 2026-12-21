@@ -26,7 +26,7 @@ export async function clearExpiredFiles(db){
  const {data,error}=await db.rpc('expired_mail_files');
  if(error)throw Error('无法检查附件有效期');
  for(const batch of data||[]){
-  const removed=await db.storage.from('mail-files').remove(batch.paths);
+  const removed=batch.paths.length?await db.storage.from('mail-files').remove(batch.paths):{};
   if(!removed.error)await db.rpc('mark_mail_files_removed',{bid:batch.bid});
  }
 }

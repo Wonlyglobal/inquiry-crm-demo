@@ -11,6 +11,8 @@ try{
  create function auth.uid() returns uuid language sql as $$select current_setting('test.uid')::uuid$$;
  create function auth.jwt() returns jsonb language sql as $$select current_setting('test.jwt')::jsonb$$;
  set test.jwt='{"role":"authenticated"}';set test.uid='${actor}';
+ create table auth.users(id uuid,email text,email_confirmed_at timestamptz);
+ insert into auth.users values('${actor}','sender@example.invalid',now());
  create table profiles(id uuid primary key,active boolean,role text,is_test_data boolean,data_environment text);
  insert into profiles values('${actor}',true,'sales',false,'production'),('${other}',true,'sales',false,'production');
  create table risk_user_controls(user_id uuid,download_suspended boolean,export_suspended boolean,sensitive_reveal_suspended boolean);
@@ -26,8 +28,8 @@ try{
  language sql security definer as $$insert into public.mail_outbox(sender_user_id,status,delivery_mode,edge_scheduled) values(auth.uid(),'pending','scheduled',true) returning id$$;
  `);
  await run(readFileSync('supabase/migrations/20261221093000_mail_files.sql','utf8'));
- const reserve=(days=30,material=null)=>val('start_mail_files($1,$2)',JSON.stringify([{name:'画册.pdf',size:125829120,material}]),days);
- const put=b=>db.query("insert into storage.objects values('mail-files',$1,'{\"size\":125829120}')",[b.bundle+'/'+b.files[0].id]);
+ const reserve=(days=30,material=null)=>val('start_mail_files($1,$2)',JSON.stringify([{name:'画册.pdf',size:material?125829120:12582912,material}]),days);
+ const put=b=>db.query("insert into storage.objects values('mail-files',$1,'{\"size\":12582912}')",[b.bundle+'/'+b.files[0].id]);
  const prep=(b,job=null,t=null)=>val("prepare_mail_files($1,$2,$3,$4,'Example','demo@example.org',null)",b.bundle,actor,job,t);
  const target=(link,track=true)=>val('mail_download_target($1,$2)',link,track);
  const schedule=b=>val("schedule_mail_with_files(null,null,'demo@example.org',null,'Demo','text',null,now()+interval '1 day',null,false,null,null,$1)",b.bundle);
@@ -36,6 +38,9 @@ try{
  const b=await reserve(),m=await reserve(7,'asset1');
  assert.equal((await val('mail_material_target($1)',m.files[0].id)).asset,'asset1');
  await assert.rejects(put(m),/security/);
+ await assert.rejects(reserve(90,'asset1'),/最多/);
+ await assert.rejects(val("confirm_mail_material($1,$2,$3,$4)",m.files[0].id,actor,'a'.repeat(64),'sender@example.invalid'),/permission/);
+ await assert.rejects(schedule(m),/不完整/);
  await assert.rejects(schedule(b),/不完整/);
  await assert.rejects(prep(b),/permission/);
  await run("set test.uid='"+other+"'");
@@ -50,6 +55,16 @@ try{
  await run('reset role');
  assert.equal(await val('(select count(*) from mail_outbox)'),0);
  await run('set role service_role');
+ const verify=(id,email)=>val('confirm_mail_material($1,$2,$3,$4)',m.files[0].id,id,'a'.repeat(64),email);
+ assert.equal(await verify(other,'sender@example.invalid'),false);
+ assert.equal(await verify(actor,'another@example.invalid'),false);
+ assert.equal(await verify(actor,'sender@example.invalid'),true);
+ const material=await prep(m);
+ await val('activate_mail_files($1)',material.attempt);
+ const materialInfo=await target(material.files[0].key);
+ assert.equal(materialInfo.material,'asset1');
+ assert.equal(materialInfo.bytes,125829120);
+ assert.equal(materialInfo.version,'a'.repeat(64));
  const result=await prep(b,null,crypto.randomUUID()),key=result.files[0].key;
  assert.equal(await target(key),null);
  await assert.rejects(prep(b),/已使用/);
@@ -62,7 +77,7 @@ try{
  assert.deepEqual(await val('my_mail_files()'),[]);
  await assert.rejects(val('revoke_mail_files($1)',b.bundle),/无权/);
  await run("set test.uid='"+actor+"'");
- assert.equal((await val('my_mail_files()'))[0].files[0].requests,1);
+ assert.equal((await val('my_mail_files()')).find(x=>x.id===b.bundle).files[0].requests,1);
  await val('revoke_mail_files($1)',b.bundle);
  await run('reset role');
  assert.equal(await target(key),null);

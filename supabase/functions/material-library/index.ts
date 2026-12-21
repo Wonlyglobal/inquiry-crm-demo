@@ -38,31 +38,30 @@ Deno.serve(withReadOnlyGuard(async request=>{
       if(!mimeType.startsWith("image/")||!bytes.length||bytes.length>2*1024*1024)throw new Error("物料缩略图格式或大小无效");
       return new Response(JSON.stringify({id:assetId,available:true,mimeType,base64:bytesToBase64(bytes)}),{headers:{...cors,"Cache-Control":"private, max-age=300"}});
     }
-    if(action==="stage-mail-file"){
+    if(action==="catalog"||action==="stage-mail-file"){
+      const email=user.email?.trim().toLowerCase();
+      if(!email||!user.email_confirmed_at)throw Error("邮箱未核实");
+      const catalog=async(args:Record<string,unknown>)=>{
+        const result=await fetch(serviceUrl+"/api/integrations/crm/catalog",{
+          method:"POST",headers:{Authorization:"Bearer "+integrationSecret,"Content-Type":"application/json"},
+          body:JSON.stringify({...args,email}),redirect:"error",signal:AbortSignal.timeout(20000)});
+        if(!result.ok)throw Error(result.status===403?"请核对同邮箱物料库账号和分享权限":"文件已变更或物料库暂时不可用");
+        return await result.json();
+      };
+      if(action==="catalog"){
+        const op=["all","mine","suggest"].includes(input.tab)?input.tab:"all";
+        try{
+          const result=await catalog({op,language:clean(input.language,16),terms:input.terms,query:clean(input.query,120)});
+          return Response.json({assets:result.assets},{headers:{...cors,"Cache-Control":"no-store"}});
+        }catch(e){return Response.json({error:errorText(e)},{headers:cors})}
+      }
       const fileId=clean(input.file_id,36);
       const {data:target,error}=await userClient.rpc("mail_material_target",{file_id:fileId});
       if(error||!target?.asset)throw Error("物料授权无效，请重新选择");
-      const res=await fetch(serviceUrl+"/api/integrations/crm/assets/"+encodeURIComponent(target.asset)+"/download",{
-        headers:{Authorization:"Bearer "+integrationSecret,"X-CRM-User-ID":user.id},redirect:"error",signal:AbortSignal.timeout(110000)});
-      const encoded=res.headers.get("content-disposition")?.match(/filename\*=UTF-8''([^;]+)/i)?.[1];
-      if(!res.ok||!res.body||(res.headers.has("content-length")&&Number(res.headers.get("content-length"))!==target.bytes)||
-        (encoded&&decodeURIComponent(encoded).split("/").pop()!==target.name))throw Error("物料已变化或无法核实大小，请重新选择");
-      let copied=0;
-      const stream=res.body.pipeThrough(new TransformStream<Uint8Array,Uint8Array>({
-        transform(chunk,controller){
-          copied+=chunk.byteLength;
-          if(copied>target.bytes)throw Error("物料大小已变化");
-          controller.enqueue(chunk);
-        },
-        flush(){if(copied!==target.bytes)throw Error("物料转存不完整")}
-      }));
-      const stored=await admin.storage.from("mail-files").upload(target.bundle+"/"+fileId,stream,{
-        contentType:"application/octet-stream",cacheControl:"0",upsert:false,duplex:"half"});
-      if(stored.error)throw Error("物料转存失败，请重试或改用阿里邮箱");
-      const audit=await admin.from("audit_logs").insert({actor_id:user.id,entity_type:"material_asset",entity_id:null,
-        action:"material_attachment_loaded",after_data:{asset_id:target.asset,size_bytes:target.bytes,file_id:fileId},reason:"CRM 邮件限时物料附件"});
-      if(audit.error)throw Error("物料记录失败");
-      return new Response(JSON.stringify({ready:true}),{headers:cors});
+      const {version}=await catalog({op:"check",id:target.asset,name:target.name,bytes:target.bytes});
+      const verified=await admin.rpc("confirm_mail_material",{file_id:fileId,actor:user.id,version_hash:version,account:email});
+      if(verified.error||verified.data!==true)throw Error("物料校验失败，请重新选择");
+      return Response.json({ready:true},{headers:cors});
     }
     if(action==="download"){
       const assetId=clean(input.asset_id,100);if(!assetId)throw new Error("未选择物料");

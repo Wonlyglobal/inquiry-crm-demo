@@ -15,7 +15,8 @@ button.onclick=async()=>{
   if(response.status===410)return unavailable();
   if(!response.ok)throw Error();
   const link=new URL((await response.json()).url);
-  if(link.origin!==host||!link.pathname.startsWith('/storage/v1/object/sign/mail-files/'))throw Error();
+  const library=link.origin==='https://file.foreverdoodle.com:8088'&&/^\/api\/shares\/[a-zA-Z0-9_-]{43}\/assets\/[a-f0-9-]{36}\/download$/.test(link.pathname);
+  if(!library&&(link.origin!==host||!link.pathname.startsWith('/storage/v1/object/sign/mail-files/')))throw Error();
   status.textContent='Download requested. If it does not start, try again.';
   location.assign(link.href);
  }catch{status.textContent='Download unavailable. Check your connection and try again.'}

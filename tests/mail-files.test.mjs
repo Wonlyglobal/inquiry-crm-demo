@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {planFiles,stageFiles,uploadFile,MB} from '../assets/mail-files.mjs';
+import {mailCriteria,rankCatalog,planFiles,stageFiles,uploadFile,MB} from '../assets/mail-files.mjs';
 import {prepareFiles,activateFiles,redactMailFiles,clearExpiredFiles} from '../mail-sync/src/mail-files.mjs';
 const local=size=>({name:'Catalog.pdf',size:size*MB,slice:(start,end)=>({start,end})});
 const asset={name:'图册.pdf',id:'library1',sizeBytes:110*MB};
@@ -13,13 +13,10 @@ test('direct delivery, compression fallback and explicit or scheduled links',asy
  const smaller=await planFiles([local(100)],[],false,false,30,async()=>[local(4)]);
  assert.equal(smaller.linked,false);
  assert.equal(smaller.files[0].size,4*MB);
- const fallback=await planFiles([local(90)],[],false,false,90,async()=>[local(80)]);
- assert.equal(fallback.linked,true);
- assert.equal(fallback.files[0].size,90*MB);
- let attempts=0;
- const uncompressed=await planFiles([local(120)],[],false,false,30,async()=>attempts++);
- assert.equal(uncompressed.linked,true);
- assert.equal(attempts,0);
+ await assert.rejects(planFiles([local(90)],[],false,false,90,async()=>[local(80)]),/物料库/);
+ await assert.rejects(planFiles([local(120)],[],false,false,30),/物料库/);
+ assert.equal((await planFiles([],[asset],false,false,30)).linked,true);
+ await assert.rejects(planFiles([],[asset],true,false,90),/30 天/);
  await assert.rejects(planFiles([local(4096)],[asset],false,false,7),/4 GB/);
  await assert.rejects(planFiles(Array(101).fill(local(1)),[],false,false,7),/100/);
  await assert.rejects(planFiles([{name:'bad.exe',size:1}],[],false,false,7),/不支持/);
@@ -86,4 +83,17 @@ test('both entrypoints and workers carry identical delivery rules',()=>{
  }
  for(const path of ['_shared','mail-sync-worker/runtime'])assert.equal(read('supabase/functions/'+path+'/mail-files.mjs'),read('mail-sync/src/mail-files.mjs'));
  assert.equal(read('supabase/functions/mail-sync-worker/runtime/index.mjs'),read('mail-sync/src/index.mjs'));
+});
+test('Spanish product, file intent and exact model matching stay independent of quoted emails',()=>{
+ const item=(name,language='西班牙语')=>({name,language,sizeBytes:123,type:'文档'});
+ const a=mailCriteria('Re: Consulta','Hola, le enviamos el catálogo de puertas cortafuego.\n---------- 原始邮件 ----------\nSmart lock S922','English');
+ assert.deepEqual(a.topics,['防火门']);assert.equal(a.language,'西班牙语');assert.deepEqual(a.models,[]);
+ const preferred=item('防火门产品画册.pdf');
+ const rows=rankCatalog([item('智能锁画册.pdf'),preferred,item('防火门画册.pdf','英语'),item('防火门安装说明.pdf'),item('防火门画册.psd')],a);
+ assert.equal(rows[0].name,preferred.name);assert.equal(rows.length,2);
+ const b=mailCriteria('S922','Hola, adjunto la ficha técnica de la cerradura inteligente.','English');
+ const selected=rankCatalog([item('S922 智能锁.pdf'),item('S9220 智能锁.pdf'),item('G90 智能锁.pdf'),item('S922 木门.pdf'),item('S922 智能锁.pdf','英语')],b);
+ assert.deepEqual(selected.map(r=>r.name),['S922 智能锁.pdf']);
+ assert.equal(rankCatalog([preferred],mailCriteria('','Muchísimas gracias','English')).length,0);
+ assert.equal(mailCriteria('','Please see our wooden doors.','Spanish').language,'英语');
 });

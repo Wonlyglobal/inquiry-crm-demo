@@ -1838,7 +1838,7 @@
   <link rel="stylesheet" href="assets/mail-preview.css?v=20261216-links1">
   <link rel="stylesheet" href="assets/dashboard-action-charts.css?v=owner-dates-20261216">
   <link rel="stylesheet" href="assets/inquiry-mail-conversation.css?v=20261216-insights1">
-  <link rel="stylesheet" href="./assets/mail-files.css?v=20261221">
+  <link rel="stylesheet" href="./assets/mail-files.css?v=20261221b">
   </head>
   <body>
     <section id="boot" class="boot-shell">
@@ -2588,17 +2588,17 @@
           <div class="field"><label>抄送（多个邮箱用逗号分隔）</label><input id="mail-compose-cc" class="input" placeholder="cc@company.com" /></div>
           <div class="field"><label>主题</label><input id="mail-compose-subject" class="input mail-directional" dir="auto" required /></div>
           <div class="field"><label>正文</label><textarea id="mail-compose-body" class="input mail-directional" dir="auto" rows="12" required></textarea></div>
-          <div class="field mail-file-field"><label for="mail-compose-files">附件（最多 100 个，普通附件合计 50 MB）</label>
-          <div class="mail-file-row"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M20 11 11 20a6 6 0 0 1-8-9l9-9a4 4 0 0 1 6 6l-9 9a2 2 0 0 1-3-3l8-8"/></svg>
+          <div class="field mail-file-field"><label for="mail-compose-files">附件（本地合计 50 MB，物料库最高 4 GB）</label>
+          <button type="button" id="mail-smart-label">根据邮件语言、产品和型号推荐资料 ›</button><div class="mail-file-row"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M20 11 11 20a6 6 0 0 1-8-9l9-9a4 4 0 0 1 6 6l-9 9a2 2 0 0 1-3-3l8-8"/></svg>
           <span id="mail-compose-files-summary" role="status" aria-live="polite">未选择附件</span>
           <label><span>选择附件</span><input id="mail-compose-files" aria-describedby="mail-compose-files-summary" type="file" multiple accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.jpg,.jpeg,.png,.webp,.zip,.gz,.rar,.7z,.mp4,.mov,.webm,.dwg,.dxf,.step,.stp" /></label></div>
-          <div class="mail-file-actions"><button id="mail-compress-files" class="secondary" type="button">一键压缩附件</button><button id="mail-select-material" class="secondary" type="button">从物料库选择</button><button class="secondary" type="button" id="mail-clear-local" hidden>移除本地文件</button><a href="https://qiye.aliyun.com/" target="_blank" rel="noopener noreferrer" title="在阿里邮箱另行写信，需重新选择文件">阿里邮箱另行发送 ↗</a></div><div id="mail-material-attachments" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"></div><div class="mail-delivery" id="mail-delivery" hidden>
+          <div class="mail-file-actions"><button id="mail-compress-files" class="secondary" type="button">一键压缩附件</button><button id="mail-select-material" class="secondary" type="button">从物料库选择</button><button class="secondary" type="button" id="mail-clear-local" hidden>移除本地文件</button><a href="https://file.foreverdoodle.com:8088/" target="_blank" rel="noopener noreferrer" title="在新标签页打开物料库">打开物料库 ↗</a></div><div id="mail-material-attachments" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"></div><div class="mail-delivery" id="mail-delivery" hidden>
             <label>发送方式<select id="mail-delivery-mode" class="input"><option value="auto">自动选择</option><option value="link">原文件下载链接</option></select></label>
             <label id="mail-file-days-label">链接有效期<select id="mail-file-days" class="input"><option value="7">7 天</option><option value="30" selected>30 天</option><option value="90">90 天</option></select></label>
             <strong id="mail-delivery-status" role="status"></strong>
             <p id="mail-delivery-help"></p>
             <progress id="mail-upload-progress" max="100" aria-label="附件上传进度" hidden></progress>
-          </div><small class="hint">超过 100 MB 自动发送原文件链接。每封合计最多 4 GB，实际以存储额度为准。</small></div>
+          </div><small class="hint">大文件先上传至物料库，再从「我上传的」选择。每封最多 100 个文件，合计 4 GB。</small></div>
           <label class="mail-tracking-option"><input type="checkbox" id="mail-track" class="crm-switch" checked><span>互动追踪<small id="mail-track-caption">发出后开始，可取消</small></span></label>
           <small class="hint">确认获准后勾选。90 天内记录图片加载和正文中王力官网 HTTPS 链接的点击。限时附件只统计主动下载请求，不能确认是否保存。普通附件不追踪。</small>
           <div class="field"><label for="mail-compose-scheduled-at">定时发送（可选）</label><input id="mail-compose-scheduled-at" class="input" type="datetime-local" /><small class="hint">留空立即发送。可安排 2 分钟后至 30 天内发送，定时邮件的附件使用限时下载链接。</small></div>
@@ -4342,7 +4342,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
       }
       $("#mail-events").onclick=()=>showEngagement();
       $("#detail-events").onclick=()=>{if(currentInquiry?.id)showEngagement(currentInquiry.id)};
-      import {MAX_FILES_BYTES,modeFor,planFiles,compressLocal,stageFiles,showMailFiles} from "./assets/mail-files.mjs?v=20261221";
+      import {mailCriteria,rankCatalog,mailFormat,MAX_FILES_BYTES,modeFor,planFiles,compressLocal,stageFiles,showMailFiles} from "./assets/mail-files.mjs?v=20261221b";
       import {showTrackingLeads,composeTracking} from "./assets/tracking-leads.mjs?v=channels1";
       const trackingChoice=composeTracking($("#mail-track"),$("#mail-track-caption"),$("#mail-compose-cc"),$("#mail-compose-scheduled-at"),$("#mail-compose-to"));
       import {mailNotes,withSignature,signatureContact} from "./assets/mail-notes.mjs?v=20261216-links1";
@@ -4748,10 +4748,14 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         $("#mail-clear-local").hidden=!files.length;
         $("#mail-compress-files").hidden=files.length>0&&files.reduce((sum,f)=>sum+f.size,0)>100*1024*1024;
         $("#mail-delivery").hidden=!count;
-        const mode=modeFor(bytes,$("#mail-compose-scheduled-at").value,$("#mail-delivery-mode").value==="link");
+        const library=selectedMaterialAttachments.length>0,localBytes=files.reduce((sum,f)=>sum+f.size,0);
+        const mode=modeFor(bytes,$("#mail-compose-scheduled-at").value,library||$("#mail-delivery-mode").value==="link");
+        const days=$("#mail-file-days");
+        days.querySelector('[value="90"]').disabled=library;
+        if(library&&days.value==="90")days.value="30";
         $("#mail-file-days-label").hidden=mode==="direct";
-        $("#mail-delivery-status").textContent=bytes>MAX_FILES_BYTES?"附件合计超过 4 GB，请移除文件":mode==="link"?"将发送原文件下载链接":mode==="compress"&&files.length?"发送前尝试无损压缩本地文件":mode==="compress"?"将发送原文件下载链接":"将作为普通附件直接发送";
-        $("#mail-delivery-help").textContent=mode==="direct"?"需要统计下载请求时，请选择「原文件下载链接」。":(mode==="compress"&&files.length?"压缩后仍超过 50 MB 时，将为原文件生成链接。":"")+"有效期从发出时算起。持有链接的人均可下载，请核对收件人和抄送人。";
+        $("#mail-delivery-status").textContent=bytes>MAX_FILES_BYTES?"附件合计超过 4 GB，请移除文件":localBytes>52428800&&mode!=="compress"?"本地文件超过 50 MB，请从物料库添加":library?"物料库原文件 · 发送限时下载链接":mode==="link"?"将发送原文件下载链接":mode==="compress"?"发送前尝试无损压缩本地文件":"将作为普通附件直接发送";
+        $("#mail-delivery-help").textContent=mode==="direct"?"需要统计下载请求时，请选择「原文件下载链接」。":mode==="compress"?"压缩后仍超过 50 MB 时，请改从物料库添加。":(library?"物料库链接最长 30 天。":"")+"有效期从发出时算起。持有链接的人均可下载，请核对收件人和抄送人。";
         summary.title=files.map(file=>file.name).join("\n");
         if(files.length){
           const name=document.createElement("b");
@@ -4777,23 +4781,72 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         $("#material-add-mail").onclick=()=>addMaterialToMail(asset);
       }
       let materialPickerToken=0;
-      async function chooseMaterialForMail(query="",carried=null){
+      const mailMatch=()=>mailCriteria($("#mail-compose-subject").value,$("#mail-compose-body").value,$("#mail-compose-language").value);
+      function updateMailMatch(){
+        const info=mailMatch();
+        $("#mail-smart-label").textContent=info.terms.length?[info.language,...info.models,...info.topics,info.kind].filter(Boolean).join(" · ")+"　查看推荐 ›":"根据邮件语言、产品和型号推荐资料 ›";
+      }
+      async function chooseMaterialForMail(query="",carried=null,tab="suggest"){
         const term=typeof query==="string"?query.trim().slice(0,120):"",token=++materialPickerToken;
-        openDashboardModal("从物料库选择",`<p class="hint">${term?`正在物料库全库搜索「${esc(term)}」…`:"正在读取最新销售资料…"}</p>`);
-        const {data,error}=await supabase.functions.invoke("material-library",{body:{action:"list",limit:200,...term?{query:term}:{}}});
-        if(token!==materialPickerToken)return;
-        if(error||data?.error)return openDashboardModal("从物料库选择",`<div class="notice">${esc(data?.error||error?.message||"物料库加载失败")}</div>`);
-        const assets=data?.assets||[],localBytes=[...($("#mail-compose-files")?.files||[])].reduce((sum,file)=>sum+file.size,0),selectedBytes=selectedMaterialAttachments.reduce((sum,item)=>sum+Number(item.sizeBytes||0),0),remainingBytes=Math.max(0,MAX_FILES_BYTES-localBytes-selectedBytes),remainingCount=Math.max(0,MAIL_ATTACHMENT_COUNT_LIMIT-($("#mail-compose-files")?.files||[]).length-selectedMaterialAttachments.length);
-        const alreadyAdded=new Set(selectedMaterialAttachments.map(item=>item.id)),pending=carried instanceof Map?carried:new Map(),eligibility=asset=>remainingCount<1?"已达到 100 个附件上限":materialOversized(asset)?"文件超过 4 GB 上限":Number(asset.sizeBytes)>remainingBytes?`剩余容量仅 ${materialSize(remainingBytes)}`:"";
-        const searchBar=`<form id="material-picker-search" data-esc-close style="display:flex;gap:8px;margin-bottom:12px"><input id="material-picker-query" class="input" type="search" placeholder="搜索全部物料：型号、文件名、文件夹，如 S922、展厅" value="${esc(term)}" style="flex:1"><button class="table-action" type="submit">搜索</button>${term?'<button id="material-picker-reset" class="table-action" type="button">最新物料</button>':""}</form>${term?`<p class="hint" style="margin:-4px 0 10px">全库搜索「${esc(term)}」：匹配 ${assets.length} 条${assets.length>=200?"（仅显示前 200 条，请细化关键词）":""}</p>`:'<p class="hint" style="margin:-4px 0 10px">默认显示最新 200 条，可搜索查找更早的物料。</p>'}`;
-        openDashboardModal("从物料库选择",searchBar+(assets.length?`<div class="notice" style="margin-bottom:12px"><strong>支持多选。</strong>先选择所需物料，再点击底部“确认添加”。超过 50 MB 可转为限时链接。当前还可添加 ${remainingCount} 个附件，剩余 ${esc(materialSize(remainingBytes))}。</div><div class="dashboard-table-scroll"><table><thead><tr><th>文件</th><th>类型</th><th>语言</th><th>大小</th><th>更新</th><th>操作</th></tr></thead><tbody>${assets.map(asset=>{const added=alreadyAdded.has(asset.id),chosen=!added&&pending.has(asset.id),reason=added?"该物料已在附件列表中":chosen?"":eligibility(asset),parts=materialNameParts(asset.name);return `<tr><td title="${esc(asset.name)}"><div class="material-title-name">${esc(parts.file||asset.name)}</div>${parts.folder?`<small class="material-title-folder">文件夹 · ${esc(parts.folder)}</small>`:""}</td><td>${esc(asset.type||"文件")}</td><td>${esc(asset.language||"—")}</td><td>${esc(materialSize(asset.sizeBytes))}</td><td>${esc(fmtDate(asset.updatedAt))}</td><td><button class="table-action material-choice${chosen?" selected":""}" type="button" data-choose-material="${asset.id}" aria-pressed="${chosen?"true":"false"}" ${reason?`disabled title="${esc(reason)}"`:""}>${added?"已添加 ✓":chosen?"已选择 ✓":reason?"不可添加":"选择"}</button>${reason&&!added?`<small class="hint" style="display:block;margin-top:4px">${esc(reason)}</small>`:""}</td></tr>`}).join("")}</tbody></table></div><div class="material-selection-bar"><div><div id="material-selection-status" class="material-selection-status" aria-live="polite">尚未选择物料</div><small class="hint">选择不会立即添加，请在这里统一确认。</small></div><button id="material-confirm-selection" class="primary" type="button" disabled>确认添加 0 个附件</button></div>`:`<div class="empty">${term?"没有匹配的物料，请换个关键词":"物料库暂无可用销售资料"}</div>`));
-        $("#material-picker-search").onsubmit=event=>{event.preventDefault();chooseMaterialForMail($("#material-picker-query").value,pending)};
-        if($("#material-picker-reset"))$("#material-picker-reset").onclick=()=>chooseMaterialForMail("",pending);
-        if(!assets.length)return;
-        const pendingBytes=()=>[...pending.values()].reduce((sum,item)=>sum+Number(item.sizeBytes||0),0),updateSelection=()=>{const count=pending.size,bytes=pendingBytes(),status=$("#material-selection-status"),confirm=$("#material-confirm-selection");status.textContent=count?`已选择 ${count} 个 · ${materialSize(bytes)}，请确认添加`:"尚未选择物料";confirm.textContent=`确认添加 ${count} 个附件`;confirm.disabled=!count};
-        updateSelection();
-        $$('[data-choose-material]').forEach(button=>button.onclick=()=>{const asset=assets.find(item=>item.id===button.dataset.chooseMaterial);if(!asset)return;if(pending.has(asset.id)){pending.delete(asset.id);button.classList.remove("selected");button.textContent="选择";button.setAttribute("aria-pressed","false");return updateSelection()}const nextCount=pending.size+1,nextBytes=pendingBytes()+Number(asset.sizeBytes||0);if(nextCount>remainingCount)return toast(`最多还能选择 ${remainingCount} 个附件`);if(nextBytes>remainingBytes)return toast(`所选物料总大小超过剩余容量 ${materialSize(remainingBytes)}`);pending.set(asset.id,asset);button.classList.add("selected");button.textContent="已选择 ✓";button.setAttribute("aria-pressed","true");updateSelection()});
-        $("#material-confirm-selection").onclick=()=>{const count=pending.size,bytes=pendingBytes();if(!count)return;if(count>remainingCount)return toast(`最多还能添加 ${remainingCount} 个附件`);if(bytes>remainingBytes)return toast(`所选物料总大小超过剩余容量 ${materialSize(remainingBytes)}`);selectedMaterialAttachments.push(...pending.values());renderSelectedMaterialAttachments();updateMailAttachmentSummary();$("#dashboard-modal").classList.add("hidden");toast(`已添加 ${count} 个物料附件`)};
+        const pending=carried instanceof Map?carried:new Map(),info=mailMatch(),smart=tab==="suggest";
+        const description=[info.language,...info.models,...info.topics,info.kind].filter(Boolean).join(" · ");
+        const tabs=[["suggest","智能推荐"],["mine","我上传的"],["all","全部物料"]];
+        const intro=smart?(info.terms.length?"已识别　"+description:"写明产品或型号后再试，或从其他分类手动选择。"):tab==="mine"?"仅显示本人在物料库上传、当前允许分享的文件。":"可搜索营销资料和自己的文件。";
+        const header=`<section class="mail-picker"><div class="mp-tabs" role="group" aria-label="物料范围">${tabs.map(([id,label])=>`<button type="button" data-catalog-tab="${id}" aria-pressed="${id===tab}">${label}</button>`).join("")}</div>
+          <p class="mp-note">${esc(intro)}</p>
+          ${smart?"":`<form id="material-picker-search" data-esc-close><input class="input" type="search" id="material-picker-query" aria-label="搜索物料" placeholder="搜索型号、名称或文件夹" maxlength="120" value="${esc(term)}"><button type="submit">搜索</button></form>`}
+          <div id="mp-list" role="region" aria-label="可选物料" aria-busy="true"><p role="status">正在查询物料库…</p></div>
+          <div class="mp-footer"><div><div id="material-selection-status" aria-live="polite"></div><small><strong>支持多选。</strong>先选择所需物料，再点击底部“确认添加”。</small></div>
+          <button type="button" id="material-confirm-selection" disabled>确认添加</button></div></section>`;
+        openDashboardModal("从物料库选择",header);
+        const host=$("#mp-list"),confirm=$("#material-confirm-selection");
+        $$("[data-catalog-tab]").forEach(b=>b.onclick=()=>chooseMaterialForMail("",pending,b.dataset.catalogTab));
+        $('[data-catalog-tab][aria-pressed="true"]').focus({preventScroll:true});
+        if(!smart)$("#material-picker-search").onsubmit=event=>{event.preventDefault();chooseMaterialForMail($("#material-picker-query").value,pending,tab)};
+        const local=[...$("#mail-compose-files").files],selected=selectedMaterialAttachments.slice();
+        const remainingBytes=Math.max(0,MAX_FILES_BYTES-local.reduce((s,f)=>s+f.size,0)-selected.reduce((s,f)=>s+Number(f.sizeBytes),0));
+        const remainingCount=MAIL_ATTACHMENT_COUNT_LIMIT-local.length-selected.length;
+        const pendingBytes=()=>[...pending.values()].reduce((sum,item)=>sum+Number(item.sizeBytes||0),0);
+        const refresh=()=>{
+          const count=pending.size,bytes=pendingBytes();
+          $("#material-selection-status").textContent=count?`已选择 ${count} 个 · ${materialSize(bytes)}，请确认添加`:"尚未选择物料";
+          confirm.disabled=!count;confirm.textContent=count?`确认添加（${count}）`:"确认添加";
+        };
+        refresh();
+        confirm.onclick=()=>{
+          const count=pending.size;
+          if(!count||token!==materialPickerToken||$("#mail-compose-modal").classList.contains("hidden"))return;
+          if(count>remainingCount||pendingBytes()>remainingBytes)return toast("所选物料超过剩余容量");
+          selectedMaterialAttachments.push(...pending.values());renderSelectedMaterialAttachments();updateMailAttachmentSummary();
+          $("#dashboard-modal").classList.add("hidden");toast(`已添加 ${count} 个物料附件`);$("#mail-select-material").focus();
+        };
+        const empty=smart&&!info.terms.length;
+        try{
+          const {data,error}=empty?{data:{assets:[]}}:await supabase.functions.invoke("material-library",{body:{action:"catalog",tab,query:term,...(smart?{language:info.language,terms:info.terms}:{})}});
+          if(token!==materialPickerToken||!host.isConnected)return;
+          if(error||data?.error||!Array.isArray(data?.assets))throw Error(data?.error||"物料库暂时不可用");
+          const assets=smart?rankCatalog(data.assets,info):data.assets.filter(a=>tab!=="mine"||a.mine);
+          const more=!smart&&assets.length>=200?'<p class="mp-note">显示前 200 条，可搜索查找更早的资料。</p>':"";
+          host.innerHTML=assets.length?more+assets.map(asset=>{
+            const added=selected.some(item=>item.id===asset.id),chosen=pending.has(asset.id),parts=materialNameParts(asset.name);
+            const reason=added?"已添加":materialOversized(asset)?"文件超过 4 GB 上限":!mailFormat(asset)?"文件格式或名称不支持":remainingCount<1?"已达数量上限":asset.sizeBytes>remainingBytes?"剩余容量不足":"";
+            const note=asset.why||[asset.language,asset.type].filter(Boolean).join(" · ");
+            return `<div class="mp-item"><div><b>${esc(parts.file||asset.name)}</b><small>${esc(note)} · ${esc(materialSize(asset.sizeBytes))}</small>${parts.folder?`<small>${esc(parts.folder)}</small>`:""}</div><button type="button" data-choose-material="${esc(asset.id)}" aria-pressed="${chosen}" ${reason?`disabled title="${esc(reason)}"`:""}>${reason?esc(reason):chosen?"已选择 ✓":"选择"}</button></div>`;
+          }).join(""):`<p class="mp-note" role="status">${smart?(empty?"也可直接查看「我上传的」。":"未找到语言和产品相符的可发资料，请切换到「我上传的」或「全部物料」手动核对。"):"没有可选文件，请检查关键词或上传状态。"}</p>`;
+          $$("[data-choose-material]").forEach(button=>button.onclick=()=>{
+            const asset=assets.find(a=>a.id===button.dataset.chooseMaterial);if(!asset)return;
+            if(pending.has(asset.id))pending.delete(asset.id);
+            else{
+              if(pending.size>=remainingCount||pendingBytes()+Number(asset.sizeBytes)>remainingBytes)return toast("所选物料超过本封数量或容量上限");
+              pending.set(asset.id,asset);
+            }
+            button.setAttribute("aria-pressed",String(pending.has(asset.id)));button.textContent=pending.has(asset.id)?"已选择 ✓":"选择";refresh();
+          });
+        }catch(error){
+          if(token!==materialPickerToken||!host.isConnected)return;
+          host.innerHTML=`<p role="alert">${esc(error.message||"读取失败")}</p><button type="button" id="mp-retry">重试</button>`;
+          $("#mp-retry").onclick=()=>chooseMaterialForMail(term,pending,tab);
+        }finally{host.setAttribute("aria-busy","false")}
       }
       async function insertKnowledgeIntoMail(article){
         $("#dashboard-modal").classList.add("hidden");
@@ -11008,7 +11061,10 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
       $("#mail-ai-history").addEventListener("click",openRecentMailAiDrafts);
       $("#mail-fact-check-run").addEventListener("click",()=>runMailFactCheck());
       ["#mail-compose-subject","#mail-compose-body"].forEach(selector=>$(selector).addEventListener("input",invalidateMailFactCheck));
-      $("#mail-select-material").addEventListener("click",chooseMaterialForMail);
+      $("#mail-select-material").onclick=()=>chooseMaterialForMail("",null,"all");
+      $("#mail-smart-label").onclick=()=>chooseMaterialForMail();
+      for(const id of ["#mail-compose-subject","#mail-compose-body","#mail-compose-language"])$(id).addEventListener("input",updateMailMatch);
+      $("#mail-compose-form").addEventListener("focusin",updateMailMatch);
       let fileVersion=0;
       const refreshFiles=()=>{fileVersion++;updateMailAttachmentSummary()};
       for(const id of ["#mail-delivery-mode","#mail-compose-scheduled-at","#mail-file-days"])$(id).addEventListener("change",refreshFiles);
@@ -11017,14 +11073,14 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
       $("#mail-compress-files").addEventListener("click",async()=>{
         const input=$("#mail-compose-files"),files=[...input.files],version=fileVersion;
         if(!files.length)return toast("请先选择本地附件");
-        if(files.reduce((sum,f)=>sum+f.size,0)>100*1024*1024)return toast("超过 100 MB 将直接发送原文件链接，无需压缩");
+        if(files.reduce((sum,f)=>sum+f.size,0)>100*1024*1024)return toast("大文件请从物料库添加");
         const button=$("#mail-compress-files");button.disabled=true;button.textContent="压缩中…";
         try{
           const output=await compressLocal(files);
           if(fileVersion!==version||files.some((f,i)=>input.files[i]!==f))return;
           const transfer=new DataTransfer();output.forEach(file=>transfer.items.add(file));input.files=transfer.files;refreshFiles();
           toast(output.some((f,i)=>files[i]!==f)?"已无损压缩为 .gz 文件":"文件无法继续缩小，已保留原文件");
-        }catch{toast("压缩失败，请选择原文件下载链接")}finally{button.disabled=false;button.textContent="一键压缩附件"}
+        }catch{toast("压缩失败，请从物料库添加大文件")}finally{button.disabled=false;button.textContent="一键压缩附件"}
       });
       function filePlan(){
         return planFiles([...$("#mail-compose-files").files],selectedMaterialAttachments.slice(),$("#mail-compose-scheduled-at").value,
@@ -11095,11 +11151,11 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         if(!await appConfirm(confirmation+(plan.count?"\n附件方式 · "+plan.label:"")+"\n签名 · "+(signature?"已附加":"未附加")+(contact?"\n签名联系邮箱 · "+contact:"")+"\n互动追踪 · "+(track?"已开启":"未开启"),{title:scheduledAt?"确认定时发送":"发送邮件",confirmText:scheduledAt?"确认安排":"确认发送"}))return;
         if(senderBox!==$("#mail-compose-from").value||composeNotes.checkSignature()||signature!==composeNotes.signature())return toast("发件邮箱或签名已变化，请重新确认");
         if(!unchanged())return toast("内容已变化，请重新确认");
-        button.textContent=plan.linked?"上传中…":"发送中…";
+        button.textContent=plan.linked?"准备中…":"发送中…";
         if(plan.linked){report("正在准备上传…");status.scrollIntoView({block:"center"})}
         const bundle=await stageFiles(supabase,plan,report,unchanged);
         if(!unchanged())return toast("内容已变化，未发送，请重新确认");
-        if(bundle)report("上传已完成，正在提交…");
+        if(bundle)report("文件已核对，正在提交…");
         button.textContent="发送中…";
         if(scheduledAt){
           const ccList=$("#mail-compose-cc").value.split(/[,;，；]/).map(value=>value.trim().toLowerCase()).filter(Boolean);

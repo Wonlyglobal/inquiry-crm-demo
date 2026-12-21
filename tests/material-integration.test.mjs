@@ -123,9 +123,9 @@ test("knowledge materials expose tag-based topic and folder filters",()=>{
 });
 
 test("mail material picker searches the whole library and keeps pending selections",()=>{
-  assert.match(html,/async function chooseMaterialForMail\(query="",carried=null\)/);
-  assert.match(html,/action:"list",limit:200,\.\.\.term\?\{query:term\}:\{\}/);
+  assert.match(html,/async function chooseMaterialForMail\(query="",carried=null,tab="suggest"\)/);
+  assert.match(html,/action:"catalog",tab,query:term/);
   assert.match(html,/pending=carried instanceof Map\?carried:new Map\(\)/);
-  assert.match(html,/chooseMaterialForMail\(\$\("#material-picker-query"\)\.value,pending\)/);
+  assert.match(html,/chooseMaterialForMail\(\$\("#material-picker-query"\)\.value,pending,tab\)/);
   assert.match(html,/form:not\(\[data-esc-close\]\)/);
 });

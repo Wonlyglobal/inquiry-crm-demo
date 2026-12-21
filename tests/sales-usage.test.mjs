@@ -79,7 +79,7 @@ test('usage is a dedicated management view with the same account gate for naviga
  }
 });
 
-import {analyze,dimensions,combine,flags,renderBehavior} from '../assets/sales-behavior.mjs';
+import {analyze,dimensions,combine,flags,renderBehavior,rate} from '../assets/sales-behavior.mjs';
 test('behavior summary uses account-level ratios, scope and no inference from absent data',()=>{
  const sample={people,rows:[...rows,event('a','login_success'),event('a','research_run'),event('d','outreach_error')],
   business:{people:{a:{leads:30,contacted:3,quotes:2,quote_won:1,generated_projects:5,mailed_projects:0,unanswered:2},b:{leads:4,contacted:4}}}};
@@ -97,4 +97,13 @@ test('behavior summary uses account-level ratios, scope and no inference from ab
  assert.deepEqual(flags({m:{leads:29,contacted:0,generated_projects:5,mailed_projects:1},issues:2,events:{}}),[]);
  const ui=renderBehavior({pane:'profile',rows:[{...a,name:'<img onerror=alert(1)>'}],person:'a',choices:'',meta:{loginSince:since}});
  assert.doesNotMatch(ui,/<img/);assert.match(ui,/数据不足/);
+});
+
+test('nonzero ratios stay distinct from zero, complete and missing samples',()=>{
+ assert.equal(rate(1,206),'0.49%');
+ assert.equal(rate(1,30000),'不足 0.01%');
+ assert.equal(rate(29999,30000),'超过 99.99%');
+ assert.equal(rate(0,3),'0%');
+ assert.equal(rate(0,0),'数据不足');
+ assert.equal(rate(3,3),'100%');
 });

@@ -1,8 +1,12 @@
 import {outboundHtml,embeddedLogo} from './mail-preview-renderer.mjs?v=20261216-links1';
 
-export async function previewDocument({body,signature,scheduled,track}){
+import {prepareInline,marker} from './mail-inline.mjs?v=20261221a';
+export async function previewDocument({body,signature,scheduled,track,images=[]}){
  const value=body.trim();
- const html=await outboundHtml(scheduled?value:value.slice(0,50000),signature,scheduled,track);
+ if(signature?.includes(marker))throw Error('请检查签名中的插图标记');
+ const inline=prepareInline(value,images,true);
+ const content=scheduled?value:value.slice(0,50000);
+ const html=inline.render(await outboundHtml(track?inline.separate(content):content,signature,scheduled,track));
  // srcdoc has no access to the CRM document. Replace mail-only image sources locally.
  const safe=html.replace(/src="(?:cid:preview-logo|https:\/\/letter\.foreverdoodle\.com\/wonly-logo-gold\.png)"/g,'src="data:image/png;base64,'+embeddedLogo+'"');
  return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"><style>a[href="#"]{pointer-events:none}</style></head><body>${safe}</body></html>`;
@@ -14,7 +18,7 @@ function element(tag,cls,text){
  if(text!=null)el.textContent=text;
  return el;
 }
-export async function openMailPreview({form,notes,senderName,materials,plan}){
+export async function openMailPreview({form,notes,senderName,materials,plan,images}){
  const field=id=>form.querySelector('#mail-compose-'+id);
  const value=id=>field(id).value.trim();
  const email=field('from').selectedOptions[0]?.textContent.trim();
@@ -43,7 +47,7 @@ export async function openMailPreview({form,notes,senderName,materials,plan}){
   header.append(row);
  }
  const frame=q('iframe');
- const doc=await previewDocument({body:value('body'),signature:notes.signature(),scheduled,track:form.querySelector('#mail-track').checked});
+ const doc=await previewDocument({images,body:value('body'),signature:notes.signature(),scheduled,track:form.querySelector('#mail-track').checked});
  if(!form.isConnected||form.closest('.hidden'))return;
  frame.srcdoc=doc;
  if(attachments.length){

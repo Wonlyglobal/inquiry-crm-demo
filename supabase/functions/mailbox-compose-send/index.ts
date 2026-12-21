@@ -1,3 +1,4 @@
+import {prepareInline,marker} from "../_shared/mail-inline.mjs";
 import {prepareFiles,activateFiles} from "../_shared/mail-files.mjs";
 import {signedParts,finishHtml,plainHtml} from "../_shared/mail-signature.mjs";
 import {logo} from "../_shared/wonly-logo.ts";
@@ -48,11 +49,12 @@ Deno.serve(withReadOnlyGuard(async req=>{if(req.method==="OPTIONS")return new Re
   const cc=clean(input.cc,2000).split(/[,;\s]+/).map((item:string)=>item.toLowerCase()).filter(Boolean);
   if(input.mail_bundle_id!=null&&(!/^[0-9a-f-]{36}$/.test(input.mail_bundle_id)||input.attachments?.length||input.material_asset_ids?.length))
     throw new Error("请重新确认附件发送方式");
+  const inline=prepareInline(String(input.body||"").trim(),input.inline_images);
   const rawAttachments=Array.isArray(input.attachments)?input.attachments:[];
   const materialAssetIds=Array.isArray(input.material_asset_ids)?[...new Set<string>(input.material_asset_ids.map((item:unknown)=>clean(item,100)).filter(Boolean))]:[];
-  if(rawAttachments.length+materialAssetIds.length>100)throw new Error("附件最多 100 个");
+  if(inline.attachments.length+rawAttachments.length+materialAssetIds.length>100)throw new Error("附件最多 100 个");
   const attachments=[...rawAttachments.map(decodeAttachment),...await Promise.all(materialAssetIds.map((assetId:string)=>loadMaterialAttachment(assetId,user.id)))];
-  if(attachments.reduce((sum,item)=>sum+item.content.length,0)>50*1024*1024)throw new Error("普通附件总大小不能超过 50MB");
+  if(attachments.reduce((sum,item)=>sum+item.content.length,inline.bytes)>50*1024*1024)throw new Error("普通附件总大小不能超过 50MB");
   if(!validEmail(to)||cc.some((item:string)=>!validEmail(item))||!subject||!body)throw new Error("收件人、主题或正文格式不正确");
   const leadId=clean(input.lead_id,100)||null;
   if(leadId){
@@ -94,13 +96,13 @@ Deno.serve(withReadOnlyGuard(async req=>{if(req.method==="OPTIONS")return new Re
   const {data:password,error:secretError}=await admin.rpc("read_mailbox_secret",{target_connection_id:connection.id});if(secretError||!password)throw new Error("邮箱凭据不可用，请重新连接");
   const transport=nodemailer.createTransport({host:connection.smtp_host,port:connection.smtp_port,secure:Number(connection.smtp_port)===465,auth:{user:connection.email,pass:password},connectionTimeout:15000,greetingTimeout:15000,socketTimeout:30000});
   const signature=clean(input.signature,1800);
-  if(signature&&(/[<>]/.test(signature)||signature.includes("原始邮件")))throw new Error("请核对签名文字");
+  if(signature&&(/[<>]/.test(signature)||signature.includes("原始邮件")||signature.includes(marker)))throw new Error("请核对签名文字");
   const parts=signedParts(body,signature);
   const {core}=parts;
   let trackingId:string|null=null, outgoing=plainHtml(core);
   if(input.track===true){
     if(/[,;<>:"\\()\[\]]/.test(to))throw new Error("请填写一个主收件人，其他地址放在抄送栏");
-    const {links,pixel_hash,content}=await decorateMail(core,url+"/functions/v1/mail-event/",sha256);
+    const {links,pixel_hash,content}=await decorateMail(inline.separate(core),url+"/functions/v1/mail-event/",sha256);
     const {data:row,error}=await admin.from("mail_engagement").insert({sender:user.id,has_cc:cc.length>0,source_lead_id:leadId,connection_id:connection.id,from_address:connection.email,inquiry_id:inquiryId||null,subject,recipient:to,pixel_hash,links}).select("id").single();
     if(error||!row)throw new Error("追踪初始化失败，邮件未发送");
     trackingId=row.id;
@@ -108,9 +110,10 @@ Deno.serve(withReadOnlyGuard(async req=>{if(req.method==="OPTIONS")return new Re
   }
   const cid=crypto.randomUUID()+"@wonlyglobal.com";
   const delivery=await prepareFiles(admin,input.mail_bundle_id,user.id,null,trackingId,subject,to,inquiryId);
-  const text=(delivery?.text||"")+parts.text;
-  outgoing=finishHtml((delivery?.html||"")+outgoing,parts,cid);
-  const sent=await transport.sendMail({from:`"${caller.full_name||connection.email}" <${connection.email}>`,to,cc:cc.length?cc:undefined,subject,text,html:outgoing,attachments:signature?[...attachments,{filename:"WONLY.png",content:logo,encoding:"base64",contentType:"image/png",cid}]:attachments,...(inReplyTo?{inReplyTo,references:[inReplyTo]}:{})});
+  const text=(delivery?.text||"")+inline.plain(parts.text);
+  outgoing=(delivery?.html||"")+inline.render(finishHtml(outgoing,parts,cid));
+  const files=[...attachments,...inline.attachments];
+  const sent=await transport.sendMail({from:`"${caller.full_name||connection.email}" <${connection.email}>`,to,cc:cc.length?cc:undefined,subject,text,html:outgoing,attachments:signature?[...files,{filename:"WONLY.png",content:logo,encoding:"base64",contentType:"image/png",cid}]:files,...(inReplyTo?{inReplyTo,references:[inReplyTo]}:{})});
   const sentAt=new Date().toISOString();let contactPolicyRecorded=messageKind!=="outreach",quotationRecorded=!quotationId;const warnings:string[]=[];
   if(!await activateFiles(admin,delivery))warnings.push("邮件已发出，但附件链接激活未确认，请联系管理员，勿重复发送");
   if(trackingId){
@@ -121,6 +124,6 @@ Deno.serve(withReadOnlyGuard(async req=>{if(req.method==="OPTIONS")return new Re
   }
   if(messageKind==="outreach"){const result=await userClient.rpc("record_inquiry_marketing_contact",{target_inquiry_id:inquiryId,contact_reason:"CRM 邮箱主动邮件已发送"});contactPolicyRecorded=!result.error;if(result.error)warnings.push(`触达记录更新失败：${result.error.message}`)}
   if(quotationId){const result=await userClient.rpc("mark_quotation_sent",{target_quotation_id:quotationId,target_message_id:null});quotationRecorded=!result.error;if(result.error)warnings.push(`报价状态更新失败：${result.error.message}`)}
-  await admin.from("audit_logs").insert({actor_id:user.id,entity_type:quotationId?"quotation":inquiryId?"inquiry":"profile",entity_id:quotationId||inquiryId||user.id,action:quotationId?"quotation_email_sent":"mailbox_message_sent",after_data:{tracking_id:trackingId,mailbox_connection_id:connection.id,sender_email:connection.email,recipient:to,cc,subject,message_id:sent.messageId||null,inquiry_id:inquiryId,quotation_id:quotationId,message_kind:messageKind,ai_draft_id:aiDraftId,fact_check_id:factCheckId,contact_policy_recorded:contactPolicyRecorded,quotation_recorded:quotationRecorded,attachment_count:delivery?.count||attachments.length,mail_bundle_id:input.mail_bundle_id||null,material_asset_ids:materialAssetIds,warnings},reason:quotationId?"报价已通过 CRM 邮箱发送":"业务员从 CRM 邮箱页面发送邮件"});
+  await admin.from("audit_logs").insert({actor_id:user.id,entity_type:quotationId?"quotation":inquiryId?"inquiry":"profile",entity_id:quotationId||inquiryId||user.id,action:quotationId?"quotation_email_sent":"mailbox_message_sent",after_data:{tracking_id:trackingId,mailbox_connection_id:connection.id,sender_email:connection.email,recipient:to,cc,subject,message_id:sent.messageId||null,inquiry_id:inquiryId,quotation_id:quotationId,message_kind:messageKind,ai_draft_id:aiDraftId,fact_check_id:factCheckId,contact_policy_recorded:contactPolicyRecorded,quotation_recorded:quotationRecorded,attachment_count:delivery?.count||attachments.length,inline_image_count:inline.attachments.length,mail_bundle_id:input.mail_bundle_id||null,material_asset_ids:materialAssetIds,warnings},reason:quotationId?"报价已通过 CRM 邮箱发送":"业务员从 CRM 邮箱页面发送邮件"});
   return new Response(JSON.stringify({sent:true,recipient:to,message_id:sent.messageId||null,sent_at:sentAt,contact_policy_recorded:contactPolicyRecorded,quotation_recorded:quotationRecorded,warnings}),{headers:cors});
 }catch(error){return new Response(JSON.stringify({error:errorText(error)}),{status:400,headers:cors})}}));

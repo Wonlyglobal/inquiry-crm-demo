@@ -18,7 +18,7 @@ const {chromium}=require('playwright'), fs=require('node:fs'), assert=require('n
     if(u.href==='https://www.wonlyglobal.com/')return route.fulfill({contentType:'text/html',body:'<title>Fixture</title>'});
     if(u.origin==='https://fixture.invalid'){
      if(u.pathname==='/')return route.fulfill({contentType:'text/html',body:'<!doctype html><meta charset="utf-8"><style>'+css+'</style><div id="mail-compose-modal">'+form+'</div>'});
-     if(['/assets/mail-signature.mjs','/assets/wonly-gold.png','/assets/mail-notes.mjs','/assets/mail-preview.mjs','/assets/mail-preview-renderer.mjs'].includes(u.pathname))
+     if(['/assets/mail-inline.mjs','/assets/mail-signature.mjs','/assets/wonly-gold.png','/assets/mail-notes.mjs','/assets/mail-preview.mjs','/assets/mail-preview-renderer.mjs'].includes(u.pathname))
       return route.fulfill({path:'.'+u.pathname,contentType:u.pathname.endsWith('.png')?'image/png':'text/javascript'});
     }
     blocked.push(u.href);return route.abort();
@@ -27,6 +27,8 @@ const {chromium}=require('playwright'), fs=require('node:fs'), assert=require('n
    await p.addScriptTag({content:`
    const $=s=>document.querySelector(s),profile={full_name:'Alex Chen'},selectedMaterialAttachments=[{name:'Product catalog.pdf'}];
    const composeNotes={signature:()=>'WONLY GROUP\\n\\nAlex Chen\\nInternational Sales  |  WONLY GROUP\\nEmail: alex@example.org\\nwww.wonlyglobal.com',checkSignature:()=>''};
+   const mailPictures={read:()=>({images:[]})};
+   const filePlan=async()=>({files:[],linked:!!$('#mail-compose-scheduled-at').value});
    let submits=0;
    $('#mail-compose-form').onsubmit=e=>{e.preventDefault();submits++};
    $('#mail-compose-from').add(new Option('alex@example.org','a'));
@@ -80,7 +82,7 @@ const {chromium}=require('playwright'), fs=require('node:fs'), assert=require('n
    assert.equal(await inside.locator('img').count(),1);
    assert.equal(await inside.locator('a').count(),2);
    assert.ok(await inside.locator('img').evaluate(e=>e.decode().then(()=>e.naturalWidth>0)));
-   assert.match(await dialog.innerText(),/定时邮件不支持附件/);
+   assert.match(await dialog.innerText(),/将在正文上方附上下载链接/);
    assert.match(await inside.locator('body').innerText(),/International Sales/);
    assert.ok(await p.locator('.recipient-mail').evaluate(e=>e.scrollWidth<=e.clientWidth+1));
    await p.click('.preview-bottom [data-back]');

@@ -1,11 +1,11 @@
 export function chooseEdgeMailboxes(connections,{now=Date.now(),skipConnectionId=null,maxPersonal=2}={}){
   const enabled=(connections||[]).filter(row=>row?.sync_enabled===true&&row?.status==='connected');
-  const shared=enabled.find(row=>row.mailbox_kind==='shared_inquiry'&&row.id!==skipConnectionId);
+  const shared=enabled.filter(row=>row.mailbox_kind==='shared_inquiry'&&row.id!==skipConnectionId);
   const personal=enabled.filter(row=>row.mailbox_kind==='personal'&&row.id!==skipConnectionId)
     .sort((a,b)=>String(a.id).localeCompare(String(b.id)));
   const offset=personal.length?Math.floor(now/60_000)%personal.length:0;
   const rotated=personal.length?[...personal.slice(offset),...personal.slice(0,offset)]:[];
-  return [...(shared?[shared]:[]),...rotated.slice(0,Math.max(0,maxPersonal))];
+  return [...shared,...rotated.slice(0,Math.max(0,maxPersonal))];
 }
 
 export async function runWithEdgeWorkerLease({db,run,nonce=crypto.randomUUID(),log=()=>{}}){

@@ -19,7 +19,7 @@ create table mailbox_connections(id uuid default gen_random_uuid(),mailbox_kind 
 insert into mailbox_connections(mailbox_kind,email,created_by) values('shared_inquiry','inquiry@wonlyglobal.com',gen_random_uuid());
 alter table email_messages add column mailbox_connection_id uuid,add column direction text,add column folder text,add column uid bigint,
   add column recipient_emails text[],add column association_status text,add column attachment_count int default 0,add column subject text;
-grant usage on schema private to service_role;
+
 grant select,insert,update on all tables in schema public to service_role;
 `);
 await db.exec(`alter role service_role bypassrls;
@@ -30,6 +30,8 @@ create table email_sync_cursors as select id mailbox_connection_id,'INBOX' folde
 grant select,update on email_sync_cursors to service_role;`);
 await db.exec(await readFile('supabase/migrations/20261221054000_p10_website_proof.sql','utf8'));
 await db.exec(await readFile('supabase/migrations/20261221072300_web_receipt_recovery.sql','utf8'));
+await db.exec(await readFile('supabase/migrations/20261221073600_web_receipt_audit_scope.sql','utf8'));
+assert.deepEqual(await q("select has_schema_privilege('service_role','private','USAGE') priv,has_schema_privilege('authenticated','web_receipt_audit','USAGE') exposed"),[{priv:false,exposed:false}]);
 const [{id}]=await q('select id from mailbox_connections');
 const lead=randomUUID(),sid=randomUUID();
 const f={name:'Internal QA',email:'qa@example.invalid',submission_id:sid,form_version:'p7_1',message:'Details',source:'quote_modal',

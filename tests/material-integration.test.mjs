@@ -50,12 +50,12 @@ test("knowledge count distinguishes loaded materials from authored knowledge",()
 test("mail composer preserves local and material attachments under one limit",()=>{
   assert.match(html,/id="mail-select-material"/);
   assert.match(html,/selectedMaterialAttachments/);
-  assert.match(html,/material_asset_ids:selectedMaterialAttachments\.map/);
+  assert.match(html,/material_asset_ids:bundle\?\[\]:plan\.materials\.map/);
   assert.match(html,/files\.length\+selectedMaterialAttachments\.length>MAIL_ATTACHMENT_COUNT_LIMIT/);
   assert.doesNotMatch(html,/action:"download",asset_id:item\.id/);
-  assert.match(html,/MAIL_ATTACHMENT_LIMIT_BYTES=50\*1024\*1024,MAIL_ATTACHMENT_COUNT_LIMIT=100/);
-  assert.match(html,/remainingBytes=Math\.max\(0,MAIL_ATTACHMENT_LIMIT_BYTES/);
-  assert.match(html,/文件超过普通附件 50MB 上限/);
+  assert.match(html,/MAIL_ATTACHMENT_COUNT_LIMIT=100/);
+  assert.match(html,/remainingBytes=Math\.max\(0,MAX_FILES_BYTES/);
+  assert.match(html,/文件超过 4 GB 上限/);
   assert.match(html,/一键压缩附件/);
   assert.match(html,/disabled title=/);
 });
@@ -96,7 +96,7 @@ test("material proxy authenticates CRM users and keeps the integration secret se
 test("material library UX: lazy thumbnails, oversized files and folder-aware titles",()=>{
   assert.match(html,/new IntersectionObserver\(entries=>entries\.forEach/);
   assert.match(html,/while\(materialThumbnailActive<4&&materialThumbnailQueue\.length\)/);
-  assert.match(html,/const materialOversized=asset=>Number\(asset\?\.sizeBytes\)>MAIL_ATTACHMENT_LIMIT_BYTES/);
+  assert.match(html,/const materialOversized=asset=>Number\(asset\?\.sizeBytes\)>MAX_FILES_BYTES/);
   assert.match(html,/function materialNameParts\(name\)/);
   assert.match(html,/label==="标题"&&row\.materialAsset/);
   assert.match(html,/material-size-flag/);
@@ -123,9 +123,9 @@ test("knowledge materials expose tag-based topic and folder filters",()=>{
 });
 
 test("mail material picker searches the whole library and keeps pending selections",()=>{
-  assert.match(html,/async function chooseMaterialForMail\(query="",carried=null\)/);
-  assert.match(html,/action:"list",limit:200,\.\.\.term\?\{query:term\}:\{\}/);
+  assert.match(html,/async function chooseMaterialForMail\(query="",carried=null,tab="suggest"\)/);
+  assert.match(html,/action:"catalog",tab,query:term/);
   assert.match(html,/pending=carried instanceof Map\?carried:new Map\(\)/);
-  assert.match(html,/chooseMaterialForMail\(\$\("#material-picker-query"\)\.value,pending\)/);
+  assert.match(html,/chooseMaterialForMail\(\$\("#material-picker-query"\)\.value,pending,tab\)/);
   assert.match(html,/form:not\(\[data-esc-close\]\)/);
 });

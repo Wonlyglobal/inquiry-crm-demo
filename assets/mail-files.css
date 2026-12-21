@@ -1,0 +1,56 @@
+.mail-delivery{margin:10px 0 6px;padding:14px;display:grid;grid-template-columns:minmax(0,1.5fr) minmax(110px,1fr);gap:10px 14px;border:1px solid #ddd;border-radius:12px;background:#fafafa;color:#171717}
+.mail-delivery[hidden],.mail-delivery [hidden]{display:none!important}
+.mail-delivery label{min-width:0;font-size:13px;font-weight:600;color:#191919}
+.mail-delivery select.input{display:block;width:100%;min-width:0;margin-top:5px;background-color:white;color:#151515;border:1px solid #bbb;border-radius:9px;padding:10px 32px 10px 10px;min-height:42px;font-size:14px;box-shadow:none}
+.mail-delivery p,.mail-delivery strong,.mail-delivery progress{grid-column:1/-1;margin:0;line-height:1.55;font-size:13px;overflow-wrap:anywhere}
+.mail-delivery progress{width:100%;accent-color:#222}
+.mail-file-field .mail-file-actions{align-items:center;flex-wrap:wrap}
+.mail-file-field a{color:#252525;font-size:13px;text-decoration:underline;text-underline-offset:3px;padding:9px 4px}
+.mail-file-field #mail-material-attachments .tag{background:#f6f6f6;color:#151515;white-space:normal;overflow-wrap:anywhere;max-width:100%}
+.mail-file-field .mail-file-actions button:disabled{opacity:.6;cursor:wait}
+.mail-file-field :is(a,button,select):focus-visible,.mail-file-log :is(button,summary):focus-visible{outline:2px solid #222;outline-offset:3px}
+.mail-file-field #mail-compose-files-summary b{white-space:normal;overflow-wrap:anywhere}
+.mail-file-log{border:1px solid #d5d5d5;border-radius:12px;margin:0 0 14px;padding:14px;color:#171717}
+.mail-file-log summary{cursor:pointer;font-weight:650}
+.mail-file-log article{margin-top:14px;border-top:1px solid #ddd;padding-top:12px;overflow-wrap:anywhere}
+.mail-file-log p,.mail-file-stat{font-size:14px;line-height:1.6;margin:6px 0}
+.mail-file-log button.ghost{padding:8px 12px;color:#151515;background:white;border:1px solid #aaa;border-radius:9px}
+.mail-file-log button.ghost:hover,.mail-file-field a:hover{background:#eee}
+@container mail-files (max-width:420px){.mail-delivery{grid-template-columns:minmax(0,1fr)}}
+.mail-file-field .mail-file-actions [hidden],#mail-material-attachments:empty{display:none!important}
+.mail-delivery select.input{
+ appearance:none;background-image:linear-gradient(45deg,transparent 50%,#222 50%),linear-gradient(135deg,#222 50%,transparent 50%);
+ background-position:calc(100% - 17px) center,calc(100% - 12px) center;background-repeat:no-repeat;background-size:5px 5px;
+}
+.mail-delivery select.input:hover{border-color:#555}
+#mail-compose-form .mail-tracking-option{--brand:#171717;color:#171717}
+#mail-compose-form .mail-tracking-option small{color:#555}
+#mail-compose-form .mail-tracking-option+.hint,#mail-compose-form .field:has(#mail-compose-scheduled-at) small.hint{display:block;border-radius:10px;background:#f7f7f7;color:#555;line-height:1.55;margin-bottom:12px}
+#mail-compose-form #mail-compose-scheduled-at{background-color:#fff;border:1px solid #bbb;color:#171717;min-height:42px;border-radius:9px;max-width:100%}
+#mail-compose-form #mail-compose-scheduled-at:focus-visible{outline:2px solid #222;outline-offset:2px}
+#mail-compose-form #send-mail-compose{background:#151515;color:#fff}
+#mail-compose-form #send-mail-compose:enabled:hover{background:#333}
+#mail-compose-form #send-mail-compose:disabled{opacity:.6;cursor:wait}
+@media(forced-colors:active){.mail-delivery select.input{appearance:auto;background-image:none}}
+#mail-smart-label{display:block;width:100%;min-height:40px;margin:6px 0 10px;border-radius:10px;border:1px solid #d6d6d6;background:#f7f7f7;color:#202020;font-size:13px;text-align:left;padding:10px 12px;overflow-wrap:anywhere;cursor:pointer}
+#mail-smart-label:hover{background:#eee}
+.mail-picker{font-size:14px;color:#191919;min-width:0}
+.mail-picker button{background:#fff;border:1px solid #ccc;padding:9px 13px;border-radius:10px;min-height:40px;cursor:pointer;color:#171717;font-size:14px;line-height:1.3;font-weight:600}
+.mail-picker button:hover:not(:disabled){background:#eee}
+.mail-picker button[aria-pressed=true],.mail-picker #material-confirm-selection:enabled{background:#191919;color:#fff;border-color:#191919}
+.mail-picker button[aria-pressed=true]:hover,.mail-picker #material-confirm-selection:enabled:hover{background:#393939}
+.mail-picker :is(button,input):focus-visible{outline:2px solid #161616;outline-offset:2px}
+.mail-picker button:disabled{background:#f0f0f0;color:#636363;cursor:not-allowed}
+.mp-tabs{display:flex;gap:6px;flex-wrap:wrap;padding:3px}
+.mp-tabs button{flex:1 1 auto}
+.mail-picker .mp-note{font-size:13px;color:#555;line-height:1.6;margin:10px 0;overflow-wrap:anywhere}
+#material-picker-search{display:flex;gap:8px;margin:8px 0}
+#material-picker-query.input{min-width:0;flex:1;padding:10px;border-radius:10px;border:1px solid #bbb;background:white;color:#171717;font-size:15px}
+#mp-list{border-top:1px solid #ddd;max-height:42vh;overflow:auto;overscroll-behavior:contain;scrollbar-color:#999 #eee;padding:0 4px}
+.mp-item,.mp-footer{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 0;border-bottom:1px solid #e4e4e4}
+.mp-item>div,.mp-footer>div{min-width:0;overflow-wrap:anywhere;line-height:1.45}
+.mp-item small,.mp-footer small{display:block;font-size:12px;color:#5c5c5c;margin-top:4px}
+.mp-item button{max-width:110px;flex:none}
+.mp-footer{border:0;padding-bottom:0}
+.mp-footer button{flex:none}
+@media(max-width:520px){.mp-tabs{gap:4px}.mp-tabs button{padding:9px 4px;font-size:13px}.mp-footer{align-items:stretch;flex-direction:column}.mp-item{gap:6px}.mp-item button{max-width:82px;padding:9px}.mp-item b{font-size:13px}#mp-list{max-height:36svh}}

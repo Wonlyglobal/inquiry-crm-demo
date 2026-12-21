@@ -484,3 +484,7 @@ verify_jwt = true
 
 [functions.mail-event]
 verify_jwt = false
+
+[functions.mail-download]
+# Only the random per-file capability is accepted, never object paths.
+verify_jwt = false

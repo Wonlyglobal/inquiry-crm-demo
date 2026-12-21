@@ -38,6 +38,31 @@ Deno.serve(withReadOnlyGuard(async request=>{
       if(!mimeType.startsWith("image/")||!bytes.length||bytes.length>2*1024*1024)throw new Error("物料缩略图格式或大小无效");
       return new Response(JSON.stringify({id:assetId,available:true,mimeType,base64:bytesToBase64(bytes)}),{headers:{...cors,"Cache-Control":"private, max-age=300"}});
     }
+    if(action==="catalog"||action==="stage-mail-file"){
+      const email=user.email?.trim().toLowerCase();
+      if(!email||!user.email_confirmed_at)throw Error("邮箱未核实");
+      const catalog=async(args:Record<string,unknown>)=>{
+        const result=await fetch(serviceUrl+"/api/integrations/crm/catalog",{
+          method:"POST",headers:{Authorization:"Bearer "+integrationSecret,"Content-Type":"application/json"},
+          body:JSON.stringify({...args,email}),redirect:"error",signal:AbortSignal.timeout(20000)});
+        if(!result.ok)throw Error(result.status===403?"请核对同邮箱物料库账号和分享权限":"文件已变更或物料库暂时不可用");
+        return await result.json();
+      };
+      if(action==="catalog"){
+        const op=["all","mine","suggest"].includes(input.tab)?input.tab:"all";
+        try{
+          const result=await catalog({op,language:clean(input.language,16),terms:input.terms,query:clean(input.query,120)});
+          return Response.json({assets:result.assets},{headers:{...cors,"Cache-Control":"no-store"}});
+        }catch(e){return Response.json({error:errorText(e)},{headers:cors})}
+      }
+      const fileId=clean(input.file_id,36);
+      const {data:target,error}=await userClient.rpc("mail_material_target",{file_id:fileId});
+      if(error||!target?.asset)throw Error("物料授权无效，请重新选择");
+      const {version}=await catalog({op:"check",id:target.asset,name:target.name,bytes:target.bytes});
+      const verified=await admin.rpc("confirm_mail_material",{file_id:fileId,actor:user.id,version_hash:version,account:email});
+      if(verified.error||verified.data!==true)throw Error("物料校验失败，请重新选择");
+      return Response.json({ready:true},{headers:cors});
+    }
     if(action==="download"){
       const assetId=clean(input.asset_id,100);if(!assetId)throw new Error("未选择物料");
       const response=await fetch(`${serviceUrl}/api/integrations/crm/assets/${encodeURIComponent(assetId)}/download`,{headers:{Authorization:`Bearer ${integrationSecret}`,"X-CRM-User-ID":user.id},signal:AbortSignal.timeout(30000)});

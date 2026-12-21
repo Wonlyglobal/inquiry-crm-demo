@@ -1,7 +1,13 @@
 // Aggregated business evidence only. No customer or communication content is rendered.
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const pct=(a,b)=>b>0?Math.round(100*a/b):null;
-const rate=(a,b)=>b>0?`${pct(a,b)}%`:'数据不足';
+const pct=(a,b)=>b>0?Number((100*a/b).toFixed(2)):null;
+export function rate(a,b){
+ const value=pct(a,b);
+ if(value===null)return '数据不足';
+ if(value===0&&a>0)return '不足 0.01%';
+ if(value===100&&a<b)return '超过 99.99%';
+ return value+'%';
+}
 const mean=(a,b,unit)=>b>0?`${(a/b).toFixed(1)} ${unit}`:'数据不足';
 const counts=(...keys)=>x=>keys.reduce((n,k)=>n+(x[k]||0),0);
 const perDay=86400000;
@@ -167,7 +173,7 @@ function friction(x){
   ['体验反馈',x.feedback,`资料不充分 ${e.research_thin||0} 次，内容太泛 ${e.outreach_generic||0} 次`]
  ])+note('查看功能使用中的操作明细可区分资料不足、系统异常和业务员主动取消。'));
 }
-export function renderBehavior({pane,rows,person,choices,meta}){
+export function renderBehavior({pane,rows,person,choices,meta,partial=false}){
  if(!rows.length)return note('所选日期没有可分析的正式销售账号。');
  const list=person?rows.filter(x=>x.id===person):rows;
  if(!list.length)return note('当前账号已不在范围内，请重新查询。');
@@ -177,7 +183,7 @@ export function renderBehavior({pane,rows,person,choices,meta}){
  if(pane==='team')return section('团队业务概览',cards([
   ['新增个人线索',m.leads,`${m.converted} 条转商机`],
   ['需要回访',m.overdue,`当前另有 ${m.unanswered} 条来信超 48 小时`],
-  ['AI 辅助使用率',rate(list.filter(x=>x.usesAI).length,list.length),list.filter(x=>x.usesAI).length+' 人手动背调、生成或翻译开发信'],
+  ['AI 辅助使用率',partial?'记录不完整':rate(list.filter(x=>x.usesAI).length,list.length),list.filter(x=>x.usesAI).length+' 人有手动背调、生成或翻译开发信记录'],
   ['有提醒的账号',list.filter(x=>x.alerts.length).length,`当前与期间提醒 · ${meta.snapshot}`]
  ]))+`<div class="usage-wrap"><button data-pane="alerts">查看异常提醒</button><button data-pane="pipeline">查看开发转化</button></div>`+
  section('每人使用情况',activity(list)+start)+friction(total)+note(scopeNote);

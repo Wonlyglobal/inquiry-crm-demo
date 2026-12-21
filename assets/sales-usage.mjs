@@ -1,4 +1,4 @@
-import {sections,analyze,renderBehavior} from './sales-behavior.mjs?v=20261221-1';
+import {sections,analyze,renderBehavior} from './sales-behavior.mjs?v=20261221-2';
 // Stable, content-free codes. Never send an input value, URL, customer or message identifier.
 export const modules = {
  research:'客户背调',outreach:'开发信',mailbox:'我的邮箱',customers:'客户管理',inquiries:'官方询盘',
@@ -199,7 +199,7 @@ export function mountUsage(client,host){
    <div class="usage-tabs">${Object.entries(tabs).map(([k,v])=>`<button data-pane="${k}" aria-pressed="${pane===k}">${v}</button>`).join('')}</div>`];
   if(!['people','features','detail'].includes(pane)){
    const rows=analyze(snapshot,roster,to,actions);
-   html.push(renderBehavior({pane,rows,person,choices,meta:snapshot.business}));
+   html.push(renderBehavior({pane,rows,person,choices,meta:snapshot.business,partial:missingCoverage}));
   }else if(pane==='people'){
    const states=[...new Set(roster.map(p=>p.state))];
    html.push(`<div class="usage-wrap"><label>使用状态<select name="group"><option value="">全部状态</option><option value="idle">无计分操作</option>${optionList(Object.fromEntries(states.map(s=>[s,s])))}</select></label><small>${cards.length} 个账号 · 使用分从低到高</small></div>

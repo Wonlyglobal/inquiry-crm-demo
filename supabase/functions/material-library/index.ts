@@ -38,6 +38,32 @@ Deno.serve(withReadOnlyGuard(async request=>{
       if(!mimeType.startsWith("image/")||!bytes.length||bytes.length>2*1024*1024)throw new Error("物料缩略图格式或大小无效");
       return new Response(JSON.stringify({id:assetId,available:true,mimeType,base64:bytesToBase64(bytes)}),{headers:{...cors,"Cache-Control":"private, max-age=300"}});
     }
+    if(action==="stage-mail-file"){
+      const fileId=clean(input.file_id,36);
+      const {data:target,error}=await userClient.rpc("mail_material_target",{file_id:fileId});
+      if(error||!target?.asset)throw Error("物料授权无效，请重新选择");
+      const res=await fetch(serviceUrl+"/api/integrations/crm/assets/"+encodeURIComponent(target.asset)+"/download",{
+        headers:{Authorization:"Bearer "+integrationSecret,"X-CRM-User-ID":user.id},redirect:"error",signal:AbortSignal.timeout(110000)});
+      const encoded=res.headers.get("content-disposition")?.match(/filename\*=UTF-8''([^;]+)/i)?.[1];
+      if(!res.ok||!res.body||(res.headers.has("content-length")&&Number(res.headers.get("content-length"))!==target.bytes)||
+        (encoded&&decodeURIComponent(encoded).split("/").pop()!==target.name))throw Error("物料已变化或无法核实大小，请重新选择");
+      let copied=0;
+      const stream=res.body.pipeThrough(new TransformStream<Uint8Array,Uint8Array>({
+        transform(chunk,controller){
+          copied+=chunk.byteLength;
+          if(copied>target.bytes)throw Error("物料大小已变化");
+          controller.enqueue(chunk);
+        },
+        flush(){if(copied!==target.bytes)throw Error("物料转存不完整")}
+      }));
+      const stored=await admin.storage.from("mail-files").upload(target.bundle+"/"+fileId,stream,{
+        contentType:"application/octet-stream",cacheControl:"0",upsert:false,duplex:"half"});
+      if(stored.error)throw Error("物料转存失败，请重试或改用阿里邮箱");
+      const audit=await admin.from("audit_logs").insert({actor_id:user.id,entity_type:"material_asset",entity_id:null,
+        action:"material_attachment_loaded",after_data:{asset_id:target.asset,size_bytes:target.bytes,file_id:fileId},reason:"CRM 邮件限时物料附件"});
+      if(audit.error)throw Error("物料记录失败");
+      return new Response(JSON.stringify({ready:true}),{headers:cors});
+    }
     if(action==="download"){
       const assetId=clean(input.asset_id,100);if(!assetId)throw new Error("未选择物料");
       const response=await fetch(`${serviceUrl}/api/integrations/crm/assets/${encodeURIComponent(assetId)}/download`,{headers:{Authorization:`Bearer ${integrationSecret}`,"X-CRM-User-ID":user.id},signal:AbortSignal.timeout(30000)});

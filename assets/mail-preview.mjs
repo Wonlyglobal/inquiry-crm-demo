@@ -14,13 +14,13 @@ function element(tag,cls,text){
  if(text!=null)el.textContent=text;
  return el;
 }
-export async function openMailPreview({form,notes,senderName,materials}){
+export async function openMailPreview({form,notes,senderName,materials,plan}){
  const field=id=>form.querySelector('#mail-compose-'+id);
  const value=id=>field(id).value.trim();
  const email=field('from').selectedOptions[0]?.textContent.trim();
  const scheduled=value('scheduled-at');
  const subject=value('subject');
- const attachments=[...field('files').files,...materials];
+ const attachments=[...(plan?.files||field('files').files),...materials];
  const dialog=element('dialog','mail-preview');
  dialog.setAttribute('aria-labelledby','mail-preview-title');
  dialog.innerHTML=`<div class="preview-toolbar">
@@ -46,13 +46,13 @@ export async function openMailPreview({form,notes,senderName,materials}){
  const doc=await previewDocument({body:value('body'),signature:notes.signature(),scheduled,track:form.querySelector('#mail-track').checked});
  if(!form.isConnected||form.closest('.hidden'))return;
  frame.srcdoc=doc;
- if(attachments.length&&!scheduled){
+ if(attachments.length){
   const list=element('div','recipient-files');
-  list.append(element('strong','',attachments.length+' 个附件'));
+  list.append(element('strong','',plan?.label||attachments.length+' 个附件'));
   for(const file of attachments)list.append(element('span','',file.name));
   paper.append(list);
  }
- if(scheduled&&attachments.length)footer.append(element('strong','','定时邮件不支持附件，请移除附件或改为立即发送。'));
+ if(plan?.linked)footer.append(element('strong','','实际发送时将在正文上方附上下载链接，预览不会上传文件。'));
  if(!scheduled&&(subject.length>300||value('body').length>50000))footer.append(element('strong','','内容超出发送长度，预览仅显示可发送部分。'));
  footer.append(element('span','',(scheduled?'定时发送 · '+scheduled.replace('T',' ')+'。':'')+'按发信 HTML 预览，未发送。不同邮箱的排版可能略有差异。'));
  const devices=dialog.querySelectorAll('[data-device]');

@@ -44,3 +44,21 @@ test('stream-only MIME round trip preserves one inline logo and working untracke
   assert.equal(parsed.text.split('WONLY GROUP').length,2);
  }
 });
+
+import {prepareFiles,redactMailFiles} from '../src/mail-files.mjs';
+test('large catalogue survives MIME encoding as a download link in both alternatives',async()=>{
+ const transport=nodemailer.createTransport({streamTransport:true,buffer:true});
+ const key='1a'.repeat(32);
+ const db={rpc:async()=>({data:{attempt:'demo',days:30,files:[{name:'Doors & Locks 画册.pdf',size:120*1048576,key}]}})};
+ const file=await prepareFiles(db,'demo');
+ const message=await transport.sendMail({from:'sales@example.invalid',to:'demo@example.invalid',
+  subject:'Catalog',text:file.text+'See attached.',html:file.html+'<p>See attached.</p>'});
+ const parsed=await simpleParser(message.message);
+ assert.ok(message.message.length<8192);
+ assert.equal(parsed.attachments.length,0);
+ assert.match(parsed.html,/Doors &amp; Locks 画册.pdf/);
+ for(const body of [parsed.html,parsed.text]){
+  assert.ok(body.includes('mail-download.html#'+key));
+  assert.ok(!redactMailFiles(body).includes(key));
+ }
+});

@@ -1,3 +1,4 @@
+import {prepareFiles,activateFiles,clearExpiredFiles,redactMailFiles} from './mail-files.mjs';
 import {scheduledParts,finishHtml,plainHtml} from './mail-signature.mjs';
 import {logo as signatureLogo} from './wonly-logo.mjs';
 import {prepareScheduledTracking,activateTracking} from './scheduled-tracking.mjs';
@@ -173,23 +174,26 @@ async function processOutbox(edge=false){
       const parts=scheduledParts(job);
       const tracking=await prepareScheduledTracking(db,{...job,body_text:parts.core},connection,url);
       const cid=crypto.randomUUID()+'@wonlyglobal.com';
-      const html=finishHtml(tracking?.content||(parts.signature?plainHtml(parts.core):emailHtml(parts.core)),parts,cid);
+      const delivery=await prepareFiles(db,job.mail_bundle_id,job.sender_user_id,job.id,tracking?.id||null,job.subject,job.recipient_email,job.inquiry_id);
+      const html=(delivery?.html||'')+finishHtml(tracking?.content||(parts.signature?plainHtml(parts.core):emailHtml(parts.core)),parts,cid);
       const attachments=parts.signature?[{filename:'WONLY.png',content:signatureLogo,encoding:'base64',contentType:'image/png',cid}]:undefined;
-      const sent=await transport.sendMail({from:`"${sender.full_name||connection.email}" <${connection.email}>`,to:job.recipient_email,...(job.cc_emails?.length?{cc:job.cc_emails}:{}),subject:job.subject,text:job.body_text,html,attachments,...(threadId?{inReplyTo:threadId,references:[threadId]}:{})});
+      const sent=await transport.sendMail({from:`"${sender.full_name||connection.email}" <${connection.email}>`,to:job.recipient_email,...(job.cc_emails?.length?{cc:job.cc_emails}:{}),subject:job.subject,text:(delivery?.text||'')+job.body_text,html,attachments,...(threadId?{inReplyTo:threadId,references:[threadId]}:{})});
       accepted=true;
       const sentAt=new Date().toISOString();
+      const filesActive=await activateFiles(db,delivery);
+      if(!filesActive)console.error('邮件已发送，附件激活未确认，请人工核对，禁止重发',job.id);
       const active=await activateTracking(db,tracking,sentAt,sent.messageId);
-      await db.from('mail_outbox').update({status:'sent',sent_at:sentAt,message_id:sent.messageId||null,last_error:null}).eq('id',job.id);
+      await db.from('mail_outbox').update({status:'sent',sent_at:sentAt,message_id:sent.messageId||null,last_error:filesActive?null:'邮件已发送，附件激活未确认，禁止重发'}).eq('id',job.id);
       if(job.quotation_id){
         const {error:quoteError}=await db.rpc('finalize_scheduled_quotation',{target_outbox_id:job.id,target_sent_at:sentAt});
         if(quoteError)console.error(`outbox quotation ${job.id}:`,quoteError.message);
       }
-      if(job.draft_id)await db.from('outreach_drafts').update({status:'sent',sent_at:sentAt,message_id:sent.messageId||null,last_error:null,updated_at:sentAt}).eq('id',job.draft_id);
+      if(job.draft_id)await db.from('outreach_drafts').update({status:'sent',sent_at:sentAt,message_id:sent.messageId||null,last_error:filesActive?null:'邮件已发送，附件激活未确认，禁止重发',updated_at:sentAt}).eq('id',job.draft_id);
       let contactPolicyRecorded=messageKind!=='outreach';
       if(messageKind==='outreach'){
         try{await recordScheduledMarketingContact(job,sentAt);contactPolicyRecorded=true}catch(error){console.error(`outbox contact policy ${job.id}:`,error?.message||error)}
       }
-      await writeOutboxAudit(job,'mailbox_scheduled_message_sent','CRM 定时邮件已发送',{tracking_id:tracking?.id||null,tracking_active:active,message_id:sent.messageId||null,message_kind:messageKind,contact_policy_recorded:contactPolicyRecorded});
+      await writeOutboxAudit(job,'mailbox_scheduled_message_sent','CRM 定时邮件已发送',{tracking_id:tracking?.id||null,tracking_active:active,mail_bundle_id:job.mail_bundle_id||null,files_active:filesActive,message_id:sent.messageId||null,message_kind:messageKind,contact_policy_recorded:contactPolicyRecorded});
     }catch(error){
       if(accepted){console.error('SMTP 已接受，禁止自动重发',job.id);continue}
       const attempts=Number(claimed.attempts||1),terminal=Boolean(error?.permanent)||attempts>=3,errorMessage=String(error?.message||error).slice(0,1000);
@@ -380,7 +384,7 @@ async function syncFolder(connection,password,folder,{edge=false,maxMessages=Inf
         const sent=isSentFolder(folder);
         const originalAt=originalMailTime(parsed.date,msg.envelope?.date);
         const references=Array.isArray(parsed.references)?parsed.references:(parsed.references?[parsed.references]:[]);
-        const record={mailbox_connection_id:connection.id,folder,uid:msg.uid,message_id:headerId(parsed.messageId),in_reply_to:headerId(parsed.inReplyTo),reference_ids:references.map(headerId),direction:sent?'outbound':'inbound',sender_email:cleanEmail(parsed.from?.value?.[0]?.address),recipient_emails:addrList(parsed.to),cc_emails:addrList(parsed.cc),subject:parsed.subject||'',body_text:parsed.text||'',body_html:typeof parsed.html==='string'?parsed.html:'',sent_at:sent?originalAt:null,received_at:sent?null:originalAt,attachment_count:parsed.attachments?.length||0,raw_headers:{original_date:originalAt,date_source:originalAt?'message_date':'unavailable',message_id:parsed.messageId||null,in_reply_to:parsed.inReplyTo||null,references}};
+        const record={mailbox_connection_id:connection.id,folder,uid:msg.uid,message_id:headerId(parsed.messageId),in_reply_to:headerId(parsed.inReplyTo),reference_ids:references.map(headerId),direction:sent?'outbound':'inbound',sender_email:cleanEmail(parsed.from?.value?.[0]?.address),recipient_emails:addrList(parsed.to),cc_emails:addrList(parsed.cc),subject:parsed.subject||'',body_text:redactMailFiles(parsed.text||''),body_html:typeof parsed.html==='string'?redactMailFiles(parsed.html):'',sent_at:sent?originalAt:null,received_at:sent?null:originalAt,attachment_count:parsed.attachments?.length||0,raw_headers:{original_date:originalAt,date_source:originalAt?'message_date':'unavailable',message_id:parsed.messageId||null,in_reply_to:parsed.inReplyTo||null,references}};
         const nurturing=!junkFolder&&isInstantlyNurturing(record,connection);
         const systemNotice=classifySystemNotice(record);
         record.folder=folder;
@@ -453,6 +457,7 @@ export async function runEdgeCycle(){
     log:message=>console.error(message),
     run:async()=>{
       await runOptionalCycleStage('scheduled mail',()=>processOutbox(true));
+      if(new Date().getUTCMinutes()%5===0)await runOptionalCycleStage('expired mail files',()=>clearExpiredFiles(db));
       await runOptionalCycleStage('daily lead report',sendDailyLeadReport);
       return runEdgeMailCycle({
       db,

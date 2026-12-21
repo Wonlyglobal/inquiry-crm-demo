@@ -1748,6 +1748,9 @@
         .nav-group-chevron {
           display: none;
         }
+        #dashboard-home.world-brand{width:44px;max-width:100%;height:auto}
+        #dashboard-home.world-brand img{width:100%;height:auto}
+        #dashboard-home.world-brand span{font-size:10px;letter-spacing:3px;padding-left:3px}
         .nav-groups{width:46px;align-items:center}.nav-group{width:44px}.nav-group-toggle{width:44px;padding:0;justify-content:center}.nav-group.open .nav-group-items{display:grid;padding-left:0}.nav-group:not(.open) .nav-group-items{display:none}.nav-group-items .nav{width:44px;padding:0;justify-content:center}.nav-group-count{position:absolute;margin-left:28px;margin-top:-24px;min-width:17px;height:17px;padding:0 4px;font-size:9px}
         .logo,
         .nav {
@@ -1839,7 +1842,7 @@
   <link rel="stylesheet" href="assets/dashboard-action-charts.css?v=owner-dates-20261216">
   <link rel="stylesheet" href="assets/inquiry-mail-conversation.css?v=20261216-insights1">
   <link rel="stylesheet" href="./assets/mail-files.css?v=20261221b">
-    <link rel="stylesheet" href="./assets/sales-usage.css?v=20261221-1" />
+    <link rel="stylesheet" href="./assets/sales-usage.css?v=20261221-tab" />
   </head>
   <body>
     <section id="boot" class="boot-shell">
@@ -1938,7 +1941,9 @@
           <i data-lucide="badge-check"></i><span>360 评分中心</span></button
         ><button class="nav" data-view="risk-review">
           <i data-lucide="shield-alert"></i><span>风险审查中心</span></button
-        ><button class="nav" data-view="settings">
+        ><button class="nav hidden" data-view="sales-usage" type="button" aria-label="业务员使用分析" title="业务员使用分析">
+          <i data-lucide="chart-no-axes-column"></i><span>业务员使用分析</span>
+        </button><button class="nav" data-view="settings">
           <i data-lucide="settings"></i><span>系统设置</span>
         </button><button class="nav bottom" data-view="sop">
           <i data-lucide="list-checks"></i><span>角色操作指南</span>
@@ -1975,6 +1980,13 @@
           <p>为改进功能，系统按账号汇总页面操作与反馈的类型、次数和最近时间，保留 90 天。李铧燕可查看汇总和依据业务记录计算的使用分。新增统计不采集输入内容、客户联系方式或邮件正文，不计入 360 绩效。原业务记录与审计按原规则保留。</p>
         </details>
         <section id="agent-world-page" class="hidden"></section>
+        <section id="sales-usage-page" class="page hidden" aria-labelledby="usage-heading">
+          <div class="heading"><div>
+            <h1 id="usage-heading" tabindex="-1">业务员使用分析</h1>
+            <p>查看业务员在 CRM 中的实际操作，了解哪些功能在用、哪些环节需要帮助。使用分不计入 360 绩效。</p>
+          </div></div>
+          <div id="sales-usage-content"></div>
+        </section>
         <section id="lead-workspace-page" class="page hidden"><iframe id="company-candidates-frame" title="待开发线索池" class="lead-workspace-frame hidden"></iframe><iframe id="sales-leads-frame" title="客户线索录入与看板" class="lead-workspace-frame hidden"></iframe></section>
         <section id="dashboard-page" class="page">
           <div class="heading">
@@ -3092,7 +3104,7 @@
       })();
     </script>
     <script type="module">
-      import {canReview,openUsage,report,trackEntry,usageHelp} from "./assets/sales-usage.mjs?v=20261221-1";
+      import {canReview,mountUsage,report,trackEntry,usageHelp} from "./assets/sales-usage.mjs?v=20261221-tab";
       import {inquiryOwnerName} from "./assets/inquiry-external-owner.mjs?v=20261207-external1";
       import {mountEstimate} from './assets/estimate-fill.mjs?v=20261218-correction';
       import {bindProjectEditor,fillSigningTerms} from './assets/project-editor.mjs?v=20261217-editor';
@@ -3341,7 +3353,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         {key:"customers",label:"客户与商机",icon:"briefcase-business",views:["customers","visits","inquiries","public-pool"]},
         {key:"communication",label:"沟通协作",icon:"messages-square",views:["mailbox","whatsapp","communications"]},
         {key:"sales-support",label:"产品与成交支持",icon:"library-big",views:["knowledge","templates","ai-advisor","quotes","fulfillment","legacy-projects"]},
-        {key:"management",label:"数据与管理",icon:"chart-no-axes-combined",views:["dashboard","sales-leads","performance-360","risk-review","settings"]},
+        {key:"management",label:"数据与管理",icon:"chart-no-axes-combined",views:["dashboard","sales-leads","sales-usage","performance-360","risk-review","settings"]},
       ];
       function sidebarGroupStorageKey(){return `wonly_sidebar_groups_v2_${profile?.id||"anonymous"}`}
       function syncSidebarGroupBadges(){
@@ -3356,12 +3368,13 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         const rail=$(".rail");if(!rail||rail.querySelector(".nav-groups"))return;
         const groups=document.createElement("div");groups.className="nav-groups";groups.setAttribute("aria-label","主导航分组");
         let saved={};try{saved=JSON.parse(localStorage.getItem(sidebarGroupStorageKey())||"{}")||{}}catch{}
-        sidebarNavigationGroups.forEach((definition,index)=>{const section=document.createElement("section");section.className="nav-group";section.dataset.sidebarGroup=definition.key;const toggle=document.createElement("button");toggle.type="button";toggle.className="nav-group-toggle";toggle.innerHTML=`<i data-lucide="${definition.icon}"></i><span class="nav-group-label">${definition.label}</span><span class="nav-group-count">0</span><i class="nav-group-chevron" data-lucide="chevron-down"></i>`;const items=document.createElement("div");items.className="nav-group-items";items.id=`sidebar-group-${definition.key}`;toggle.setAttribute("aria-controls",items.id);definition.views.forEach(view=>{const nav=rail.querySelector(`.nav[data-view="${view}"]`);if(nav)items.append(nav)});section.append(toggle,items);groups.append(section);const hasActive=Boolean(items.querySelector(".nav.active")),open=hasActive||(definition.key in saved?Boolean(saved[definition.key]):index===0);setSidebarGroupOpen(section,open,false);toggle.addEventListener("click",()=>setSidebarGroupOpen(section,!section.classList.contains("open")))});
+        sidebarNavigationGroups.forEach((definition,index)=>{const section=document.createElement("section");section.className="nav-group";section.dataset.sidebarGroup=definition.key;const toggle=document.createElement("button");toggle.type="button";toggle.className="nav-group-toggle";toggle.setAttribute("aria-label",definition.label);toggle.title=definition.label;toggle.innerHTML=`<i data-lucide="${definition.icon}"></i><span class="nav-group-label">${definition.label}</span><span class="nav-group-count">0</span><i class="nav-group-chevron" data-lucide="chevron-down"></i>`;const items=document.createElement("div");items.className="nav-group-items";items.id=`sidebar-group-${definition.key}`;toggle.setAttribute("aria-controls",items.id);definition.views.forEach(view=>{const nav=rail.querySelector(`.nav[data-view="${view}"]`);if(nav)items.append(nav)});section.append(toggle,items);groups.append(section);const hasActive=Boolean(items.querySelector(".nav.active")),open=hasActive||(definition.key in saved?Boolean(saved[definition.key]):index===0);setSidebarGroupOpen(section,open,false);toggle.addEventListener("click",()=>setSidebarGroupOpen(section,!section.classList.contains("open")))});
         rail.insertBefore(groups,rail.querySelector('.nav[data-view="sop"]'));
         $$(".nav-group").forEach(group=>group.classList.toggle("hidden",!group.querySelector(".nav[data-view]:not(.hidden)")));
         syncSidebarGroupBadges();
       }
       const roleGuideViewNames = {
+        "sales-usage":"业务员使用分析",
         "company-candidates":"待开发线索池","sales-leads":"线索看板","sales-lead-entry":"线索录入","sales-lead-details":"我的客户线索","weekly-customers":"每周客户核对",dashboard:"经营看板","ai-advisor":"AI 智能体","sales-today":"今日工作台","follow-calendar":"跟进日历","exhibition-calendar":"国际日历","marketing-center":"市场任务中心",inquiries:"官方询盘",customers:"客户管理",visits:"客户来访",mailbox:"我的邮箱",whatsapp:"WhatsApp Business",templates:"我的模板",knowledge:"销售知识库",quotes:"报价管理",fulfillment:"履约跟踪",email:"邮件分拣",communications:"客户沟通记录",assignment:"待分配池",nurture:"市场培育池","public-pool":"客户公海",research:"客户背调","legacy-projects":"历史工程",daily:"销售日报","performance-360":"360 评分中心","risk-review":"风险审查中心",settings:"系统设置",sop:"角色操作指南"
       };
       const roleGuideUpdates = [
@@ -3377,6 +3390,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         {at:"2026-09-18 10:32",title:"360 评分中心上线",detail:"接入匿名多方评价、角色可见范围、校准、申诉和影子运行提示。",roles:["owner","sales_manager","marketing","sales"]}
       ];
       function canAccessView(view, role = profile?.role) {
+        if(view==="sales-usage")return role==="owner" && !crmReadOnly && canReview(profile) && !isGraceApp();
         if(view==="agent-world")return canUseAgentWorld(profile,currentAuthUser);
         if(view==="settings"&&memberAccountWorkspace.can_create)return true;
         if(view==="sales-lead-entry"||view==="sales-lead-details")return role==="sales"&&Boolean(roleViewAccess[role]?.has("sales-leads"));
@@ -3386,7 +3400,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
       function renderRoleGuideLive(){
         const role=profile?.role,box=$("#role-guide-live");
         if(!role||!box)return;
-        const modules=[...(roleViewAccess[role]||[]),...["sales-lead-entry","sales-lead-details","weekly-customers"].filter(view=>canAccessView(view,role))].filter(view=>view!=="sop").map(view=>roleGuideViewNames[view]||view);
+        const modules=[...(roleViewAccess[role]||[]),...["sales-lead-entry","sales-lead-details","weekly-customers","sales-usage"].filter(view=>canAccessView(view,role))].filter(view=>view!=="sop").map(view=>roleGuideViewNames[view]||view);
         const updates=roleGuideUpdates.filter(item=>item.roles.includes(role));
         box.innerHTML=`<article class="role-guide-card"><h3>${esc(roleNames[role]||role)}·当前权限指南</h3><p>与当前生产角色权限矩阵实时同步；角色或菜单改变后，重新打开本页即会更新。</p><div class="role-guide-status">已同步当前生产权限 · ${esc(new Date().toLocaleString("zh-CN",{hour12:false}))}</div><div class="role-guide-modules">${modules.map(name=>`<span class="role-guide-module">${esc(name)}</span>`).join("")}</div></article><article class="role-guide-card"><h3>最近更新</h3><p>按生产发布和权限验收时间倒序排列。</p><div class="role-guide-update-list">${updates.map(item=>`<div class="role-guide-update"><time>${esc(item.at)}</time><div><b>${esc(item.title)}</b><span>${esc(item.detail)}</span></div></div>`).join("")}</div></article>`;
       }
@@ -3580,6 +3594,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         applyReadOnlyControls();return {data:memberAccountWorkspace,error};
       }
       async function loadProfile(user) {
+        clearUsagePage();
         graceMemberAccountId = null;
         memberAccountWorkspace=emptyMemberWorkspace();
         customerImportWorkspace={can_import:false,batches:[]};
@@ -3596,7 +3611,6 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
           throw new Error("该成员账号已被管理员禁用");
         }
         if(profile?.id!==data.id)for(const key of ["company-candidates","sales-leads"]){const frame=$("#"+key+"-frame");frame.removeAttribute("src");}
-        document.querySelector("dialog.usage-review")?.close();
         profile = data;
         if (data.must_change_password) {
           passwordChangeMode = "initial";
@@ -5720,7 +5734,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
           }
         }
         $("#inquiry-definitions").classList.toggle("hidden",view!=="inquiries");
-        $("#usage-open").classList.toggle("hidden", view!=="settings"||crmReadOnly||!canReview(profile));
+        $("#usage-open").classList.toggle("hidden", view!=="settings"||!canAccessView("sales-usage"));
         $("#add-member").classList.toggle("hidden", view !== "settings" || !memberAccountWorkspace.can_create);
         if (view === "settings") { modulePrimary.textContent = profile.role === "owner" ? "连接业务员邮箱" : "连接我的邮箱"; $("#module-subtitle").textContent = profile.role === "owner" ? "成员、角色与首次登录状态" : "查看全部正式成员的基本资料与负责区域；管理自己的邮箱连接"; }
         if(delegatedMemberSettings){modulePrimary.classList.add("hidden");$("#module-subtitle").textContent="成员账号管理";}
@@ -6530,7 +6544,15 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         $("#quick-assignment-reason").value="";
         $("#quick-assignment-submit").onclick=async()=>{const owner=$("#quick-assignment-owner").value,reason=[$("#quick-assignment-basis").value,$("#quick-assignment-reason").value.trim()].filter(Boolean).join("；"),button=$("#quick-assignment-submit");if(!owner)return toast("请选择业务员");if(owner===inquiry.owner_id)return toast("该业务员已经是当前负责人");const territoryMatch=assignmentSuggestion?.proposed_data?.candidate_territories?.find(item=>item.sales_id===owner);if(!territoryMatch||territoryMatch.rank===0){const confirmed=await appConfirm("所选人员的负责区域未匹配或尚未确认，请核对分配原因后继续。",{title:"区域匹配确认",confirmText:"确认人工分配"});if(!confirmed)return;}button.disabled=true;button.textContent="分配中…";const assigned=await supabase.rpc("assign_inquiry_to_sales",{target_inquiry_id:id,target_sales_id:owner,change_reason:reason});if(assigned.error){button.disabled=false;button.textContent="确认分配并转发邮件";return toast("分配失败："+assigned.error.message)}if(assignmentSuggestion?.id){const recommended=assignmentSuggestion.proposed_data?.recommended_sales_id,decision=owner===recommended?"accepted":"modified",selected=sales?.find(x=>x.id===owner);await supabase.rpc("review_ai_suggestion",{target_suggestion_id:assignmentSuggestion.id,target_decision:decision,target_applied_data:decision==="modified"?{selected_sales_id:owner,selected_sales_name:selected?.full_name||""}:null,target_review_note:reason})}let forwardError=null;if(["email","website"].includes(inquiry.source)){const queued=await supabase.rpc("request_original_email_forward",{target_inquiry_id:id});if(queued.error&&!/转发队列|已经转发/.test(queued.error.message||""))forwardError=queued.error;else if(!queued.error){const delivered=await supabase.functions.invoke("email-forward",{body:{inquiry_id:id}});forwardError=delivered.error}}const notice=await supabase.functions.invoke("group-notify",{body:{inquiry_id:id,action:"assigned"}});$("#dashboard-modal").classList.add("hidden");toast(forwardError?"已分配，但原邮件转发失败："+forwardError.message:notice.error?"已分配并转发邮件，但群通知失败："+notice.error.message:"已分配，原邮件已转发给业务员，群提醒已提交");await Promise.all([loadInquiries(),loadNotifications()]);if(currentInquiry?.id===id&&!$("#detail-modal").classList.contains("hidden"))await openInquiryDetail(id);if(["assignment","inquiries"].includes(activeModuleView))await loadModule(activeModuleView);};
       }
+      function clearUsagePage(){
+        const page=$("#sales-usage-page");
+        if(page.classList.contains("hidden"))return;
+        page.classList.add("hidden");
+        $("#sales-usage-content").replaceChildren();
+        if(location.hash==="#view=sales-usage")history.replaceState(null,"",location.pathname+location.search);
+      }
       function setActiveNavigation(view) {
+        if(view!=="sales-usage")clearUsagePage();
         refreshSidebarBadges();
         $$(".nav[data-view]").forEach((nav) => {
           const active = nav.dataset.view === view;
@@ -6816,8 +6838,21 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         setActiveNavigation(view);
         const workspaceRoute=leadWorkspaceRoute(view,profile?.role),leadWorkspace=Boolean(workspaceRoute);
         $("#lead-workspace-page").classList.toggle("hidden",!leadWorkspace);
-        if(leadWorkspace){
+        if(leadWorkspace||view==="sales-usage"){
           for(const id of ["dashboard-page","exhibition-calendar-page","marketing-center-page","ai-advisor-page","module-page","daily-modal"])$("#"+id).classList.add("hidden");
+        }
+        if(view==="sales-usage"){
+          const page=$("#sales-usage-page");
+          if(page.classList.contains("hidden")){
+            page.classList.remove("hidden");
+            mountUsage(supabase,$("#sales-usage-content"));
+          }
+          history.replaceState(null,"",location.pathname+location.search+"#view=sales-usage");
+          $("#usage-heading").focus({preventScroll:true});
+          page.scrollIntoView({block:"start"});
+          return;
+        }
+        if(leadWorkspace){
           for(const key of ["company-candidates","sales-leads"])$("#"+key+"-frame").classList.toggle("hidden",key!==workspaceRoute.key);
           const frame=$("#"+workspaceRoute.key+"-frame");
           openLeadWorkspaceFrame(frame,{...workspaceRoute,view});
@@ -7697,6 +7732,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
       function openSalesProfilePage(userId){
         const member=dashboardState.profiles.find(x=>x.id===userId);if(!member)return toast("未找到该成员数据");
         const allowed=profile.id===userId||["owner","marketing","sales_manager"].includes(profile.role);if(!allowed)return toast("当前账号无权查看该业务员主页");
+        clearUsagePage();
         const {start,end}=dashboardRange(),allInquiries=dashboardState.rows.filter(x=>x.owner_id===userId),commercial=allInquiries.filter(x=>x.validity==="valid"),commercialIds=new Set(commercial.map(x=>x.id)),periodInquiries=allInquiries.filter(x=>inRange(x.created_at,start,end)),valid=periodInquiries.filter(x=>x.validity==="valid"),closed=valid.filter(x=>["won","lost"].includes(x.status)),won=valid.filter(x=>x.status==="won"&&inRange(x.won_at||x.created_at,start,end)),assigned=valid.filter(x=>x.assigned_at),responded=assigned.filter(x=>x.first_valid_contact_at),fast=responded.filter(x=>new Date(x.first_valid_contact_at)-new Date(x.assigned_at)<=1800000),overdue=commercial.filter(x=>x.assigned_at&&!x.first_valid_contact_at&&Date.now()-new Date(x.assigned_at)>1800000),quotedStages=new Set(["quoted","sample_sent","negotiating","won","lost"]),amount=sumWonCny(won),usd=fxToCny("USD")||0,memberFollowups=(dashboardState.followups||[]).filter(x=>x.author_id===userId&&commercialIds.has(x.inquiry_id)),lateTasks=memberFollowups.filter(x=>x.next_follow_up_at&&!x.completed_at&&new Date(x.next_follow_up_at)<new Date());
         $("#dashboard-page").classList.add("hidden");$("#exhibition-calendar-page").classList.add("hidden");$("#marketing-center-page").classList.add("hidden");$("#ai-advisor-page").classList.add("hidden");$("#module-page").classList.add("hidden");$("#sales-profile-page").classList.remove("hidden");
         currentSalesProfileUserId=userId;setMemberAvatar($("#sales-profile-avatar"),member,"销");$("#sales-profile-avatar").disabled=userId!==profile.id;$("#sales-profile-avatar-hint").classList.toggle("hidden",userId!==profile.id);$("#sales-profile-name").textContent=`${member.full_name} · 个人业务主页`;$("#sales-profile-meta").textContent=[member.english_name,member.job_title||roleNames[member.role],member.team,member.email].filter(Boolean).join(" · ");$("#sales-profile-period").textContent=`${start.toLocaleDateString("zh-CN")}—${end.toLocaleDateString("zh-CN")}`;
@@ -8842,6 +8878,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         await showApp();
       });
       $("#password-logout").addEventListener("click", async () => {
+        clearUsagePage();
         const button = $("#password-logout");
         button.disabled = true;
         await supabase.auth.signOut();
@@ -8857,6 +8894,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         $("#login").classList.remove("hidden");
       });
       $("#logout").addEventListener("click", async () => {
+        clearUsagePage();
         await supabase.auth.signOut();
         location.reload();
       });
@@ -9297,6 +9335,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
           return;
         }
         const activeView = detailOriginView&&detailOriginView!=="sales-profile"?detailOriginView:($(".nav[data-view].active")?.dataset.view||"dashboard");
+        if(activeView==="sales-usage")return void switchView(activeView);
         setActiveNavigation(activeView);
         $("#dashboard-page").classList.toggle("hidden", activeView !== "dashboard");
         $("#exhibition-calendar-page").classList.toggle("hidden",activeView!=="exhibition-calendar");
@@ -11240,9 +11279,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         if(profile?.role==="sales"&&!crmReadOnly&&!$("#app").classList.contains("hidden"))
           trackEntry(event,recordUsage,canAccessView,outreachComposeMode==="reply",detailTabsEditing);
       },true);
-      $("#usage-open").addEventListener("click",()=>{
-        if(!crmReadOnly&&canReview(profile)&&!document.querySelector("dialog.usage-review[open]"))openUsage(supabase);
-      });
+      $("#usage-open").addEventListener("click",()=>switchView("sales-usage"));
       $("#add-member").addEventListener("click", () => {
         if(!memberAccountWorkspace.can_create)return toast("当前账号无新增成员权限");
         $("#member-form").reset();
@@ -11433,6 +11470,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
       });
       bindMetricHelp();
       const openRecoveryPassword = () => {
+        clearUsagePage();
         passwordChangeMode = "recovery";
         $("#password-modal-title").textContent = "设置新的登录密码";
         $("#password-form button[type=submit]").textContent = "保存新密码";

@@ -1,10 +1,9 @@
-.usage-review{box-sizing:border-box;max-width:calc(100vw - 20px);max-height:92dvh;width:980px;padding:0;color:#191919;background:#fff;border:1px solid #ddd;border-radius:20px;box-shadow:0 18px 56px #0002;overflow:hidden;font-size:14px;line-height:1.55}
-.usage-review[open]{display:flex;flex-direction:column}
-.usage-review::backdrop{background:#0007}
-.usage-review header,.usage-wrap,.usage-tabs,.usage-steps,.usage-help{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
-.usage-review header{justify-content:space-between;padding:16px 24px;border-bottom:1px solid #e4e4e4;background:white;flex:none}
-.usage-review h2{font-size:21px;margin:0;color:inherit}
-.usage-review .usage-body{overflow:auto;overscroll-behavior:contain;padding:20px 24px;scrollbar-color:#aaa transparent}
+#sales-usage-page{min-width:0;padding-bottom:84px;scroll-margin-top:16px}
+#usage-heading:focus-visible{outline:2px solid #191919;outline-offset:4px;border-radius:4px}
+.usage-review{box-sizing:border-box;width:100%;min-width:0;color:#191919;background:#fff;border:1px solid #ddd;border-radius:20px;font-size:14px;line-height:1.55}
+.usage-wrap,.usage-tabs,.usage-steps,.usage-help{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.usage-review .usage-body{padding:20px 24px}
+.usage-review .usage-tabs{scroll-margin-top:24px}
 .usage-review :is(input,select,button),.usage-help button,#usage-open{box-sizing:border-box;width:auto;min-width:0;max-width:100%;min-height:38px;padding:7px 12px;color:#202020;border:1px solid #d3d3d3;border-radius:10px;background:#fff;box-shadow:none;font:inherit;line-height:1.5;transition:background .15s}
 .usage-review select{appearance:none;padding-right:26px;background:linear-gradient(45deg,transparent 50%,#222 50%) right 14px center/5px 5px no-repeat,linear-gradient(135deg,#222 50%,transparent 50%) right 9px center/5px 5px no-repeat,#fff}
 .usage-review label{display:flex;align-items:center;gap:6px;font-size:13px;color:#454545;min-width:0}
@@ -36,13 +35,12 @@
 .usage-help small{flex-basis:100%}
 .usage-help button{padding:5px 10px;min-height:34px}
 @media(max-width:700px){
- .usage-review .usage-body,.usage-review header{padding:12px}
+ .usage-review .usage-body{padding:12px}
  .usage-review .usage-body{padding-bottom:36px}
  .usage-review .usage-wrap label{width:100%;justify-content:space-between}
  .usage-review :is(input,select){flex:1;min-height:42px;font-size:16px}
  .usage-review .usage-metrics,.usage-review .usage-member,.usage-review .usage-entry,.usage-review .usage-bar{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
  .usage-review .usage-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px;font-size:13px}
- .usage-review header h2{font-size:18px}
  .usage-review small{font-size:12px}
  .usage-review .usage-member>span:nth-child(3),.usage-review .usage-bar small{grid-column:1/-1}
  .usage-review .usage-member details:not([open]){grid-area:1/2;text-align:right}

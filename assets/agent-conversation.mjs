@@ -168,6 +168,13 @@ export function mountConversation(host,{invoke,getPersona,onMessage,onMode,onTra
    if(voice&&!phoneSignal){const quick=await Promise.race([pendingCall.then(()=>true,()=>true),new Promise(r=>setTimeout(()=>r(false),1500))]);if(!quick&&version===epoch){try{await playBlob(await greeting(persona,'ack'),epoch)}catch(e){if(version!==epoch)return true}busy=true;state('','thinking')}}
    let ackTimer,ackControl,ackTask;if(phoneSignal){ackTimer=setTimeout(()=>{const cached=greetings.get(persona+':ack');if(cached&&version===epoch&&!phoneSignal.aborted){ackControl=new AbortController();ackTask=playBlob(cached,epoch,ackControl.signal).catch(()=>{})}},900)}
    let result;try{result=await pendingCall}finally{clearTimeout(ackTimer);ackControl?.abort();await ackTask}if(version!==epoch||persona!==getPersona()){entry?.fail('已停止或切换了智能体');return true}
+   if(result.context?.route==='crm_business_rag'){
+    entry?.discard();feedback.hidden=true;lastAnswer=null;lastTicket=null;
+    histories.delete(persona);materialHistories.delete(persona);privateReports.delete(persona);
+    const node=streamNode||onMessage('assistant',result.answer);
+    if(node)node.textContent=result.answer;
+    foldQuestionSources(node);busy=false;state('查询完成');return true;
+   }
    if(result.context?.route==='private_intelligence'){host.dataset.gracePrivateKnowledgeCheck=JSON.stringify({route:'private_intelligence',receipts:result.context.receipts||[],video_index:result.context.video_index||null});const rs=result.context.receipts;if(rs?.length===1&&PRIVATE_REPORT_KEY.test(rs[0].key))privateReports.set(persona,{key:rs[0].key,at:Date.now(),videoPage:result.context.video_index?.pages?.[0]?.page});else privateReports.delete(persona)}else{delete host.dataset.gracePrivateKnowledgeCheck;privateReports.delete(persona)}
    if(result.context?.evidence_check){const c=result.context.evidence_check;host.dataset.graceEvidenceCheck=JSON.stringify({source_status:c.source_status,source_code:c.source_code,assets:c.assets,pages:c.pages,findings:c.findings,rejected:c.rejected,source_freshness_verified:false,human_verified:false})}else delete host.dataset.graceEvidenceCheck;
    if(result.ignored){entry?.discard();busy=false;state(autoVoice?'':'这段声音未通过验证，请重试或使用文字提问');return true}

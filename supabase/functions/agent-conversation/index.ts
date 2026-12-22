@@ -1,3 +1,4 @@
+import {businessRagPlan,businessRagReply} from './business-rag.mjs';
 import {productSellingPointPlan,loadSellingPointEvidence,selectSellingPoint,sellingPointReply} from './product-selling-points.mjs';
 import {productFieldQuestion,productCatalogueFieldAnswer} from './product-field-answers.mjs';
 import {trainingAnswer} from './training-answer.mjs';
@@ -157,6 +158,16 @@ async function handleAgent(req:Request,nested=false,onDelta?:(text:string)=>void
     validateDialogue(input);
     input={...input,question:scope.question,...(scope.newTopic?{materialHistory:[],history:[]}:{})};
    }
+  }
+  if(input.action==='feedback'&&input.route==='crm_business_rag')return json({error:'业务原文查询不保存问答副本，请按当前权限重新查询'},400);
+  const ragPlan=input.action==='chat'&&input.persona==='Grace'&&!input.privateReportKey?businessRagPlan(input.question):null;
+  if(ragPlan){
+   if(!eligible(user,profile)&&!graceMemberAllowed(user,profile,Deno.env.get('GRACE_MEMBER_ACCOUNT_IDS')))return json({error:'当前账号未获智能体对话授权'},403);
+   if(!enterpriseSession(user,profile))return json({error:'当前账号不可查询业务资料'},403);
+   if(input.voice===true||input.phone===true)return json({answer:'客户、邮件和跟进资料请使用文字查询。',provider:'internal',context:{route:'crm_business_rag',ephemeral:true,status:'text_required'}});
+   if(typeof input.question!=='string'||input.question.length>3000)return json({error:'问题需为1—3000字'},400);
+   const result=await businessRagReply(client,ragPlan,{signal:req.signal});
+   return 'error' in result?json({error:result.error},result.status):json(result);
   }
   if(input.action==='enterprise-session'){
    const membership=enterpriseSession(user,profile);

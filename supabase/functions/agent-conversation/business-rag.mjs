@@ -47,9 +47,16 @@ export async function businessRagReply(client, plan, {signal} = {}) {
   if (plan.status === 'sensitive_query') return response('请移除凭证和高度敏感标识，再用公司名称或普通业务关键词查询。', 'clarification');
   if (plan.status !== 'search') return response('请补充公司名称或至少两个字的业务关键词，例如“查邮件：到货时间”或“查客户资料：示例公司”。', 'clarification');
   if (signal?.aborted) throw Object.assign(Error('查询已停止'), {name: 'AbortError'});
-  let request = client.rpc('search_crm_business_rag', {query_text: plan.query, source_names: plan.sources});
-  if (signal && typeof request.abortSignal === 'function') request = request.abortSignal(signal);
-  const {data, error} = await request;
+  let result;
+  try {
+    let request = client.rpc('search_crm_business_rag', {query_text: plan.query, source_names: plan.sources});
+    if (signal && typeof request.abortSignal === 'function') request = request.abortSignal(signal);
+    result = await request;
+  } catch (error) {
+    if (signal?.aborted) throw Object.assign(Error('查询已停止'), {name: 'AbortError'});
+    return {error: '业务资料暂时未能完整读取，请稍后重试。', status: 503};
+  }
+  const {data, error} = result;
   if (error) {
     const status = error.code === '42501' ? 403 : error.code === '54000' ? 429 : 503;
     const message = status === 403 ? '当前账号无权查询这些业务资料，请核对账号状态与访问权限。' : status === 429 ? '查询较多，请一分钟后重试。' : '业务资料暂时未能完整读取，请稍后重试。';

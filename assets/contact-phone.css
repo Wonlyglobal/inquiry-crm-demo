@@ -2,20 +2,21 @@
 #customer-phones .phone-note:not(:empty) { font-size:13px; margin:8px 0; line-height:1.6; }
 #customer-phones table { min-width:0; width:100%; table-layout:fixed; }
 #customer-phones :is(th,td) { white-space:normal; overflow-wrap:anywhere; padding:10px 6px; font-size:13px; }
-#customer-phones :is(th,td):nth-child(4) { width:22%; }
+#customer-phones :is(th,td):nth-child(4) { width:19%; }
 #customer-phones :is(th,td):nth-child(3) { width:23%; }
+#customer-phones :is(th,td):nth-child(5) { width:21%; }
 #customer-phones button {
   color:#202020; background:white; border:1px solid #c9c9c9; border-radius:10px;
   font:inherit; font-weight:600; padding:8px 12px; line-height:1.4; cursor:pointer;
 }
-#customer-phones button.phone-edit { display:block; margin:6px 0 0; font-size:12px; padding:6px 9px; }
+#customer-phones button.phone-edit { display:block; margin:6px 0 0; font-size:12px; max-width:100%; white-space:normal; padding:6px 9px; }
 #customer-phones button[type=submit] { background:#191919; color:white; border-color:#191919; }
 #customer-phones button:hover:enabled { background:#eee; color:#111; border-color:#555; }
 #customer-phones button[type=submit]:hover:enabled { background:#393939; color:#fff; }
 #customer-phones button:disabled { opacity:.6; cursor:default; }
 #customer-phones :is(button,input):focus-visible { outline:2px solid #222; outline-offset:2px; }
 #customer-phones .phone-editor td { padding:0; }
-#customer-phones form { padding:16px; background:#f6f6f6; border:1px solid #ddd; border-radius:14px; white-space:normal; }
+#customer-phones form { padding:16px; background:#f6f6f6; border:1px solid #ddd; border-radius:14px; white-space:normal; overflow-wrap:anywhere; }
 #customer-phones .phone-fields { display:grid; gap:14px; grid-template-columns:1fr 1fr; margin:14px 0; }
 #customer-phones label { display:grid; gap:7px; font-weight:600; min-width:0; }
 #customer-phones input.input { width:100%; min-width:0; background:white; border:1px solid #bbb; padding:10px 12px; font-size:15px; border-radius:10px; box-shadow:none; }

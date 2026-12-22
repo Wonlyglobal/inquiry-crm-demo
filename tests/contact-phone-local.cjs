@@ -29,23 +29,32 @@ const fs=require('node:fs'), assert=require('node:assert/strict'), {chromium}=re
     const profile={id:'me',role:'sales'},loadAllCustomerRows=async f=>f();
     const fixture={companies:{id:'co',name:'示例客户'},inquiries:[{id:'i',owner_id:'me'}],
       contacts:['5550101','5550102'].map((phone,i)=>({phone,id:'id'+i,full_name:'同名联系人',
-       email:'sales-'+('x'.repeat(i?24:5))+'@example.invalid',updated_at:'v1'}))};
+       company_id:'co',whatsapp:i?null:'+15550120001',email:'sales-'+('x'.repeat(i?24:5))+'@example.invalid',updated_at:'v1'}))};
+    const moduleMemoryCache=new Map(), whatsappWorkspaceState={contacts:structuredClone(fixture.contacts),
+      inquiries:[{id:'linked',company_id:'co',contact_id:'id1'},{id:'ambiguous',company_id:'co'}]};
+    ${html.match(/function waCanonicalPhone\(value\).*/)[0]}
+    ${html.slice(html.indexOf('function waNewChatMarkup()'),html.indexOf('function waChatMarkup('))}
+    window.waPhones=()=>{const el=document.createElement('div');el.innerHTML=waNewChatMarkup();
+      return [...el.querySelectorAll('option[data-phone]')].map(o=>o.dataset.phone)};
     window.mode='deny';window.calls=[];
     const supabase={from(name){return {data:fixture[name]||[],select(){return this},eq(){return this},in(){return this},order(){return this},single(){return this}}},
       async rpc(name,args){
        if(name==='can_correct_customer_phone')return {data:mode!=='deny'};
        calls.push(args);
+       if(mode==='duplicate')return {error:{code:'P4091'}};
        if(mode==='stale')return {error:{code:'P4090'}};
        if(mode==='fail')throw Error('offline');
        await new Promise(r=>window.finish=r);
+       if(name==='correct_customer_channel')return {data:{id:args.target_contact_id,channel:args.channel_name,
+         value:args.new_value,updated_at:args.channel_name==='email'?'v3':'v4'}};
        return {data:{id:args.target_contact_id,phone:args.new_phone,updated_at:'v2'}};
       }};
     ${html.match(/function openDashboardModal\(title,html\).*/)[0]}
     ${open}
     window.show=()=>openCustomerRecord('co');await show();
    `});
-   const area=page.locator('#customer-phones'), buttons=area.locator('.phone-edit'), edit=buttons.nth(1);
-   await area.getByText(/电话只读/).waitFor();
+   const area=page.locator('#customer-phones'), buttons=area.locator('.phone-edit'), edit=area.locator('[data-contact-field=phone] button').nth(1);
+   await area.getByText(/联系方式只读/).waitFor();
    assert.equal(await buttons.count(),0);
    await page.evaluate(()=>{window.mode='fail';return show()});
    await edit.hover(); await edit.focus();await page.keyboard.press('Enter');
@@ -64,11 +73,37 @@ const fs=require('node:fs'), assert=require('node:assert/strict'), {chromium}=re
    await area.getByText(/已记录修改原因/).waitFor();
    assert.equal(await page.evaluate(()=>calls.length),2);
    assert.equal(await page.evaluate(()=>calls[1].target_contact_id),'id1');
-   assert.deepEqual(await area.locator('[data-contact-phone] span').allTextContents(),['5550101','+34 555 0103']);
+   assert.deepEqual(await area.locator('[data-contact-field=phone] span').allTextContents(),['5550101','+34 555 0103']);
+   const input=area.locator('[name=replacement]');
+   for(const [key,bad,good,stored,version] of [
+    ['email','a..b@example.invalid','Sales+New@Example.invalid','sales+new@example.invalid','v2'],
+    ['whatsapp','+123','+34 612 345 678','+34612345678','v3']]){
+    const cells=area.locator('[data-contact-field='+key+']');
+    const original=await cells.first().locator('span').textContent();
+    const action=cells.nth(1).locator('button');
+    await action.hover();await action.focus();await page.keyboard.press('Enter');
+    await input.fill(bad);await reason.fill('已核对');await save.click();
+    await area.locator('[aria-invalid=true]').waitFor();
+    await input.fill(good);
+    if(key==='email'){
+     await page.evaluate(()=>window.mode='duplicate');await save.click();
+     await area.getByText(/该邮箱无法使用/).waitFor();
+     await area.locator('form').evaluate(n=>n.scrollIntoView({block:'center'}));
+     if(process.env.CRM_QA_DIR)await page.screenshot({path:process.env.CRM_QA_DIR+'/'+file+'-email-'+width+'.png'});
+     await input.fill('Other@Example.invalid');await input.fill(good);
+    }
+    await page.evaluate(()=>window.mode='save');await save.click();assert.ok(await save.isDisabled());
+    const args=await page.evaluate(()=>{finish();return calls.at(-1)});
+    assert.equal(args.channel_name,key);assert.equal(args.new_value,stored);
+    assert.equal(args.previous_updated_at,version);assert.equal(args.target_contact_id,'id1');
+    await area.getByText(/已记录修改原因/).waitFor();
+    assert.deepEqual(await cells.locator('span').allTextContents(),[original,stored]);
+   }
+   assert.deepEqual(await page.evaluate(()=>waPhones()),['+34612345678','']);
    await edit.click();await phone.fill('5550104');await reason.fill('客户确认');
    await page.evaluate(()=>window.mode='stale');await save.click();
    await area.getByText(/资料或权限已变化/).waitFor();
-   assert.equal(await page.evaluate(()=>calls.at(-1).previous_updated_at),'v2');
+   assert.equal(await page.evaluate(()=>calls.at(-1).previous_updated_at),'v4');
    assert.ok(await save.isDisabled());await area.getByText('取消').click();
    assert.equal(await buttons.count(),0);assert.deepEqual(errors,[]);
    console.log(file,width,'passed');await ctx.close();

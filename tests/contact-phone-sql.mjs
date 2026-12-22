@@ -21,6 +21,9 @@ try {
     insert into contacts values
       ('${first}','${company}','同名','5550100','5550111',false,'production'),
       ('${second}','${company}','同名','5550101','5550112',false,'production');
+    alter table contacts add column email text;
+    update contacts set email='original@example.invalid' where id='${first}';
+    create unique index contacts_email_unique on contacts(lower(email)) where email is not null;
     create table inquiries(id serial,company_id uuid,contact_id uuid,owner_id uuid,
       public_pool_entered_at timestamptz,archived_at timestamptz,merged_into_id uuid,excluded_from_dashboard boolean,
       is_test_data boolean default false,data_environment text default 'production');
@@ -30,12 +33,16 @@ try {
     alter table inquiries enable row level security;
   `);
   await run(readFileSync('supabase/migrations/20261222090500_contact_phone.sql','utf8'));
+  await run(readFileSync('supabase/migrations/20261222093000_contact_channels.sql','utf8'));
+  const edit=(key='email',next='changed@example.invalid',prev=null,stamp='2026-01-01Z',id=second,reason='已核对')=>
+    value('correct_customer_channel($1,$2,$3,$4,$5,$6,$7)',company,id,key,prev,stamp,next,reason);
   const check=()=>value('can_correct_customer_phone($1)',company);
   const save=(number='+1 (555) 0102',why='客户确认',id=second,prev='5550101',stamp='2026-01-01Z')=>
     value('correct_customer_phone($1,$2,$3,$4,$5,$6)',company,id,prev,stamp,number,why);
   await run('set role authenticated');
   assert.equal(await check(),true);
   await assert.rejects(run('update contacts set phone=null'),/permission/);
+  await assert.rejects(run('select * from private.contact_channel_changes'),/permission/);
   await assert.rejects(run('select * from private.contact_phone_changes'),/permission/);
   for (const sql of [
     `update inquiries set owner_id='${other}' where id=2`, 'update inquiries set owner_id=null where id=1',
@@ -49,12 +56,17 @@ try {
   ]) {
     await run('begin; reset role; '+sql+'; set role authenticated');
     assert.equal(await check(),false,sql);
+    await assert.rejects(edit(),/本人独立/);
+    await run('rollback;begin;reset role;'+sql+';set role authenticated');
+    await assert.rejects(edit('whatsapp','+15550102000','5550112'),/本人独立/);
+    await run('rollback;begin;reset role;'+sql+';set role authenticated');
     await assert.rejects(save(),/本人独立/);
     await run('rollback');
   }
   for (const role of ['anon','crm_marketing_readonly','service_role']) {
     await run('reset role; set role '+role);
     await assert.rejects(save(),/permission/);
+    await assert.rejects(edit(),/permission/);
   }
   await run('reset role; set role authenticated');
   for (const args of [[''],['12'],[null],['5550101'],['5550103','　'],['5550103','x'.repeat(201)],
@@ -65,9 +77,19 @@ try {
     'alter table audit_logs add constraint simulated_failure check(false)'
   ]) {
     await run('begin; reset role; '+sql+'; set role authenticated');
+    await assert.rejects(edit(),/不可修改|simulated_failure/);
+    await run('rollback;begin;reset role;'+sql+';set role authenticated');
     await assert.rejects(save(),/不可修改|simulated_failure/);
     await run('rollback');
   }
+  for (const [channel,next] of [['phone','15550101010'],['full_name','Name'],[null,''],['whatsapp',''],
+    ['whatsapp','+0000000000'],['whatsapp','+34666666666 ext 2'],['whatsapp','1234'],['email',''],
+    ['email','bad@'],['email','a@b.c,second@b.c'],['email','x..y@example.org'],['email','a@b.c\\r\\nBcc:x@y.z']])
+    await assert.rejects(edit(channel,next,channel==='email'?null:'5550112'),{code:'22023'});
+  await assert.rejects(edit('email','ORIGINAL@example.invalid'),{code:'P4091'});
+  await assert.rejects(edit('email','test@example.invalid',null,undefined,other),{code:'42501'});
+  await assert.rejects(edit('email','test@example.invalid',null,undefined,second,'　'),/修改原因/);
+  await assert.rejects(edit('email','test@example.invalid','mismatch@example.invalid'),{code:'P4090'});
   const changed=await save();
   assert.equal(changed.id,second);
   assert.equal(changed.phone,'+1 (555) 0102');
@@ -79,5 +101,25 @@ try {
   assert.equal(await value(`exists(select from private.contact_phone_changes h join audit_logs a
     on a.after_data->>'change_id'=h.id::text where h.actor_id=$1 and a.entity_id=$2 and h.previous_phone='5550101'
     and h.new_phone=$3 and h.reason='客户确认' and a.after_data::text not like '%555%0102%')`,actor,second,changed.phone),true);
-  console.log('Contact phone ownership, ACL, concurrency, isolation and atomic audit passed');
+  await run('set role authenticated');
+  await assert.rejects(edit(),{code:'P4090'});
+  const added=await edit('email',' New+Test@Example.invalid ',null,changed.updated_at);
+  assert.equal(added.value,'new+test@example.invalid');
+  const corrected=await edit('email','second@example.invalid',added.value,added.updated_at);
+  await assert.rejects(edit('whatsapp','+34 612 345 678','5550112',added.updated_at),{code:'P4090'});
+  const wa=await edit('whatsapp','+34 612 345 678','5550112',corrected.updated_at);
+  assert.equal(wa.value,'+34612345678');
+  await assert.rejects(edit('whatsapp','34 612 345 678',wa.value,wa.updated_at),{code:'22023'});
+  await run('reset role');
+  assert.equal(await value('(select email from contacts where id=$1)',first),'original@example.invalid');
+  assert.equal(await value('(select email from contacts where id=$1)',second),corrected.value);
+  assert.equal(await value('(select phone from contacts where id=$1)',second),changed.phone);
+  assert.equal(await value('(select whatsapp from contacts where id=$1)',second),wa.value);
+  assert.equal(await value('(select count(*) from private.contact_channel_changes)'),3);
+  assert.equal(await value(`(select count(*) from private.contact_channel_changes h join audit_logs a
+    on a.after_data->>'change_id'=h.id::text where h.actor_id=$1 and h.contact_id=$2 and a.entity_id=$2
+      and h.reason='已核对' and a.action='contact_'||h.channel||'_corrected'
+      and to_jsonb(a)::text not like '%@%' and to_jsonb(a)::text not like '%34612345678%')`,actor,second),3);
+  assert.equal(await value(`(select previous_value from private.contact_channel_changes where channel='whatsapp')`),'5550112');
+  console.log('Contact email, WhatsApp and phone ownership, ACL, concurrency, isolation and atomic audit passed');
 } finally { await db.close(); }

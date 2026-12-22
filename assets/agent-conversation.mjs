@@ -172,7 +172,10 @@ export function mountConversation(host,{invoke,getPersona,onMessage,onMode,onTra
     entry?.discard();feedback.hidden=true;lastAnswer=null;lastTicket=null;
     histories.delete(persona);materialHistories.delete(persona);privateReports.delete(persona);
     const node=streamNode||onMessage('assistant',result.answer);
-    if(node)node.textContent=result.answer;
+    if(node){
+     node.textContent=result.answer;
+     (node.closest?.('.question-window')||node).setAttribute?.('data-crm-business-rag','true');
+    }
     foldQuestionSources(node);busy=false;state('查询完成');return true;
    }
    if(result.context?.route==='private_intelligence'){host.dataset.gracePrivateKnowledgeCheck=JSON.stringify({route:'private_intelligence',receipts:result.context.receipts||[],video_index:result.context.video_index||null});const rs=result.context.receipts;if(rs?.length===1&&PRIVATE_REPORT_KEY.test(rs[0].key))privateReports.set(persona,{key:rs[0].key,at:Date.now(),videoPage:result.context.video_index?.pages?.[0]?.page});else privateReports.delete(persona)}else{delete host.dataset.gracePrivateKnowledgeCheck;privateReports.delete(persona)}

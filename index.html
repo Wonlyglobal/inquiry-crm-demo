@@ -3173,7 +3173,7 @@ import {recoveryIntent,recoveryRedirect,cleanRecoveryUrl,observePasswordRecovery
       import {mountCustomerVisits} from "./assets/customer-visits.mjs?v=20261211-2";
       import {buildCustomerDirectory,mountCustomerDirectory,customerRecordTitle,registrationLabel} from './assets/customer-directory.mjs?v=20261216-nodes17';
       import {createRealtimeClient} from './assets/agent-realtime-client.mjs?v=20261019-connect3';
-      import { mountConversation } from './assets/agent-conversation.mjs?v=20261211-new-demand';
+      import { mountConversation } from './assets/agent-conversation.mjs?v=20261222-business-rag1';
       import { crmLiveAnswer } from './assets/agent-crm-live.mjs?v=20261203-question-scope1';
       import { lastWeekRange } from './assets/agent-answers.mjs?v=20260923-1';
       import {mailboxRankingRows,renderMailboxRankings} from './assets/sales-mailbox-rankings.mjs?v=20261201-compact2';
@@ -6741,7 +6741,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
       function switchWorldConversation(next){
         if(worldPersona===next)return;worldModel?.reset();
         const key=worldPersona||'CRM';
-        worldChatSessions.set(key,{messages:[...$('#ai-assistant-messages').querySelectorAll('.ai-message')].map(el=>({role:el.classList.contains('user')?'user':'assistant',text:el.textContent})),conversation:aiConversation.map(item=>({...item})),context:aiLastContext,question:aiLastQuestion});
+        worldChatSessions.set(key,{messages:[...$('#ai-assistant-messages').querySelectorAll('.ai-message')].filter(el=>!el.closest('[data-crm-business-rag]')).map(el=>({role:el.classList.contains('user')?'user':'assistant',text:el.textContent})),conversation:aiConversation.map(item=>({...item})),context:aiLastContext,question:aiLastQuestion});
         const saved=worldChatSessions.get(next||'CRM');aiConversation=saved?.conversation?.map(item=>({...item}))||[];aiLastContext=saved?.context||null;aiLastQuestion=saved?.question||'';
         $('#ai-assistant-panel').querySelector('.question-history')?.remove();$('#ai-assistant-messages').replaceChildren();worldPersona=next;
         for(const message of saved?.messages||[{role:'assistant',text:`${next||'CRM'} 已准备好。请提出具体问题，我会区分事实、建议与缺口。`}])addAiMessage(message.role,message.text);

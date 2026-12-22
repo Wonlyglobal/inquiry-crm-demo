@@ -39,3 +39,9 @@ test('malformed, out-of-scope or oversized evidence is rejected',async()=>{
   assert.equal((await businessRagReply({rpc:async()=>({data:[row]})},businessRagPlan('查邮件：预算'))).status,503);
  }
 });
+test('transport exceptions remain failures and aborted requests cannot read data',async()=>{
+ const result=await businessRagReply({rpc(){throw Error('private network details')}},businessRagPlan('查邮件：预算'));
+ assert.equal(result.status,503);assert.equal(result.answer,undefined);assert.doesNotMatch(result.error,/private network/);
+ const control=new AbortController();control.abort();
+ await assert.rejects(()=>businessRagReply({rpc(){throw Error('must not query')}},businessRagPlan('查邮件：预算'),{signal:control.signal}),{name:'AbortError'});
+});

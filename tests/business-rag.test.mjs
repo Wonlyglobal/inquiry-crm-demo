@@ -9,6 +9,10 @@ test('business lookup extracts keyword and requested sources without model infer
   assert.equal(plan.query,question.includes('Acme')?'Acme':'到货时间');
  }
  assert.equal(businessRagPlan('查客户：Acme').query,'Acme');
+ assert.equal(businessRagPlan('查邮件：执行标准').status,'search');
+ assert.deepEqual(businessRagPlan('查邮件：“客户资料执行计划”').sources,['email_messages']);
+ assert.deepEqual(businessRagPlan('查客户资料：邮件联系人').sources,['companies','contacts']);
+ assert.equal(businessRagPlan('查客户资料：邮件联系人').query,'邮件联系人');
  assert.deepEqual(businessRagPlan('查客户资料：Acme').sources,['companies','contacts']);
  assert.deepEqual(businessRagPlan('查邮件和跟进记录：“到货时间”').sources,['email_messages','follow_ups']);
  for(const question of ['如何开发客户','你好','客户问木门怎么保养，写成说明，出处单列'])assert.equal(businessRagPlan(question),null);

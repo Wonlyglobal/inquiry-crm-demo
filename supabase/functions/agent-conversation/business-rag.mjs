@@ -11,23 +11,25 @@ const WRITE = /发送|转发|删除|导出|下载全部|批量|保存|修改|更
 export function businessRagPlan(question) {
   if (typeof question !== 'string') return null;
   const text = question.normalize('NFKC').trim();
-  if (!TYPES.test(text) || !LOOKUP.test(text)) return null;
+  const quoted = text.match(/[“「《"]([^”」》"\n]{2,200})[”」》"]/u);
+  const scopeText = quoted ? text.replace(quoted[0], '') : text.split(/[:：]/u, 1)[0];
+  if (!TYPES.test(scopeText) || !LOOKUP.test(scopeText)) return null;
   let sources = [];
-  if (/邮件/.test(text)) sources.push('email_messages');
-  if (/跟进/.test(text)) sources.push('follow_ups');
-  if (/客户资料|客户信息/.test(text)) sources.push('companies', 'contacts');
-  if (/联系人/.test(text)) sources.push('contacts');
+  if (/邮件/.test(scopeText)) sources.push('email_messages');
+  if (/跟进/.test(scopeText)) sources.push('follow_ups');
+  if (/客户资料|客户信息/.test(scopeText)) sources.push('companies', 'contacts');
+  if (/联系人/.test(scopeText)) sources.push('contacts');
   if (!sources.length) sources = Object.keys(SOURCE_LABELS);
   sources = [...new Set(sources)];
-  if (WRITE.test(text)) return {sources, status: 'read_only'};
-  const quoted = text.match(/[“「《"]([^”」》"\n]{2,200})[”」》"]/u);
-  let query = quoted?.[1] || text.replace(/^.*?(?:查询|查找|搜索|检索|查看|查一下|查下|查|找一下|找出)/u, '');
-  if (!quoted) {
+  if (WRITE.test(scopeText)) return {sources, status: 'read_only'};
+  const delimiter = text.indexOf(':');
+  let query = quoted?.[1] || (delimiter >= 0 ? text.slice(delimiter + 1).trim() : text.replace(/^.*?(?:查询|查找|搜索|检索|查看|查一下|查下|查|找一下|找出)/u, ''));
+  if (!quoted && delimiter < 0) {
     query = query.replace(/^(?:一下|我的|我负责的|当前权限内|CRM|的|客户资料|客户信息|客户|联系人|邮件正文|邮件|跟进记录|跟进|业务资料|资料|关于|包含|含有|关键词|[\s:：、,，])+/u, '');
     query = query.replace(/(?:的|相关|客户资料|客户信息|联系人资料|联系人|邮件正文|邮件|跟进记录|跟进|记录|资料|情况|内容|原文|和|及|与|以及|[\s:：、,，。?？!！])+$/u, '');
     query = query.trim();
   }
-  if (query.length < 2 || query.length > 200 || /^(?:所有|全部|最近|最新|客户|我的|我负责的|这些|这个|上面|上一条|详情|记录|什么|哪些)$/u.test(query)) {
+  if (query.length < 2 || query.length > 200 || (!quoted && delimiter < 0 && /^(?:所有|全部|最近|最新|客户|我的|我负责的|这些|这个|上面|上一条|详情|记录|什么|哪些)$/u.test(query))) {
     return {sources, status: 'clarify'};
   }
   if (/sk-[A-Za-z0-9_-]{12,}|Bearer\s+\S+|-----BEGIN .*PRIVATE KEY|(?:密码|密钥|银行卡号|身份证号)\s*[:：=]/i.test(query)) {

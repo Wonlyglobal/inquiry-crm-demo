@@ -1,0 +1,44 @@
+#customer-phones { min-width:0; color:#202020; }
+#customer-phones .phone-note:not(:empty) { font-size:13px; margin:8px 0; line-height:1.6; }
+#customer-phones table { min-width:0; width:100%; table-layout:fixed; }
+#customer-phones :is(th,td) { white-space:normal; overflow-wrap:anywhere; padding:10px 6px; font-size:13px; }
+#customer-phones :is(th,td):nth-child(4) { width:22%; }
+#customer-phones :is(th,td):nth-child(3) { width:23%; }
+#customer-phones button {
+  color:#202020; background:white; border:1px solid #c9c9c9; border-radius:10px;
+  font:inherit; font-weight:600; padding:8px 12px; line-height:1.4; cursor:pointer;
+}
+#customer-phones button.phone-edit { display:block; margin:6px 0 0; font-size:12px; padding:6px 9px; }
+#customer-phones button[type=submit] { background:#191919; color:white; border-color:#191919; }
+#customer-phones button:hover:enabled { background:#eee; color:#111; border-color:#555; }
+#customer-phones button[type=submit]:hover:enabled { background:#393939; color:#fff; }
+#customer-phones button:disabled { opacity:.6; cursor:default; }
+#customer-phones :is(button,input):focus-visible { outline:2px solid #222; outline-offset:2px; }
+#customer-phones .phone-editor td { padding:0; }
+#customer-phones form { padding:16px; background:#f6f6f6; border:1px solid #ddd; border-radius:14px; white-space:normal; }
+#customer-phones .phone-fields { display:grid; gap:14px; grid-template-columns:1fr 1fr; margin:14px 0; }
+#customer-phones label { display:grid; gap:7px; font-weight:600; min-width:0; }
+#customer-phones input.input { width:100%; min-width:0; background:white; border:1px solid #bbb; padding:10px 12px; font-size:15px; border-radius:10px; box-shadow:none; }
+#customer-phones [role=alert]:not(:empty) { margin:8px 0; font-weight:bold; }
+#customer-phones .phone-actions { display:flex; align-items:center; flex-wrap:wrap; gap:10px; justify-content:flex-end; }
+#customer-phones small { margin-right:auto; font-size:12px; }
+@media(max-width:720px) {
+  #customer-phones :is(table,tbody,tr,td) { display:block; }
+  #customer-phones thead { position:absolute; clip-path:inset(50%); width:1px; height:1px; overflow:hidden; }
+  #customer-phones tr:not(.phone-editor) { padding:12px; border:1px solid #ddd; border-radius:12px; margin-bottom:8px; }
+  #customer-phones tr:not(.phone-editor) td:not([colspan]) {
+    display:grid; grid-template-columns:76px minmax(0,1fr); width:100%; border:0; padding:5px 0; font-size:14px;
+  }
+  #customer-phones td::before { font-weight:600; }
+  #customer-phones td:not([colspan]):first-child::before { content:'姓名'; }
+  #customer-phones td:nth-child(2)::before { content:'职务'; }
+  #customer-phones td:nth-child(3)::before { content:'邮箱'; }
+  #customer-phones td:nth-child(4)::before { content:'电话'; }
+  #customer-phones td:nth-child(5)::before { content:'WhatsApp'; }
+  #customer-phones td:nth-child(6)::before { content:'LinkedIn'; }
+  #customer-phones button.phone-edit { grid-column:2; justify-self:start; padding:10px 14px; }
+  #customer-phones .phone-fields { grid-template-columns:minmax(0,1fr); }
+  #customer-phones input.input { font-size:16px; }
+  #customer-phones small { width:100%; }
+  #customer-phones form { margin-bottom:10px; }
+}

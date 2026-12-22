@@ -1,3 +1,4 @@
+import {notifyReply} from './reply-notices.mjs';
 import {scheduledPictures,clearRetiredPictures} from './mail-pictures.mjs';
 import {recoverWebMail} from './web-recovery.mjs';
 import {fetchByUid, checkReceipts} from './p9.mjs';
@@ -347,11 +348,9 @@ async function applyMatchedMessage(row, connection,{triggerAi=true}={}){
   if(!inq)return;
   const {error:followupError}=await db.rpc('record_synced_email_followup',{target_email_message_id:row.id});
   if(followupError)throw followupError;
-  if(row.direction==='inbound'){
-    const {data:managers}=await db.from('profiles').select('id').eq('role','sales_manager').eq('active',true);
-    const recipients=[inq.owner_id,...(managers||[]).map(x=>x.id)].filter(Boolean);
-    if(recipients.length)await db.from('notifications').insert([...new Set(recipients)].map(id=>({recipient_id:id,inquiry_id:inq.id,type:'customer_email_reply',title:'客户有新邮件回复',body:`${row.sender_email||''} · ${row.subject||inq.title}`})));
-  }
+  // A notice failure must not stall the mailbox cursor or block other mail.
+  try { await notifyReply(db,row,inq); }
+  catch { console.error('Matched reply notification failed'); }
   await db.from('communication_summaries').insert({inquiry_id:inq.id,source_message_id:row.id,summary_zh:ruleSummary(row),latest_customer_request:row.direction==='inbound'?(row.body_text||'').slice(0,2000):null,provider:'rules'});
   if(!triggerAi)return;
   try{

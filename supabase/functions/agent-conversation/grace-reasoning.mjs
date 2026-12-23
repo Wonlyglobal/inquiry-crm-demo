@@ -448,6 +448,15 @@ export function unsupportedBusinessClaim(input,answer){
  const src=input.normalize('NFKC').toLowerCase();
  const text=answer.normalize('NFKC').toLowerCase();
  const clauses=text.split(/[。；!?！？;\n]|[.](?=\s|$)/u);
+ // Missing evidence supports neither an affirmative nor a categorical
+ // denial. Preserve a negative supplied as source material for translation.
+ const denial=/(?:do(?:es)? not support|cannot (?:be )?|unable to |(?:not|never) (?:possible|supported)|no (?:support for |ability to )?)[^.?!]{0,25}(?:(?:revok|delet|invalidat|disabl)\w* remotely|remotely (?:revok|delet|invalidat|disabl)|remote (?:revocation|removal|deactivation|cancellation|deletion))|(?:remote (?:revocation|removal|deletion)|revok\w* remotely).{0,20}(?:impossible|unavailable|not (?:possible|supported))|(?:无法|不支持|不能|不具备)(?:进行|通过网络)?远程(?:撤销|删除|取消|失效|废止|禁用|撤权)|远程(?:撤销|删除|禁用|撤权)(?:不可用|不支持|行不通)/iu;
+ if(!denial.test(src)&&clauses.some(c=>denial.test(c)&&
+    !/(?:if (?:the|your|this)|do not assume|does not (?:mean|imply)|cannot (?:assume|confirm|guarantee)|不代表|不能推断|并非|不能断言|如果|尚不能确认)/iu.test(c)))return 'feature_check';
+ // An invitation to test fit is not evidence of compatibility.
+ if(!/(?:确认适配|已证实兼容|verified fit|confirmed compatible)/iu.test(src)&&
+    clauses.some(c=>/(?:wide|universal|broad|guaranteed) compatibility|integrate(?:s)? seamlessly|seamless integration|fits? (?:all|every|any|your existing) (?:doors?|openings?|cutouts?)|(?:直接|完全|完美|肯定|保证|均可|都能)(?:兼容|适配)|(?:匹配|适合|兼容|适配)(?:您的|你们的)?(?:现有|原有)(?:开孔|孔位)/iu.test(c)&&
+    !/(?:无法确认|不能保证|请核对|是否|未核实|不代表|避免说|不能声称|cannot (?:promise|confirm|guarantee)|do not claim|avoid claiming|whether)/iu.test(c)))return 'feature_check';
  const affirmative=pattern=>clauses.some(s=>pattern.test(s)&&
    !/(?:不应|不得|禁止|不可|避免|未获批准|不可承诺|不能声称|do not (?:assume|promise|say)|avoid saying|cannot promise)\s*.{0,13}(?:提供|支持|宣称|声称|承诺|保证|offer|promise|support)/iu.test(s));
  if(/(?:test (?:results|data|reports?)|certification).{0,12}(?:available|on request)|(?:可提供|可以提供).{0,8}(?:报告|检测数据|测试报告)/iu.test(text)&&!/资料明确|已核实|已批准|已确认可提供/.test(src))return 'proof';
@@ -486,7 +495,9 @@ export function exercise(job){
   if(contract.minSentences)c.minSentences=contract.minSentences;
  }
  if(job.needsEvidence)c.localEvidence=true;
- const out={text,intent,language,audience,contract:c};
+ // Only a revision benefits from prior role or task hints. Let both
+ // passes determine the goal of a new task from the redacted message.
+ const out={text,intent:revision?intent:'infer',language,audience:revision?audience:'infer',contract:c};
  if(wordLimit)out.wordLimit=wordLimit;
  if(revision){
    out.revision=true;
@@ -502,8 +513,9 @@ export function exercise(job){
 // an internal manual. A change of route cannot grant access to that manual.
 export function authoredBrief(job){
  if(job?.type!=='model'||job.revision||job.localEdit||!job.payload?.text)return false;
- const q=job.q;
+ const q=job.q.replace(/(?:不要提|不加|不带|无需|不附)附件/g,'');
  if(/来源|原件|原文依据|文件|附件|库中|资料|手册|图册|画册|图纸|文档|按公司|现行|历史|上次|记录|查阅|制度|已有|最新|政策|标准|规范|流程|价格|库存|认证|合同|报价|数据|统计|权限|折扣|考题|证书|规格|公司介绍|色号|上文|上一|品牌色|指引|机密|联系人|名单|后台|已发布|证据|私有|保密|账号|(?:^|\s)(?:CRM|PDF|SI)\b/iu.test(q))return false;
+ if((!job.draft?.base||job.draft.base.task==='note')&&(job.draft?.kind==='translate'||['copy','translation','edit'].includes(job.payload?.contract?.shape))&&/写|拟|起草|撰写|改写|润色|翻译|翻成|译为|译成|translate|rewrite|draft|write/iu.test(q))return true;
  return /命名|取名|起名|分区名|宣传语|标语|广告语|口号|引导语|主标题|副标题|短文|开场白|短文案|slogan|headline|tagline/iu.test(q)
    && /请|帮|想|拟|给|配|取|写|改|起|做|出|设计|润色|创作|优化|draft|write|suggest/iu.test(q);
 }
@@ -528,7 +540,7 @@ export function evidencePurpose(q,draft,contract){
 export function bindEvidence(job,answer,rows){
  if(!answer||!job?.needsEvidence||job.type!=='model'||answer.refs?.length||
     Object.hasOwn(answer,'local')||!Array.isArray(rows)||!rows.length)return answer;
- const subject=job.needsEvidence;
+ const subject=job.needsEvidence==='infer'?answer.support:job.needsEvidence;
  if(!['company','steel','wood','lock','channel'].includes(subject))return answer;
  const facts=evidenceFor(rows);
  const purpose=subject==='channel'?'dealer':'advice';
@@ -537,4 +549,13 @@ export function bindEvidence(job,answer,rows){
  if(!note.refs.length)return answer;
  const label=f.lang==='en'?'Catalogue context':'画册依据';
  return {...answer,refs:note.refs,answer:answer.answer.trim()+'\n\n'+label+'\n'+note.answer};
+}
+
+// Eligibility is independent of a particular recommendation. Neither
+// source identifiers nor their presence is revealed to the author.
+export function optionalProof(q,draft,c){
+ if(!['zh','en'].includes(draft.lang)||c.sentences||draft.limit||c.edit||c.sections?.length>1||
+    !/王力|\bwonly\b|本品牌|我司|我们(?:公司|品牌|的产品)/iu.test(q)||
+    /原文|翻译|改写|邮件|回信|海报|短信|短句|标题|不提|不加|不能|不要|仅|只|不超|双语|假设|虚构|不引用|未确认|型号|报价|价格|政策|资料|认证|检测|防火|参数|数据|合同|准入|规格|竞品|业绩|销售额|产能|财务|安装|批次|年度/.test(q))return '';
+ return 'infer';
 }

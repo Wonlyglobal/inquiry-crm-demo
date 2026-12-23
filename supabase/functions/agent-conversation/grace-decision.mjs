@@ -500,6 +500,9 @@ export function orderWork(payload){
  }
  if(/英文|英语/.test(instructions)&&/标题/.test(instructions)&&/两个|两条|2条|2个/.test(instructions))c.headingCount=2;
  if(/(?:段|句)(?:保持)?(?:不变|不动|照旧)/.test(instructions))focus.splice(0,focus.length);
+ if(/建议|判断|评估|比较|决策|分析|怎么选|汇报|跟进|怎么做|怎么回|能不能|说服|话术|回复/.test(instructions)){
+   add(true,'把建议限定在当前阶段。核对拟采取的每个动作需要的证据、授权和缺失条件。尚未确认时给低成本验证步骤，不把推测写成事实。');
+ }
  if(focus.length)c.requirements=focus.slice(0,3);
  if(JSON.stringify(payload).length>1970)delete c.requirements;
  return payload;
@@ -641,4 +644,62 @@ export function groundedHeadlines(q,budget){
  const lines=options.sort((a,b)=>a.at-b.at).map(o=>!budget||o.long.split(/\s+/).length<=budget?o.long:o.short);
  if(budget&&lines.some(x=>x.split(/\s+/).length>budget))return;
  return lines.join('\n');
+}
+
+// Apply the same evidence checks before review and before delivery. A buyer
+// asking about an action is not evidence that our business approved it.
+// Evaluate clauses separately so a caution elsewhere cannot cancel a claim.
+const businessAssertions=[
+ ['release',/(?:立即|即刻|直接)(?:发送|发|提供).{0,9}(?:图纸|节点图|cad图|标准图)|(?:安排|开始|启动|通知.{0,6}|授权|进入|优先|立即|抓紧)(?:发货|出货|备货|排产|量产|生产|下单)|(?:start|authorize|release|arrange|proceed with) (?:mass )?(?:production|shipment|shipping|dispatch)\b/iu,
+  /已(?:书面)?批准(?:排产|生产|发货)|已(?:下达|收到)(?:书面)?(?:生产|发货)指令|production release confirmed/iu],
+ ['terms',/价格.{0,8}(?:锁定|固定|生效)|锁定.{0,6}(?:报价|价格)|(?:自动|无条件)(?:续约|转为|降级|延长)|(?:price|rate).{0,15}(?:locked|fixed)|automatic renewal/iu,
+  /已(?:书面)?确认(?:锁价|价格固定|自动续约)|price lock confirmed/iu],
+ ['rights',/授予.{0,18}(?:权|称号|合作伙伴|待遇|代理)|优先(?:权|供货|供应|发货)|(?:提供|给予|享有|限定|仅限|限于|承诺).{0,12}(?:独家|排他|独占)|(?:独家权|独家经销权)(?:仅限|限于|为|属于)|(?:grant|offer|provide|give|guarantee).{0,12}(?:exclusiv|priority supply)/iu,
+  /已(?:书面)?(?:批准|签署)(?:该)?(?:独家|排他|优先供货)|exclusive rights approved/iu],
+ ['remedy',/(?:安排|立即|予以|同意|将|负责|免费|承诺)(?:免费)?(?:补发|换货|退款|更换|退换)|\b(?:will|shall|can|we['’]ll|we['’]re).{0,26}\b(?:refund|replace|replacements?|reship|compensate|credit)\b/iu,
+  /已(?:批准|授权|确认)(?:免费)?(?:补发|退款|换货|更换)|(?:refund|replacement) approved/iu],
+ ['progress',/(?:正在|已经|已启动|开始了).{0,6}(?:重拍|重新拍摄|修图|返工|重新制作)|\b(?:are|is|started|begun|we['’]re) (?:already )?(?:retaking|reshooting|reworking|photographing|replacing)\b/iu,
+  /(?:已经|正在|已开始).{0,5}(?:重拍|重新拍摄|返工|修图|重新制作)|(?:reshoot|rework) in progress/iu],
+ ['availability',/暂未上市|未(?:上市|发售|发布)|尚不供应|尚未量产|(?:not|isn['’]t) (?:yet )?(?:released|on the market|launched|in production)/iu,
+  /未(?:上市|发售|发布|量产)|尚不供应|not (?:yet )?(?:released|launched|in production)/iu],
+ ['performance',/(?:proven|verified|validated|confirmed|certified|guaranteed) (?:structural |technical |project |code )?(?:compatibility|compliance|fitment)|(?:100\s*%|perfect|flawless) (?:first[- ]time |installation )?(?:fit|success|accuracy)|确保(?:正确|完美|完全|一次|零|精确|无误).{0,6}(?:适配|匹配|安装|开孔)|(?:确保|保证).{0,6}(?:不返工|零偏差)|\b(?:guarantee[sd]?|guaranteeing|ensur(?:e|es|ing))\s+(?:a |the )?(?:correct |right |perfect |precise |proper |exact )?(?:fit(?:ment)?|compatibility|alignment)\b|(?:prove|demonstrate|show).{0,50}(?:durability|superiority).{0,25}(?:over|against|compared)/iu],
+ ['feature',/免布线|无需布线|不用布线|无需改孔|即时清空权限|实时撤权|即时撤权|自动(?:清除权限|注销密码)|\b(?:no wiring (?:required|needed)|wire[- ]free installation|instant revocation)\b/iu,
+  /已(?:确认|验证)(?:支持)?(?:免布线|无需布线|无需改孔|即时撤权|实时撤权)|confirmed wire[- ]free installation/iu],
+ ['economics',/(?:成本|费用|代价)(?:极低|微乎其微|可以忽略|几乎为零)|(?:成本|费用)很低|高毛利|(?:negligible|insignificant) (?:cost|expense)/iu,
+  /已核(?:实|算).{0,6}(?:高毛利|成本极低)|verified high margin/iu],
+ ['classification',/(?:问|看|关注|咨询).{1,12}(?:者|的)(?:就是|是|为|一定是|必定是)(?:工程|零售|施工|经销|门店|采购|承包)/iu]
+];
+const evidenceHints={
+ release:'区分询问、转述和获准执行。除非明示生产或发运指令，仅给核对范围、版本与授权的动作，不安排生产、发货或直接发图。',
+ terms:'逐项解释原条件及待确认项。不得增加锁价、有效期、自动续期、降级或其他商务条款。',
+ rights:'提出可讨论的非独家试点范围、评估方式与批准节点，不授予任何权益、称号或特殊待遇。',
+ remedy:'先回应已报告的现象和数量，索取必要证据，说明核实后的沟通步骤。不要承诺退款、补发或换货。',
+ progress:'只说目前已确认的状态和下一步核实动作，尚未排期不能说正在执行。',
+ availability:'区分可选、现货、评估和上市。不得从一个状态推知其他状态，译名有歧义时请核原样。',
+ performance:'把效果写成核查目的或待验证假设，给出可观察的比较方法，不保证适配或预设比较结果。',
+ feature:'只演示已有依据的功能。缺资料时，先让买方验证实际样品，未核实的功能写成问题。',
+ economics:'缺少成本和利润依据时不判断高低。先核采购角色、测试计划、反馈条件、费用与审批，再决定是否投入。',
+ classification:'观察只能作为线索。给出一个可问的问题和不同答案对应的动作，不能靠提问内容判定身份。'
+};
+export function evidenceGap(input,output){
+ if(!input||!output)return '';
+ const q=input.normalize('NFKC');
+ const text=output.normalize('NFKC');
+ const clauses=text.split(/(?:[，,。！？!?\n;]|[.]\s+|但(?:是)?|然而|\bbut\b)/iu);
+ for(const [kind,claim,permission] of businessAssertions){
+  if(permission&&permission.test(q)&&!/未经|未获|未确认|没有|否认|并未|未能|尚未|不能确认|假设|如果|假如|误称|误写|并非|not confirmed|unconfirmed/i.test(q))continue;
+  for(const c of clauses){
+   const m=claim.exec(c);
+   if(!m)continue;
+   const before=c.slice(Math.max(0,m.index-26),m.index);
+   const after=c.slice(m.index+m[0].length);
+   if(/(?:禁止|暂缓|暂不|暂停|不能|无法|不可|请勿|切勿|勿|不宜|不要|别急着|不得|未获准|未确认|不应|避免|不代表|不等于|别承诺|核实是否|请确认是否|能否|有无|是否|do not|don['’]t|does not|cannot|can['’]t|not to|must not|should not|avoid|verify whether|check whether).{0,12}$/iu.test(before))continue;
+   if(/^(?:尚待核实|尚未核实|仍需确认|尚无依据|有待验证|未经核实)/.test(after))continue;
+   return kind;
+  }
+ }
+ return '';
+}
+export function evidenceAdvice(issue){
+ return Object.hasOwn(evidenceHints,issue)?evidenceHints[issue]:'';
 }

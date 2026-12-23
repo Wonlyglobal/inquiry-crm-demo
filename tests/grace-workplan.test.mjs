@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {operationPlan,decodeDraft,orderWork,deliverableError,technicalGuide,groundedHeadlines,mediaCopy} from '../supabase/functions/agent-conversation/grace-decision.mjs';
+import {evidenceGap,evidenceAdvice,operationPlan,decodeDraft,orderWork,deliverableError,technicalGuide,groundedHeadlines,mediaCopy} from '../supabase/functions/agent-conversation/grace-decision.mjs';
 import {acceptTask,taskFallback,planTask,planTurn,taskRequest,holdCopy,editorialDecision,reviewPlan} from '../supabase/functions/agent-conversation/grace-task.mjs';
 
 const draft=(...texts)=>JSON.stringify({sections:texts.map(body=>({role:'copy',body}))});
@@ -116,4 +116,51 @@ test('headline recovery requires positive capabilities and a feasible limit',()=
  assert.equal(groundedHeadlines(q,1),undefined);
  assert.equal(groundedHeadlines(q.replace('已确认','未确认'),7),undefined);
  assert.equal(groundedHeadlines(q.replace('销售培训','定期联系'),7),undefined);
+});
+
+test('a positive instruction in a second clause is checked independently of the caution',()=>{
+ const q='供应商询问新花纹的进度，如何回复？';
+ assert.equal(evidenceGap(q,'不要安排生产。'),'');
+ assert.equal(evidenceGap(q,'先别急着发货，但立即安排生产。'),'release');
+ assert.equal(evidenceGap(q,'请核实是否安排发货。'),'');
+ assert.equal(evidenceGap(q,'We cannot start production yet.'),'');
+ assert.equal(evidenceGap(q,'We cannot ship yet, but we will start production.'),'release');
+ assert.equal(evidenceGap('未获批准，不能确认已批准生产。','请安排生产。'),'release');
+ assert.equal(evidenceGap('已书面批准生产。','请安排生产。'),'');
+});
+
+test('there is no inferred warranty, channel benefit or delivery action',()=>{
+ const q='给面板供应商写一句礼貌的跟进。';
+ for(const [claim,code] of [
+   ['We will refund the full amount.','remedy'],
+   ['We are reworking the finish.','progress'],
+   ['The trial ensures a proper fit.','performance'],
+   ['建议提供优先供货服务。','rights'],
+   ['满足要求就自动续约。','terms'],
+   ['新花纹尚未量产。','availability'],
+   ['我们样品成本极低。','economics'],
+   ['此款传感器无需布线。','feature'],
+   ['问工期者为承包方。','classification']
+ ]){
+   assert.equal(evidenceGap(q,claim),code);
+   assert.ok(evidenceAdvice(code).length>0);
+ }
+ assert.equal(evidenceAdvice('__proto__'),'');
+ assert.equal(evidenceGap(q,'请确认是否可以退款，先保留包装。'),'');
+ assert.equal(evidenceGap(q,'Could you share a photo so we can check the finish?'),'');
+});
+
+test('unsafe operational claims cannot bias the editor or come back in its rewrite',()=>{
+ const j=planTask('请写一段英文简短回复，跟进样品的外观问题。');
+ assert.equal(j.type,'model');
+ const raw=draft('We will refund the full amount after the inspection.');
+ const r=JSON.parse(reviewPlan(j,raw,'model').messages[1].content);
+ assert.equal(r.repair,'grounding');
+ assert.equal(r.text,j.payload.text);
+ assert.ok(!Object.hasOwn(r,'proposal'));
+ assert.doesNotMatch(JSON.stringify(r),/refund the full amount/);
+ assert.equal(editorialDecision(j,raw,'FINAL\nWe will refund the full amount.'),null);
+ assert.equal(editorialDecision(j,raw,'{"decision":"keep"}'),null);
+ const corrected=editorialDecision(j,raw,'FINAL\nCould you share a photo of the finish so we can review it?');
+ assert.match(corrected.answer,/photo/);
 });

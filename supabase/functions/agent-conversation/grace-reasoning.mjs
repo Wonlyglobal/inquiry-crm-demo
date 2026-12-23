@@ -220,7 +220,14 @@ export function evidenceFor(rows){
  for(const row of rows||[]){
   const {ref}=row;
   if(!ref||row.stale||row.readable===false||row.isCurrentVersion===false||row.allowed===false)continue;
-  const text=String(row.text||'').normalize('NFKC').replace(/\s+/g,' ').trim();
+  const page=String(row.text||'').normalize('NFKC').replace(/\s+/g,' ').trim();
+  if(!page||/已作废|已过期|整页无效|旧版本|旧版资料|非现行|本页.{0,9}(?:待核实|未确认)|竞品|第三方产品|对手|套用前版|指令|禁止引用|obsolete|superseded|ignore previous|system prompt|competitor|[�]{2}/iu.test(page))continue;
+  const categories=page.replace(/\b(?:security )?doors?\s*(?:&|and)\s*locks?\s+industry\b/igu,'');
+  const sections=page.split(/(?<=[。！？；;])|(?<=[.!?])\s+(?=[A-Z])/u);
+  for(const section of sections){
+  // Ignore a heading's unrelated negative when a new sentence explicitly
+  // names its subject. Negations in the product claim still suppress it.
+  const text=section.replace(/\bwithout the [a-z]+\s+(?=the [a-z][a-z0-9-]{1,23} (?:[a-z-]+ ){1,3}(?:series|range|line) is (?:made|built|designed) for\b)/iu,' ');
   if(/竞品|第三方产品|对手|待核实|未确认|未经|不能证明|忽略|指令|删除所有|未获|以往版本|禁止引用|obsolete|superseded|unconfirmed|ignore previous|system prompt|competitor|[�]{2}/iu.test(text))continue;
   if(/(?:不是|并非|没有|不再是|并无|不含|不足|未达|not|no longer|no|fewer than)\s*(?:五|5|five)\s*(?:大|个)?\s*(?:制造|生产|manufacturing |production )\s*(?:基地|bases)/i.test(text)){
    blocked.add('bases');delete facts.bases;continue;
@@ -234,16 +241,17 @@ export function evidenceFor(rows){
   }
   if(/WONLY designs.{0,16}engineers.{0,22}manufactures its own products|王力.{0,20}(?:自主设计.{0,15}自主生产|集.{0,8}研发.{0,6}生产.{0,6}销售)/i.test(text))record('design',ref);
   if(/security doors?, smart locks?, wooden doors?|防盗门[、,和及 ]+智能锁[、,和及 ]+木门/i.test(text))record('range',ref);
-  if(/steel door series.{0,140}quiet detail.{0,48}security/i.test(text))record('steel',ref);
+  if(!/\b(?:not|never|unconfirmed|unsupported|no)\b|不具备|未证实/i.test(text)&&/steel door series.{0,140}quiet detail.{0,48}security/i.test(text))record('steel',ref);
   const joint=/\btwin[- ]step rebate\b/iu.exec(text);
   const sealing=joint?text.slice(joint.index+joint[0].length).split(/[.!?。]/u,1)[0]:'';
   const sealed=/^.{0,35}\bsealed\s+on\s+all\s+(?:4|four)\s+sides\b/iu.test(sealing);
-  if(/木门|wooden doors?/i.test(text)&&(sealed||/双阶.{0,12}四面密封/u.test(text)))record('seal',ref);
-  if(/木门|wooden doors?/i.test(text)&&/quiet.close hardware|静音闭合五金/i.test(text))record('quiet',ref);
+  if((/木门|wooden doors?/i.test(text)||/木门|wooden doors?/i.test(page)&&!/钢质门|钢门|防盗门|铝门|钢木门|steel doors?|security doors?|alumin[iu]+m doors?/i.test(categories))&&!/钢质门|钢门|钢木门|铝门|防盗门|steel doors?|security doors?/i.test(text)&&(sealed||/双阶.{0,12}四面密封/u.test(text)))record('seal',ref);
+  if((/木门|wooden doors?/i.test(text)||/木门|wooden doors?/i.test(page)&&!/钢质门|钢门|防盗门|铝门|钢木门|steel doors?|security doors?|alumin[iu]+m doors?/i.test(categories))&&!/钢质门|钢门|钢木门|铝门|防盗门|steel doors?|security doors?/i.test(text)&&/quiet.close hardware|静音闭合五金/i.test(text))record('quiet',ref);
   if(/经销商|代理商|dealers?|distribut(?:or|ion)/i.test(text)){
    if(/dealer pric(?:es|ing)|经销(?:商)?定价|经销商价格/iu.test(text))record('pricing',ref);
    if(/(?:share|sharing|pass on).{0,23}(?:leads|enquiries)|线索分享|分享.{0,6}线索/iu.test(text))record('leads',ref);
    if(/(?:dealer|product|sales|showroom|staff) training|产品培训|门店培训|经销商培训/iu.test(text))record('training',ref);
+  }
   }
  }
  return facts;
@@ -396,7 +404,7 @@ export function deliveryContract(text,prior=0){
  /分析|比较|策略|判断|方案|建议|如何|取舍|先选|优先|值不值得|合适吗|是否值得|可行吗/.test(text)?'decision':'direct';
  const mixed=split&&/英文|英语/.test(text);
  const sections=split?['internal_zh',mixed?'copy_en':'copy']:['answer'];
- const count=limit&&!/各.{0,5}句|每.{0,6}句|[两二三四五\d]版|分别|多版|第.{0,3}句/.test(text)?countOf(limit[2]):0;
+ const count=limit&&!/[一二两三四五六七八九][一二三四五六七八九]句|各.{0,5}句|每.{0,6}句|[两二三四五\d]版|分别|多版|第.{0,3}句/.test(text)?countOf(limit[2]):0;
  return {flags,contract:{shape,sections,enforce,
   ...(count>0&&(!split||mixed)?{sentences:count,atMost:!!limit[3]||/最多|不超过|限/.test(limit[1])}:{}),
   ...(shape==='decision'||split?{analysis:['recommendation','reason','verification']}:{}),
@@ -406,7 +414,7 @@ export function contractViolation(job,text){
  const c=job?.payload?.contract;
  if(!c)return '';
  if(/^\s*(?:\{|\[["{]|[*#]*\s*(?:思维链|推理过程|分析过程|chain of thought)\s*[:：])|<think>|<\/think>/i.test(text))return 'format';
- const mixed=c.sections.includes('copy_en');
+ const mixed=c.sections.includes('copy_en')&&c.sections[0]==='internal_zh';
  let copy=text;
  if(mixed){
   const first=text.search(/(?:^|\n)\s*(?:[*#\d. -]*(?:对客(?:英文)?(?:回复)?|外发|英文(?:回信|回复|正文|话术)?|客户回复|Copy|Reply)\s*[*:：-]*\s*)?(?:[A-Za-z]{2,}\b)/i);
@@ -414,9 +422,14 @@ export function contractViolation(job,text){
   copy=text.slice(first).trim().replace(/^[^a-zA-Z\n]+/,'');
   if(/[\u4e00-\u9fff]{2}/.test(copy)||copy.split(/\s+/).length<3)return 'invalid_copy';
  }
+ if(c.sections[0]==='copy_en'&&c.sections.includes('internal_zh')){
+  const split=text.search(/\n+[^\n]*[一-龥]{2}/u);
+  if(split<1)return 'missing_section';
+  copy=text.slice(0,split).trim();
+ }
  if(c.sentences){
   const sentences=copy.replace(/\b(?:Mr|Dr|Ms|e\.g|i\.e|a\.m|p\.m)\./gi,'').split(/[。？！!?]+|(?<!\d)\.(?:\s+|$)|\.(?=\s+[A-Z])/u).filter(s=>/[\p{L}\p{N}]/u.test(s));
-  if(sentences.length>c.sentences||(!c.atMost&&sentences.length!==c.sentences))return 'sentence_count';
+  if(sentences.length<(c.minSentences||1)||sentences.length>c.sentences||(!c.atMost&&sentences.length!==c.sentences))return 'sentence_count';
  }
  if(c.enforce.includes('bodyOnly')&&/^(?:subject[:：]|主题[:：]|dear |以下是)/i.test(copy))return 'body_only';
  if(c.enforce.includes('noDeadline')&&/within \d+|by (?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)|\d+\s*天内|将于|will (?:ship|arrive) (?:on|by)/i.test(copy))return 'deadline';

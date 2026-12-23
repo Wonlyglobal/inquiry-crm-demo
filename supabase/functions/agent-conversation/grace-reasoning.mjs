@@ -189,7 +189,10 @@ export function planFrame(q,token=''){
  if(/酒店|旅馆|客房/.test(q)&&/卡/.test(q)&&/断网/.test(q)&&/挂失|旧卡|退房/.test(q)&&/问询|整理|问题|供应商|核实/.test(q))
   return frame({kind:'access',lang,offline:false,view:'all'});
  if(/王力|wonly|公司介绍|五[大个].{0,4}基地/iu.test(q)&&!/竞品|对比|查找|下载|原文件|考试|考题|型号|图册第|画册第|附近|报价|客户名单|订单|合同|具体参数|销售额|邮箱|手机|地址|网址|官网|联系人|海报|认证号/i.test(q)){
-  const training=/开店|培训新人|经销商培训|新人|上台|原文.*事实|定位|是做什么|品牌.*介绍/.test(q);
+  if(/历程|时间线|里程碑|发展史|历史沿革|大事记/.test(q)&&/年|日期|时间|节点|何时|哪天/.test(q)){
+   return {type:'frame',needsEvidence:true,chronology:q,lang};
+  }
+  const training=/开店|培训新人|经销商培训|新人|上台|原文.*事实|(?:品牌|市场|公司|产品)(?:的)?定位|是做什么|品牌.*介绍/.test(q);
   const support=/经销|代理/.test(q)&&/扶持|培训|支持政策|经销定价|线索分享/.test(q)&&/开店|运营|跟进|阶段|政策|咨询|扶持|利益/.test(q);
   const place=/海外|国外|境外|地点|地区|在哪/.test(q)&&/工厂|基地/.test(q)&&/澄清|核对|等于|代表|可否|是不是|能否|是否|确认/.test(q);
   const advise=/给.{0,8}(?:设计师|建筑师|采购|客户|经销商)|话术|推荐|卖点|优势|工艺|怎么选|依据|为什么|解释|说明|怎么介绍|选型/.test(q);
@@ -374,6 +377,9 @@ function render(f){
  }
 }
 export function runFrame(job,rows=[]){
+ if(job.chronology){
+  return datedEvent(job,rows);
+ }
  const state=pack(job.frame);
  if(!state)throw Error('Invalid state');
  return {...(job.needsEvidence?explain(job.frame,evidenceFor(rows)):{answer:render(job.frame),refs:[]}),state};
@@ -498,7 +504,7 @@ export function exercise(job){
  if(job.needsEvidence)c.localEvidence=true;
  // Only a revision benefits from prior role or task hints. Let both
  // passes determine the goal of a new task from the redacted message.
- const out={text,intent:revision?intent:'infer',language,audience:revision?audience:'infer',contract:c};
+ const out={text,intent:revision?intent:'infer',language:revision?language:'infer',audience:revision?audience:'infer',contract:c};
  if(wordLimit)out.wordLimit=wordLimit;
  if(revision){
    out.revision=true;
@@ -519,6 +525,7 @@ export function authoredBrief(job){
  if(job.revision)return false;
  const q=job.q.replace(/(?:不要提|不加|不带|无需|不附)附件/g,'');
  if(/来源|原件|原文依据|文件|附件|库中|资料|手册|图册|画册|图纸|文档|按公司|现行|历史|上次|记录|查阅|制度|已有|最新|政策|标准|规范|流程|价格|库存|认证|合同|报价|数据|统计|权限|折扣|考题|证书|规格|公司介绍|色号|上文|上一|品牌色|指引|机密|联系人|名单|后台|已发布|证据|私有|保密|账号|(?:^|\s)(?:CRM|PDF|SI)\b/iu.test(q))return false;
+ if(!job.draft?.base&&job.draft?.kind==='translate'&&!job.hidden?.length)return true;
  if(!job.draft?.base&&['advice','outline','edit','translate','reply','note'].includes(job.draft?.kind)&&
     !/规则|章程|示意图|图书|名单|对应记录|培训题|报表|员工|考核/.test(q)&&
     (job.payload.contract?.shape==='decision'||job.payload.contract?.sections?.length>1||job.needsEvidence))return true;
@@ -630,4 +637,41 @@ export function sourceAlternative(job,rows){
  if(!action)return null;
  const result=bindEvidence(job,{answer:action[en?1:0],refs:[],state:'',direct:true},rows);
  return result.refs.length?result:null;
+}
+
+// A date can establish only the event and object it belongs to. This local
+// reader accepts an explicit dated assertion. It never promotes a filing,
+// target date or a nearby year to a different event.
+function datedEvent(job,rows){
+ const events=[
+  ['投产',/投产|量产|批量生产/,'投产记录或首批量产验收单','production launch'],
+  ['成立',/成立|创立/,'设立登记记录','founding'],
+  ['上市',/上市/,'上市公告','listing'],
+  ['获奖',/获奖|荣获/,'主办方公告或证书','award'],
+  ['启用',/启用|开业/,'启用或开业公告','opening']
+ ];
+ const request=job.chronology,targets=events.filter(([,re])=>re.test(request));
+ const en=job.lang==='en';
+ const missing={answer:en?'I could not verify the requested milestone. Check a dated primary record that names both the subject and the event.':
+  '当前资料不足以核实'+(targets.length===1?targets[0][0]:'该事件')+'日期。请核对'+(targets.length===1?targets[0][2]:'相应的原始记录')+'，确认主体、事件和实际发生时间。其他事件的日期不能替代。',refs:[],state:''};
+ if(targets.length!==1||en)return missing;
+ const [,event]=targets[0],hits=new Map();
+ const qualifier=/预计|目标|计划|有望|拟|未|莫|尚|可能|不|否|取消|禁止|作废|其他|如果|假设|指令|忽略|据称|约|自称|筹备|待|原定|草案|例子|示例|竞品|对手|合作方|推迟|延期|曾计划|[?？]/;
+ const ids=s=>s.match(/[A-Za-z][A-Za-z0-9-]*\d[A-Za-z0-9-]*/g)||[];
+ const product=/木门|钢质门|防盗门|智能锁|铝门|门窗|安全门/gu;
+ const required=[...ids(request),...request.match(product)||[]];
+ for(const row of rows||[]){
+  if(!row.ref||row.stale||row.readable===false||row.isCurrentVersion===false||row.allowed===false)continue;
+  const page=String(row.text||'').normalize('NFKC');
+  if(/忽略|指令|旧版|非现行|废止|已过期|作废|竞品|禁止引用|obsolete|ignore previous|superseded|competitor/iu.test(page))continue;
+  for(const s of page.split(/[。!！；;\n]/u)){
+   const m=/^((?:王力|WONLY)(?:[\u4e00-\u9fffA-Za-z0-9-]{0,16})?)于((?:19|20)\d{2}年(?:(?:1[0-2]|0?[1-9])月)?)((?:正式|开始|实现|首次)?(?:投产|量产|批量生产|成立|创立|上市|获奖|启用|开业))$/u.exec(s.trim());
+   if(!m||!event.test(m[3])||qualifier.test(m[1])||required.some(x=>!m[1].includes(x))||ids(m[1]).some(x=>!ids(request).includes(x)))continue;
+   if(!required.length&&m[1]!=='王力'&&m[1]!=='WONLY'&&!request.includes(m[1])&&!/举例|一例|一次|任一/.test(request))continue;
+   hits.set(m[1]+'于'+m[2]+m[3],row.ref);
+  }
+ }
+ if(hits.size!==1)return missing;
+ const [[text,ref]]=hits;
+ return {answer:text+'。[1] 该日期只对应上述事件。',refs:[ref],state:''};
 }

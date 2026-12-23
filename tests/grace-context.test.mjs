@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {cohortRates,objectiveState} from '../supabase/functions/agent-conversation/grace-context.mjs';
-import {planTurn,taskRequest,reviewPlan,editorialDecision,bindEvidence,taskFallback,acceptTask} from '../supabase/functions/agent-conversation/grace-task.mjs';
+import {localTask,planTurn,taskRequest,reviewPlan,editorialDecision,bindEvidence,taskFallback,acceptTask} from '../supabase/functions/agent-conversation/grace-task.mjs';
 
 test('a bounded first pass and independent review retain identical public input',()=>{
  const job=planTurn('活动策划请帮我写两句英文邀请，邀请来宾来参加线下交流。不要提附件。');
@@ -79,4 +79,52 @@ test('purpose and credential boundaries are evaluated separately',()=>{
  const safe='Temporary password functionality does not establish whether revocation is possible.';
  assert.ok(editorialDecision(codeJob,safe,JSON.stringify({decision:'revise',answer:safe})));
  assert.ok(!JSON.parse(reviewPlan(codeJob,safe,'qwen3.7-plus').messages[1].content).proposal);
+});
+
+test('one component has a limit, not the whole request or the next turn',()=>{
+ const job=planTurn('请用一句话说明检查已经暂停，再列三项交接工作。');
+ assert.equal(job.type,'model');
+ const v=JSON.parse(taskRequest(job,'qwen3.7-plus').messages[1].content);
+ assert.equal(v.language,'infer');
+ assert.equal(v.contract.sentences,undefined);
+ assert.equal(job.draft.sentences,0);
+ const ok='检查已经暂停。\n1. 记录当前状态。\n2. 清点工具。\n3. 指定接手人。';
+ assert.ok(acceptTask(job,ok));
+ const limit=planTurn('请给我写一条提醒，全文只用一句话。');
+ assert.equal(limit.payload.contract.sentences,1);
+ assert.equal(acceptTask(limit,'Please keep this receipt. Bring it on Monday.'),null);
+});
+test('a language mentioned as data is not a required translation',()=>{
+ const j=planTurn('我不清楚英文名，想给新人提三条整理展厅的建议。');
+ assert.equal(j.draft.lang,'zh');
+ assert.equal(JSON.parse(taskRequest(j,'qwen3.7-plus').messages[1].content).language,'infer');
+ const other=planTurn('请给我写一句英文邀请，提醒来宾带好票据。');
+ assert.equal(other.draft.lang,'en');
+ assert.equal(acceptTask(other,'欢迎参加，请带好票据。'),null);
+});
+test('reject a review transcript, unsupported approval and unsafe test data',()=>{
+ const j=planTurn('团队只讨论场地，尚未决定。帮我写一条会议记录。');
+ assert.equal(acceptTask(j,'各部门达成一致。'),null);
+ assert.equal(acceptTask(j,'会议讨论场地。Proposal正确。'),null);
+ assert.ok(acceptTask(j,'本次讨论了场地安排，尚未决定。'));
+ const k=planTurn('海外培训要用真实激活码做测试，能发给外包吗？');
+ assert.equal(k.type,'protected');
+ assert.match(k.local.answer,/无效测试码/);
+ assert.deepEqual(k.local.refs,[]);
+ assert.equal(planTurn('联调页面时，能用还在使用中的有效码吗？').type,'protected');
+ const later=planTurn('请整理展品清借记录，余下物料返厂时间另议。');
+ assert.equal(later.type,'model');
+ assert.equal(acceptTask(later,'剩余物料预计周二返厂。'),null);
+});
+test('require a dated event and verify the current source independently',()=>{
+ const task=planTurn('王力发展史里，这家公司何时成立？');
+ assert.equal(task.type,'frame');
+ // Fictitious dates for testing only.
+ const date={text:'王力于2000年成立。',ref:'t'};
+ const run=rows=>localTask(task,{rows});
+ assert.deepEqual(run([date]).refs,['t']);
+ for(const extra of [{stale:true},{allowed:false},{isCurrentVersion:false},{text:'王力于2000年开业。'},{text:'王力于2000年计划成立。'}]){
+   assert.deepEqual(run([{...date,...extra}]).refs,[]);
+ }
+ assert.deepEqual(run([date,{...date,text:'王力于2001年成立。',ref:'other'}]).refs,[]);
 });

@@ -55,3 +55,19 @@ export function cohortRates(text){
  const conclusion=gap===0?'两组比例相同。':(gap>0?'第二组':'第一组')+'更高，相差 '+delta+' 个百分点。';
  return conclusion+'按题中顺序，第一组 '+b+' ÷ '+a+' = '+u+'%，第二组 '+d+' ÷ '+c+' = '+v+'%。';
 }
+
+// Sentence limits can refer to an individual deliverable. In an ambiguous
+// compound request leave the wording in the original brief for both passes.
+// Do not encode a limit on a component as a lasting limit on the whole chat.
+export function scopeLimits(text,contract){
+ if(!contract.sentences||contract.minSentences||contract.sections?.includes('copy_en'))return;
+ const number=/[一二两三四五六七八九1-9]句/u;
+ if(!number.test(text)||/(?:合计|一共|总共|全文|整段|总长|整封|全部|总计).{0,10}句/u.test(text))return;
+ const rest=text.slice(text.search(number)+2);
+ const also=/(?:另外|并且|然后|再|以及|同时|还要|并|加上|另给|附上|和)(?:给|写|补|提|问|请|列|拟|翻|解释|判断|说明|提供|指出|标|改|分析|向|对|用|做|[一二两三四五六七八九1-9]个|[一二两三四五六七八九1-9]项)/u;
+ const parts=/(?:清单|卡片|脚本|提纲|大纲|每步|每段|每项|每个|各一|标题|落款|前言|结尾|附加|开头|展板|问卷|表单|填空|海报)/u;
+ const prefix=/(?:加|附|带|配|补|含|放|送|留)(?:上|带|有)?一句/u;
+ if(!also.test(rest)&&!(parts.test(text)&&prefix.test(text)&&!/(?:只|最多|不超过|仅|限)(?:用|要|需|给|写)?一句/.test(text)))return;
+ delete contract.sentences;
+ delete contract.atMost;
+}

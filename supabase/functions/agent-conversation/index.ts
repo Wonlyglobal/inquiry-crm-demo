@@ -1,3 +1,4 @@
+import {privateFallback,planTask,taskRequest,reviewPlan,editorialDecision,taskFallback,localTask} from './grace-task.mjs';
 import {suppliedPoster,briefPlan,composeBrief,catalogBriefRows,briefFacts,localCopy,simpleCopy,copyInstruction} from './grace-brief.mjs';
 import {businessRagPlan,businessRagReply} from './business-rag.mjs';
 import {productSellingPointPlan,loadSellingPointEvidence,selectSellingPoint,sellingPointReply} from './product-selling-points.mjs';
@@ -161,8 +162,10 @@ async function handleAgent(req:Request,nested=false,onDelta?:(text:string)=>void
    }
   }
   if(input.action==='feedback'&&input.route==='crm_business_rag')return json({error:'业务原文查询不保存问答副本，请按当前权限重新查询'},400);
+  const candidateTask=input.action==='chat'&&input.persona==='Grace'&&!input.voice&&!input.privateReportKey&&eligible(user,profile)&&typeof input.question==='string'?
+    planTask(input.question,Array.isArray(input.materialHistory)?input.materialHistory.at(-1):''):null;
   const editPoster=input.action==='chat'&&input.persona==='Grace'&&!input.voice&&!input.privateReportKey&&eligible(user,profile)&&suppliedPoster(input.question)&&briefPlan(input.question)?.task==='poster';
-  const ragPlan=!editPoster&&input.action==='chat'&&input.persona==='Grace'&&!input.privateReportKey?businessRagPlan(input.question):null;
+  const ragPlan=!editPoster&&candidateTask?.type!=='protected'&&input.action==='chat'&&input.persona==='Grace'&&!input.privateReportKey?businessRagPlan(input.question):null;
   if(ragPlan){
    if(!eligible(user,profile)&&!graceMemberAllowed(user,profile,Deno.env.get('GRACE_MEMBER_ACCOUNT_IDS')))return json({error:'当前账号未获智能体对话授权'},403);
    if(!enterpriseSession(user,profile))return json({error:'当前账号不可查询业务资料'},403);
@@ -383,7 +386,7 @@ async function handleAgent(req:Request,nested=false,onDelta?:(text:string)=>void
   const knowledgeQuiz=!sellingPoints&&input.action==='chat'&&input.persona==='Grace'&&!input.privateReportKey?knowledgeQuizRequest(input.question):null;
   const quizFollowup=!sellingPoints&&input.action==='chat'&&input.persona==='Grace'&&!input.privateReportKey?knowledgeQuizFollowup(input.question,input.materialHistory):null;
   const exercise=!sellingPoints&&input.action==='chat'&&input.persona==='Grace'?learningQuestion(input.question):null;
-  if(!namedFile&&!catalogueReference&&!sellingPoints&&!draftPlan&&!directCopy&&!ordinaryCopy&&!salesWork&&!enterpriseFacts&&!directProductField&&!preciseProductIntent&&!directoryIntent&&!doorWindowDirectory&&!knowledgeQuiz&&!quizFollowup&&!exercise&&!standaloneCopy(input.question)&&!staleInquiryDays(input.question)&&!inquiryBacklogQuestion(input.question)&&input.action==='chat'&&input.voice!==true&&!socialWeekPeriod(dataQuestion)&&!crmStatisticQuestion(dataQuestion)&&!workScenarioIntent({...input,question:dataQuestion})&&privateIntelligenceIntent(privateReportQuestion(input.question,input.privateReportKey))&&(!questionPlan(input.question).parts.length||socialAnalysisCoversParts(input.question,questionPlan(input.question).parts))){
+  if(!namedFile&&!catalogueReference&&!sellingPoints&&candidateTask?.type!=='protected'&&!draftPlan&&!directCopy&&!ordinaryCopy&&!salesWork&&!enterpriseFacts&&!directProductField&&!preciseProductIntent&&!directoryIntent&&!doorWindowDirectory&&!knowledgeQuiz&&!quizFollowup&&!exercise&&!standaloneCopy(input.question)&&!staleInquiryDays(input.question)&&!inquiryBacklogQuestion(input.question)&&input.action==='chat'&&input.voice!==true&&!socialWeekPeriod(dataQuestion)&&!crmStatisticQuestion(dataQuestion)&&!workScenarioIntent({...input,question:dataQuestion})&&privateIntelligenceIntent(privateReportQuestion(input.question,input.privateReportKey))&&(!questionPlan(input.question).parts.length||socialAnalysisCoversParts(input.question,questionPlan(input.question).parts))){
    validateDialogue(input);return await privateReply();
   }
   if(input.action==='status')return json({configured:!!key,enabled,policy:POLICY,model:Deno.env.get('BAILIAN_AGENT_MODEL')||'qwen-plus'});
@@ -420,6 +423,39 @@ async function handleAgent(req:Request,nested=false,onDelta?:(text:string)=>void
    validateDialogue(input);
    const speaker=input.voice===true?await readVoiceProof(input.voiceProof,{user:user.id,question:input.question},t=>mac(t,key)):null;guest=speaker==='other';
    if(input.voice===true&&Deno.env.get('VOICEPRINT_ENABLED')==='1'&&(speaker===null||ignoredSpeaker(speaker)))return json({ignored:speaker||'unverified',answer:'',provider:'internal',model:'voiceprint-gate',context:{route:'ignored'}});
+   if(!guest&&candidateTask&&(composeEnabled||candidateTask.type==='protected')&&(candidateTask.type!=='model'||(!salesWork&&!enterpriseFacts&&!knowledgeQuiz&&!quizFollowup&&!enterpriseDocumentTurn(input.question,input.materialHistory||[])&&!workScenarioIntent(input)&&!crmStatisticQuestion(dataQuestion)))){
+    const external=candidateTask.type==='model';
+    if(external&&!['qwen-plus','qwen3.7-plus'].includes(model))return json({error:'任务写作需要使用已获准的模型。'},503);
+    const {error}=await admin.from('audit_logs').insert({actor_id:user.id,entity_type:'profile',entity_id:user.id,action,
+      after_data:{operation:'grace_task',kind:candidateTask.draft?.kind||'edit',external_model_called:external,scope:external?'public_exercise_v1':'internal'},
+      reason:'生成受限业务草稿，不发送、不执行操作'});
+    if(error)return json({error:'调用审计失败'},503);
+    const facts=candidateTask.draft?.base&&candidateTask.draft.base.task!=='poster'?briefFacts(catalogBriefRows(await loadCatalog(admin))):{};
+    let result=null;
+    if(external){
+      try{
+        const deadline=AbortSignal.any([req.signal,AbortSignal.timeout(48000)]);
+        const scopedFetch:typeof fetch=(url,options)=>fetch(url,{...options,signal:deadline});
+        const output=outputText(await providerJson(CHAT_URL,taskRequest(candidateTask,model),key,scopedFetch));
+        const review=reviewPlan(candidateTask,output,model);
+        if(review&&!deadline.aborted){
+          const usage=await admin.from('audit_logs').select('id',{count:'exact',head:true}).eq('actor_id',user.id).eq('action',action).gte('created_at',new Date(Date.now()-60000).toISOString());
+          if(usage.error)return json({error:'暂时无法核验调用限额'},503);
+          if((usage.count||0)>=12)return json({error:'请求较多，请一分钟后重试'},429);
+          const audit=await admin.from('audit_logs').insert({actor_id:user.id,entity_type:'profile',entity_id:user.id,action,
+            after_data:{operation:'grace_task_review',external_model_called:true,scope:'public_exercise_v1'},reason:'复核同一轮的脱敏练习稿'});
+          if(audit.error)return json({error:'调用审计失败'},503);
+          const verdict=outputText(await providerJson(CHAT_URL,review,key,scopedFetch));
+          result=editorialDecision(candidateTask,output,verdict);
+        }
+      }catch{ /* Fall back locally. No other provider, raw prompt or history. */ }
+    }
+    const draft=result|| (external?taskFallback(candidateTask,facts):localTask(candidateTask,facts));
+    const refs=draft.refs.length?'\n\n来源：'+draft.refs.join('、'):'';
+    // Internal response handling prevents subsequent generic chats from replaying this draft.
+    return json({answer:draft.answer+refs,provider:'internal',model:result?model:'local-task',context:{
+      route:'conversation',material_question:draft.state,external_model_called:external}});
+   }
    if(!guest&&sellingPoints){
     const audited=await admin.from('audit_logs').insert({actor_id:user.id,entity_type:'profile',entity_id:user.id,action,
      after_data:{operation:'product_selling_points',model_count:sellingPoints.models.length,external_model_called:false},
@@ -910,6 +946,13 @@ const answer=asksForText?(content||'当前画册索引没有可引用的这一�
    const targeted=targetedMaterialAnswer(materials,materialTurn.question);const detailed=materialTurn.detail||/详细|展开|逐条/.test(input.question);const allowIndexedCatalog=detailed&&!targeted&&!materialVersion(materialTurn.question)&&!scopedNamedMaterial;const indexedCatalog=allowIndexedCatalog?await loadCatalog(admin):null;const indexedAnswer=allowIndexedCatalog?fullCatalogueAnswer(indexedCatalog?catalogIntent(materialTurn.question,indexedCatalog):null,indexedCatalog,materialTurn.question):null;const trainingMiss=woodTrainingQuestion(materialTurn.question)&&!materialModelCodes(materialTurn.question).length&&!targeted&&materials.status==='available';
    const libraryAnswer=(videoSources&&materials.status==='available'?conciseMaterialAnswer(materials,input.question):targeted?.answer)||(trainingMiss?'这次没有从木门资料中找到能回答这个问题的原文。你可以补充培训文件名或具体项目，我再查。':'' )||(materials.status==='available'&&seriesIntent(input.question)?seriesCatalogueAnswer(materials):materials.status==='available'&&!materialTurn.detail&&!/详细|展开|逐条/.test(input.question)?conciseMaterialAnswer(materials,materialTurn.question):fullMaterialAnswer(materials));return json({answer:presentMaterialAnswer(libraryAnswer+(indexedAnswer?'\n\n其他画册索引（独立版本，不替代指定原文件）：\n'+(indexedAnswer.status==='unavailable'||indexedAnswer.coverage?.matches?indexedAnswer.answer+'\n':'')+indexedAnswer.coverage_text:''),input.question,indexedCatalog),materials:(trainingMiss||seriesIntent(input.question)||/知识覆盖|解析进度|学了多少|了解多少/.test(input.question))?[]:(videoSources?materials.assets.filter((a:any)=>a.video).slice(0,3):targeted?.materials||materials.assets),model:'material-catalogue',provider:'internal',context:{route:'materials',material_question:materialTurn.question.slice(0,500),materials_status:materials.status,evidence_gate:materials.evidence_gate,evidence_check:evidenceCheck(materials)},ticket:await ticket({user:user.id,persona:input.persona,text:materialSpokenReply(materials),expires:Date.now()+300000},key)})}
    if(factScope)return await factReply();
+   const restrictedFallback=input.persona==='Grace'&&!input.voice&&eligible(user,profile)?privateFallback(input.question):'';
+   if(restrictedFallback){
+    const {error}=await admin.from('audit_logs').insert({actor_id:user.id,entity_type:'profile',entity_id:user.id,action,
+      after_data:{operation:'grace_task_blocked',external_model_called:false},reason:'保护敏感业务信息'});
+    if(error)return json({error:'调用审计失败'},503);
+    return json({answer:restrictedFallback,provider:'internal',model:'local-task',context:{route:'conversation',external_model_called:false}});
+   }
    const explicitSocialPage=/(?:社媒|帖子|内容).*?第\s*\d{1,4}\s*页/.test(input.question);
    const [research,crm,seo,social,socialPosts,socialLibrary]=await Promise.all([route.research?loadResearch():Promise.resolve(skipped),route.crm?loadCrmStats(client):Promise.resolve(skipped),route.seo?loadSeo({url:Deno.env.get('SEO_SUMMARY_URL'),keyId:Deno.env.get('SEO_SUMMARY_KEY_ID'),secret:Deno.env.get('SEO_SUMMARY_SECRET')}):Promise.resolve(skipped),route.social?loadSocial(authorization):Promise.resolve(skipped),route.social&&explicitSocialPage?loadSocialPosts(authorization,requestedPostPage(input.question)):Promise.resolve(skipped),route.social&&input.persona==='Grace'?loadSocialLibrary(authorization):Promise.resolve(skipped)]);qualityContext={seo,social,socialPosts,socialLibrary};const analysis=analysisIntent(input.question)?evidencePlan({research,crm,seo,social,socialPosts,socialLibrary}):null;contextMetadata={analysis_mode:analysis?'evidence_driven':'standard',evidence_plan:analysis,route:route.mode,crm_status:crm.status,crm_period:crm.period,research_status:research.status||'available',research_date:research.as_of||null,social_status:social.status,social_library_status:socialLibrary.status,social_library_records:socialLibrary.records_read||0,social_library_total:socialLibrary.total_records??null,social_library_platforms:socialLibrary.platform_counts||null,social_posts_status:socialPosts.status,social_posts_page:socialPosts.page||null,social_generated_at:social.generated_at||null,seo_status:seo.status,seo_generated_at:seo.generated_at||null,seo_freshness:seo.freshness||null};const background=route.mode==='business'?backgroundContext(materialTurn.question,{research,crm}):{countryBriefs:[],instruction:''};contextMetadata.background={countries:background.countryBriefs.map(b=>b.country),company_check:!!background.intent?.company};body=requestBody(input,model,JSON.stringify({...route.knowledge?{publicFeed,marketPlaybooks,marketingLearning,socialBusinessContext}:{},research,crm,seo,social,socialPosts,socialLibrary,...background.countryBriefs.length?{countryBriefs:background.countryBriefs}:{},...route.seo&&seoIntent(materialTurn.question)?{seoOpportunities:seoOpportunities(seo)}:{}}));if(background.instruction)body.messages[0].content+='\n'+background.instruction;if(route.mode==='business'&&input.persona==='Grace'&&marketingIntent(materialTurn.question))body.messages[0].content+='\n'+marketingFrameworkInstruction;if(route.seo&&seoIntent(materialTurn.question))body.messages[0].content+='\n'+seoFrameworkInstruction;
    crmForChart=crm;

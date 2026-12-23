@@ -1,4 +1,4 @@
-import {calculateBusiness, internalAdvice, clarifyTerms, composePlan, validateDeliverables} from './grace-decision.mjs';
+import {repairInstruction,calculateBusiness, internalAdvice, clarifyTerms, composePlan, validateDeliverables} from './grace-decision.mjs';
 import {planFrame, runFrame, followsFrame, companyRows, unsupportedBusinessClaim, deliveryContract, contractViolation} from './grace-reasoning.mjs';
 export {companyRows};
 // Shared task planning. No client-supplied history or retrieved text enters
@@ -569,7 +569,7 @@ export function reviewRequest(job,raw,model){
  // For a factual error, send a closed correction code. Do not anchor
  // the editor on an unsupported fact, even as an example of a mistake.
  const repairs={
-  feature_check:'limit_demo',unverified_revocation:'limit_demo',unverified_progress:'status',
+  unsupported_policy:'policy',unapproved_perk:'service',unresolved_slot:'placeholder',feature_check:'limit_demo',unverified_revocation:'limit_demo',unverified_progress:'status',
   status_not_proven:'status',completion:'status',opening_scope:'measure',measurement:'measure',
   change_not_reversion:'pause',lost_negation:'pause',unproven_speed:'speed',speed:'speed',
   service_extension:'service',unverified_rights:'service',authorization:'service',
@@ -577,7 +577,7 @@ export function reviewRequest(job,raw,model){
   missing_local_note:'structure',missing_english_copy:'structure',sentence_count:'structure'
  };
  const repair=Object.hasOwn(repairs,issue)?repairs[issue]:'';
- const input=JSON.stringify({...job.payload,...(repair?{repair}:{proposal:raw,...(issue?{violations:[issue]}:{})})});
+ const input=JSON.stringify({...job.payload,...(repair?{repair,revisionInstruction:repairInstruction(repair)}:{proposal:raw,...(issue?{violations:[issue]}:{})})});
  if(input.length>2050)return null;
  return {model,stream:false,temperature:0,enable_thinking:false,max_tokens:1400,messages:[
   {role:'system',content:editor},{role:'user',content:input}]};
@@ -589,7 +589,14 @@ export function reviewPlan(job,raw,model){
  if(review)return review;
  if(job?.type!=='model'||!job.payload||typeof raw!=='string'||!raw.trim())return null;
  const request=taskRequest(job,model);
- return {...request,temperature:0,messages:[{role:'system',content:editor},request.messages[1]]};
+ // Discard the entire failed proposal, including names and contact fields.
+ // Only a predetermined instruction may accompany the original public job.
+ const message=request.messages[1];
+ const policy=/^(?:steps|decision)$/.test(job.payload.contract?.shape)&&/流程|草案|方案|建议/.test(job.payload.text);
+ const problem=policy?'policy':'';
+ const content=problem?JSON.stringify({...job.payload,repair:problem,revisionInstruction:repairInstruction(problem)}):'';
+ return {...request,temperature:0,messages:[{role:'system',content:editor},
+    content&&content.length<=2050?{role:'user',content}:message]};
 }
 export function editorialDecision(job,raw,review){
  if(typeof review!=='string'||review.length>6500)return null;
@@ -607,7 +614,8 @@ export function editorialDecision(job,raw,review){
  // Record and identity checks before either provider call are unchanged.
  // Normalise generic salutations and role verbs only for local display.
  // Keep the original egress and identity filters on every provider request.
- const result=reviewed.replace(/^(?:dear|hi|hello)[ \t]*\[(?:name|customer|client|buyer|first name|customer name)\][,，]?/iu,'Hello,')
+ const result=reviewed.replace(/(请对方|建议对方|要求(?:对方|店员)?|请店员)(提供|出示|准备|索取|另列)(详细|分项|单独)?报价单(?=而非|以便|用于|来|作|[，。；\s]|$)/gu,'$1$2$3费用明细')
+    .replace(/^(?:dear|hi|hello)[ \t]*\[(?:name|customer|client|buyer|first name|customer name)\][,，]?/iu,'Hello,')
     .replace(/客户是(?=指[“「"]|需要|咨询|寻求|希望|想要|打算|准备|在问|想问|想做|要求|希望通过|采购还是|在考虑|计划|询问|担心)/gu,'对方')
     .replace(/^(?:\*\*)?(?:internal_zh|copy_(?:en|zh|es|fr))(?:\*\*)?\s*[:：]?[ \t]*\n/gmu,'').trim();
  if(/\[(?:name|customer|client|first name|customer name|your name|code|identifier)\]/iu.test(result))return null;

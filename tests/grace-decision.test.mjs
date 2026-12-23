@@ -179,3 +179,28 @@ test('proofreading cannot invent a cause for a store observation',()=>{
  assert.equal(conflictingInference('给产品做演示。','请确认是否有备用钥匙。'),'');
  assert.equal(conflictingInference('给产品做演示。','请看备用钥匙。'),'feature_check');
 });
+test('recomposition carries a fixed correction but no words from an invalid claim',()=>{
+ const j=planTask('写一段产品介绍，讲解展示台上可观察的动作。');
+ const raw='特殊代词，零维护，提供意想不到的便利。';
+ const body=JSON.parse(reviewPlan(j,raw,'qwen-plus').messages[1].content);
+ assert.equal(body.repair,'limit_demo');
+ assert.match(body.revisionInstruction,/可观察/);
+ assert.ok(!('proposal' in body));
+ assert.ok(!JSON.stringify(body).includes('特殊代词'));
+});
+test('an in-house workflow can be recomposed without an unsafe draft or invented policy',()=>{
+ const j=planTask('帮我写三步样品领用流程草案。');
+ const raw='按公司规定向 customer@example.invalid 报告。';
+ const body=JSON.parse(reviewPlan(j,raw,'qwen-plus').messages[1].content);
+ assert.equal(body.repair,'policy');
+ assert.doesNotMatch(JSON.stringify(body),/example\.invalid|向 customer/);
+ assert.equal(editorialDecision(j,raw,'FINAL\n按公司规定赔偿。'),null);
+});
+
+test('a request to demonstrate a category is not evidence for digital features',()=>{
+ for(const action of ['演示双向通话。','请展示移动侦测提醒。','演示手机端实时画面。']){
+   assert.equal(conflictingInference('做一个门铃演示。',action),'feature_check');
+ }
+ assert.equal(conflictingInference('门铃演示要核实什么？','请核对是否有移动侦测提醒。'),'');
+ assert.equal(conflictingInference('门铃已确认支持双向通话。','演示双向通话。'),'');
+});

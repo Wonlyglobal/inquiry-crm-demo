@@ -317,7 +317,7 @@ export function conflictingInference(question,answer){
  if(/展示|演示|体验|智能锁|开锁|猫眼|门铃|产品卖点|产品优势|安防|doorbell|demo/i.test(q)){
   for(const feature of [/零维护|无需维护|无维护成本|maintenance.free/iu,/无法.{0,6}窥视|绝不.{0,4}窥|杜绝.{0,4}偷窥|无.{0,5}泄露风险|无.{0,6}故障风险/iu,
    /机械钥匙|备用钥匙|快速开锁|秒速开锁|快速解锁|指纹.{0,6}(?:速度|响应|解锁|开锁)/iu,
-   /指纹或密码|(?:密码|人脸|指纹|刷卡)开门|手机.{0,5}(?:解锁|远程控制)|双向音频|夜视功能|夜视效果/iu]){
+   /指纹(?:识别|验证)|机械锁.{0,6}对比|屏幕常亮|无需维护|一推(?:即|就)开|手动备用|快速(?:启动|开启)|指纹或密码|(?:密码|人脸|指纹|刷卡)开门|手机.{0,5}(?:解锁|远程控制)|双向音频|夜视功能|夜视效果/iu]){
    if(!feature.test(q)&&claims.some(s=>feature.test(s)&&!/核实|核对|能否|是否|请确认|不要|不保证|不得|不应|需验证|不能|避免|未确认|如有|若支持|if supported/iu.test(s)))return 'feature_check';
   }
  }
@@ -346,9 +346,9 @@ export function conflictingInference(question,answer){
     says(/(?:quick|easy|fast|smooth|swift|speedy|effortless|rapid|instant)[ -]*(?:[ ]*(?:and|&|to)\s+\w+\s*)?(?:installation|install|setup|assembly)|(?:install|assemble|fit)\w* (?:in|within) \d+|(?:轻松|极速|快速|简单|便捷)安装/iu))return 'unproven_speed';
  if(/(?:培训|店员|门店|渠道|试点|意向|试摆)/.test(q)&&!/已(?:经)?造成|已(?:经)?导致|已(?:经)?阻碍/.test(q)&&
   says(/(?:导致|造成|已经|正在|成为|已|直接|明显|确认).{0,9}(?:影响转化|阻碍|转化受阻|流失|销售转化|削弱|转化瓶颈|阻断|拖累|影响销售|影响成交)|即时采购|确定增购|已确定购买|已明确下单|(?:锁定|已获|拿到)订单/iu))return 'status_not_proven';
- if(/培训/.test(q)&&!/上门|到店培训|现场培训|on.site/.test(q)&&says(/on[- ]site.{0,14}train|train.{0,14}on[- ]site|(?:派人|到店|现场|入店|上门).{0,6}培训/iu))return 'service_extension';
+ if(/培训/.test(q)&&!/上门|到店培训|现场培训|on.site/.test(q)&&says(/install(?:er|ation)[ -]+training|(?:professional|technical|speciali[sz]ed|expert) (?:installation )?training|on[- ]site.{0,14}train|train.{0,14}on[- ]site|(?:派人|到店|现场|入店|上门).{0,6}培训/iu))return 'service_extension';
  if(/门铃|猫眼|展示|演示|体验|智能锁|锁具|doorbell/.test(q)){
-  const details=[/远程开锁|手机开锁|remote unlock/iu,/一推即开|一触即开|自动开锁/iu,/机械备[用份]|应急钥匙/iu,/指纹(?:识别|开锁|解锁)|fingerprint/iu,/实时视频|随时通话|云端存储|远程通话/iu,/一键报警|人脸开锁|人脸识别/iu,/联网功能|wi-?fi连接|实时推送|wifi联网/iu];
+  const details=[/双向通话|two[- ]way (?:audio|talk)/iu,/移动侦测|motion (?:detection|alerts?)/iu,/实时画面|实况推送|live (?:feed|video)/iu,/远程开锁|手机开锁|remote unlock/iu,/一推即开|一触即开|自动开锁/iu,/机械备[用份]|应急钥匙/iu,/指纹(?:识别|开锁|解锁)|fingerprint/iu,/实时视频|随时通话|云端存储|远程通话/iu,/一键报警|人脸开锁|人脸识别/iu,/联网功能|wi-?fi连接|实时推送|wifi联网/iu];
   for(const feature of details){
    if(!feature.test(q)&&claims.some(x=>feature.test(x)&&!/如果|能否|是否|仅在|若|有无|确认有|先确认|核对|需确认|待核|按型号|如支持|不要|避免|不得|不应|未必|需要核实|不可|不可以|例如可核实|if supported|if available/.test(x)))return 'feature_check';
   }
@@ -358,4 +358,25 @@ export function conflictingInference(question,answer){
  if(/标签|物流|快递|跟进|交期|发货|确认时间|进展/.test(q)&&!/\d+\s*(?:小时|天|days?|hours?)/i.test(q)&&
   says(/(?:within|in) \d+ (?:business )?(?:hours?|days?)|\d+\s*(?:小时|天)内|by tomorrow/iu))return 'unverified_progress';
  return '';
+}
+
+
+
+// A repair is chosen locally, exclusively from public, fixed instructions.
+// Never concatenate an error message, a rejected clause or a retrieved fact.
+export function repairInstruction(issue){
+ const directions={
+  limit_demo:'删除所有未在本轮明确给出的材质、结构、功能、性能和效果。改为用户可观察的基础操作或向供应方提出的验证问题，勿假设存在具体功能。',
+  status:'逐项复述已知状态，未知进展保持未知。不得将肯定意向改为下单，不得归因于转化率，不添加时限、已升级、已完成或送达日期。把建议明确写成下一步。',
+  pause:'保留未变项目。变更暂停意味着等待书面确认，不得恢复旧方案或假定新方案获批。',
+  measure:'原始数值和部位不要改动。先问是一个对象的多个测点还是多个对象，建议核对测量基准和复测。不要下加工结论、推定极值适用或擅算预留量。',
+  speed:'剔除一切关于速度、难易、效率或完成耗时的判断。若时长是素材时长，让时长只修饰视频或速览，写出可替换字幕并给编辑一句注意事项。',
+  service:'只准引用题面声明的服务名称，不加免费、上门、安装指导、资格或优先权。不同受众写不同利益点，不扩大服务范围。',
+  numbers:'不要补充任何题面未给的参数、指标、阈值和期限。需要数字时说明怎么取得，保留题给的原值和单位。',
+  cause:'把观察、尚不能下的结论和所需的可比证据分开。信息缺失本身不能证明原因，改为提出可验证问题。',
+  structure:'按原文要求和分段顺序分别交付。先后两部分要完整，字数和句数仅用于受限制的那一部分。禁止照抄系统标签。',
+  policy:'写一份可执行的建议草案，使用中性的动作词，不要加入本公司制度、主管审批、赔偿、删除记录或客户身份字段。保留要求的步骤数量和例外情况。',
+  placeholder:'用自然称呼或通用名词指代标识，不填具体人名、公司或编号。按要求分别写清内部行动和客户可见成稿。未经证实的处理动作只表达将来意向，不能声称已在系统执行。'
+ };
+ return Object.hasOwn(directions,issue)?directions[issue]:'';
 }

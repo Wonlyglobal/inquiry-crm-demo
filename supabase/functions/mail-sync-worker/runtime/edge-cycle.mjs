@@ -3,8 +3,15 @@ export function chooseEdgeMailboxes(connections,{now=Date.now(),skipConnectionId
   const shared=enabled.filter(row=>row.mailbox_kind==='shared_inquiry'&&row.id!==skipConnectionId);
   const personal=enabled.filter(row=>row.mailbox_kind==='personal'&&row.id!==skipConnectionId)
     .sort((a,b)=>String(a.id).localeCompare(String(b.id)));
-  const offset=personal.length?Math.floor(now/60_000)%personal.length:0;
+  // Avoid pairing the same neighbours after an interrupted three-minute lease.
+  const minute=Math.floor(now/60_000);
+  const size=personal.length;
+  const offset=size?minute%size:0;
   const rotated=personal.length?[...personal.slice(offset),...personal.slice(0,offset)]:[];
+  if(size>=6 && maxPersonal>=2){
+    const distance=1+(Math.floor(size/2)-1+Math.floor(minute/size))%(size-1);
+    rotated.splice(1,0,rotated.splice(distance,1)[0]);
+  }
   return [...shared,...rotated.slice(0,Math.max(0,maxPersonal))];
 }
 

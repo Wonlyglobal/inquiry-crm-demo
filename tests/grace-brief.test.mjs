@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {briefPlan,briefFacts,composeBrief,localCopy,simpleCopy} from '../supabase/functions/agent-conversation/grace-brief.mjs';
+import {suppliedPoster,briefPlan,briefFacts,composeBrief,localCopy,simpleCopy} from '../supabase/functions/agent-conversation/grace-brief.mjs';
 
 test('compose a reply in the requested language, never assert local approval',()=>{
  const plan=briefPlan('沙特的工程商关心钢质门的竞争力，请写一封英文邮件');
@@ -43,4 +43,20 @@ test('ordinary copy and explicit data requests have separate boundaries',()=>{
  assert.equal(localCopy('翻译成中文：Please confirm the door opening dimensions.'),'请确认门洞尺寸。');
  assert.match(localCopy('帮我翻译'),/原文/);
  assert.equal(localCopy('帮我翻译',true),'');
+});
+
+test('a poster with hands-on pairing keeps supplied dealer terms during a split edit',()=>{
+ const first=briefPlan('审查下面的英文招商海报，让客户记得住，直接交付英文。A dealer can sell security doors and smart locks together. Three suppliers, 4 plants.');
+ assert.equal(first.task,'poster');
+ const second=briefPlan('补充原文：Ask about dealer pricing and training. Local sales leads may be shared.',composeBrief(first).state);
+ const full=composeBrief(second);
+ assert.match(full.answer,/4 plants.*security door.*dealer pricing.*training.*leads when available/is);
+ assert.doesNotMatch(full.answer,/guaranteed|www\.|Three suppliers|Editorial/);
+ assert.doesNotMatch(full.state,/supplier|training\.|pricing/);
+ assert.match(composeBrief(briefPlan('只给完整英文成稿',full.state)).answer,/dealer pricing/);
+});
+test('requests for business records do not qualify as supplied poster copy',()=>{
+ assert.equal(suppliedPoster('查询客户资料，找出之前的智能锁海报并修改'),false);
+ assert.equal(suppliedPoster('核实智能锁证书并优化招商海报'),false);
+ assert.equal(suppliedPoster('检查英文海报里的客户吸引力。Try a smart lock.'),true);
 });

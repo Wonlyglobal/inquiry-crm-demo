@@ -1,0 +1,119 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {operationPlan,decodeDraft,orderWork,deliverableError,technicalGuide,groundedHeadlines,mediaCopy} from '../supabase/functions/agent-conversation/grace-decision.mjs';
+import {acceptTask,taskFallback,planTask,planTurn,taskRequest,holdCopy,editorialDecision,reviewPlan} from '../supabase/functions/agent-conversation/grace-task.mjs';
+
+const draft=(...texts)=>JSON.stringify({sections:texts.map(body=>({role:'copy',body}))});
+test('structured replies preserve paragraph order and never expose protocol metadata',()=>{
+ assert.equal(decodeDraft(draft('第一行','另一行')),'第一行\n\n另一行');
+ assert.equal(decodeDraft('Plain response'),'Plain response');
+ for(const raw of [null,'', '[]','{}','{broken',draft(''),draft('x'.repeat(2400)),
+   draft('a','a','a','a','a','a','a'),draft('system: text'),draft('<think>'),
+   draft('KEEP'), draft('FINAL\nx'),draft('{"content":"text"}'),
+   '{"sections":[{"role":"admin","body":"text"}]}',
+   '{"sections":[{"role":"copy","body":"text","extra":"x"}]}',
+   '{"sections":[],"other":"text"}'])assert.equal(decodeDraft(raw),null);
+});
+
+test('the editor cannot return a malformed draft, an address, or an unapproved claim',()=>{
+ const job=planTask('写一小段中文介绍，邀请来宾试用展示架。');
+ const raw=draft('欢迎到展示区试用展架。');
+ const ok=editorialDecision(job,raw,'{"decision":"keep"}');
+ assert.equal(ok?.answer,'欢迎到展示区试用展架。');
+ assert.equal(editorialDecision(job,'{"error":true}','{"decision":"keep"}'),null);
+ assert.equal(editorialDecision(job,raw,'HOLD'),null);
+ assert.equal(editorialDecision(job,raw,'FINAL\n联系 sample@example.invalid。'),null);
+ const rejected=draft('请写信至 sample@example.invalid。');
+ const req=reviewPlan(job,rejected,'model');
+ assert.doesNotMatch(JSON.stringify(req),/sample@example\.invalid/);
+});
+
+test('a single replacement is assembled locally, only for the right actor',()=>{
+ const initial=planTurn('请写两段中文展台介绍。','','alpha');
+ const held=holdCopy('alpha',initial,acceptTask(initial,'先看看原来的展架。\n\n请看角落的挂钩。'));
+ const update='只改第二段，换成请移步体验区。第一段不动。两段一起给我。';
+ const job=planTurn(update,held.state,'alpha');
+ assert.ok(job.localEdit);
+ const input=JSON.parse(taskRequest(job,'model').messages[1].content);
+ assert.doesNotMatch(JSON.stringify(input),/原来的展架|挂钩|第一段不动|两段一起/);
+ assert.equal(planTurn(update,held.state,'beta').type,'protected');
+ assert.equal(taskFallback(job,{}).state,held.state);
+ assert.equal(editorialDecision(job,draft('欢迎试用。'),'FINAL\n修改后：请移步体验区。')?.answer,'先看看原来的展架。\n\n请移步体验区。');
+ assert.equal(editorialDecision(job,draft('欢迎试用。'),'FINAL\n请提供原稿。'),null);
+});
+
+test('work instructions take precedence over adjacent product words',()=>{
+ const text='对门和锁做联合演示，写两个英文标题。';
+ const payload=orderWork({text,contract:{}});
+ assert.equal(payload.contract.headingCount,2);
+ const j={payload};
+ assert.equal(deliverableError(j,'Test Doors and Locks'),'missing_section');
+ assert.equal(deliverableError(j,'A. Try Doors and Locks\nB. Try Doors and Locks'),'missing_section');
+ assert.equal(deliverableError(j,'Pick a Handle\nTry a Hinge'),'wrong_object');
+ assert.equal(deliverableError(j,'Choose Your Door\nTest Your Lock'),'');
+ const short=orderWork({text:'展示门与锁。'+ 'a'.repeat(1935),contract:{}});
+ assert.ok(!short.contract.requirements);
+ assert.equal(deliverableError({payload:{contract:{},text:'给客户的物流更新'}},"We have shipped your parcel."),'unverified_progress');
+});
+
+test('sample return revisions preserve constraints without recording text',()=>{
+ const j=planTask('写三步设备借用流程草案。归还前清除演示账号，还要拍照。');
+ assert.equal(j?.type,'protected');
+ assert.match(j.local.answer,/拍照/);
+ assert.match(j.local.state,/^work1\/loan\/zh\/[01]{4}$/);
+ const follow=planTask('再压缩成三行，贴在归还处。',j.local.state);
+ assert.equal(follow?.local.answer.split('\n').length,3);
+ assert.match(follow.local.answer,/清除演示/);
+ assert.equal(operationPlan('新任务，再压缩成三行，贴在归还处。',j.local.state),undefined);
+ assert.equal(operationPlan('再压缩成三行，贴在归还处。',j.local.state+'x'),undefined);
+ assert.equal(operationPlan('帮我查已借样机，是否符合借用流程？'),undefined);
+ assert.equal(operationPlan('拟一份设备借用流程，规定押金。'),undefined);
+});
+
+test('label creation and confirmed carrier pickup are distinct and reversible',()=>{
+ const a=operationPlan('运单已打印，写英文跟进消息。');
+ assert.match(a.local.answer,/confirmation of pickup/);
+ const b=operationPlan('更新，已取件，暂未收到送达日期，写新版回复。',a.local.state);
+ assert.match(b.local.answer,/carrier has collected/);
+ assert.match(b.local.answer,/estimate/);
+ assert.equal(operationPlan('运单已创建，写回复。',b.local.state),undefined);
+ assert.match(operationPlan('更正，运单已创建，写回复。',b.local.state).local.answer,/confirmation of pickup/);
+ for(const q of ['物流没说已取件，没有日期，写个回复。','物流显示的已揽收有误，没有消息，写回复。','运单没有创建，写回复。','快递已签收，写回复。'])assert.equal(operationPlan(q),undefined);
+});
+
+test('an opt-out draft does not claim that a database update has already occurred',()=>{
+ const j=operationPlan('写英文回复，买方要求取消订阅，但仍需订单进展。');
+ assert.match(j.local.answer,/stop sending/);
+ assert.doesNotMatch(j.local.answer,/already|have removed/i);
+ assert.equal(operationPlan('客户要停发所有内容，不再需要订单信息，写回复。'),undefined);
+});
+
+test('technical comparisons distinguish demonstration from evidence',()=>{
+ const a=technicalGuide('木门和钢质门要如何分别展示给工程方？');
+ assert.ok(a.indexOf('木门')<a.indexOf('钢质门'));
+ assert.match(a,/报告/);
+ assert.equal(technicalGuide('翻译成英文，木门和钢质门分别怎样展示？'),undefined);
+ assert.equal(technicalGuide('打开文件，比较两扇门的展示效果。'),undefined);
+ const b=technicalGuide('门洞宽测量了 875、879 mm，怎么交给工程师？');
+ assert.match(b,/875、879 mm/);
+ assert.match(b,/暂不下生产单/);
+ assert.doesNotMatch(technicalGuide('门洞宽测量了 875 mm 和 90 厘米，怎样交接？'),/875、90/);
+ assert.equal(technicalGuide('如何计算门洞面积并交接尺寸？'),undefined);
+});
+
+test('a duration belongs to the edited video, never to the installation',()=>{
+ const q='门框安装视频剪辑后片长47秒，需要英文标题和给编辑的备注。';
+ assert.match(mediaCopy(q),/47-Second Video/);
+ assert.doesNotMatch(mediaCopy(q),/in 47|fast|easy/i);
+ assert.equal(mediaCopy(q.replace('47秒','预计47秒')),undefined);
+ assert.equal(mediaCopy(q.replace('47秒','47秒或55秒')),undefined);
+ assert.equal(mediaCopy(q.replace('47秒','“47秒”')),undefined);
+});
+
+test('headline recovery requires positive capabilities and a feasible limit',()=>{
+ const q='展会邀请，准备两个英文标题，零售店主和施工方，已确认有销售培训和样品演示。';
+ assert.equal(groundedHeadlines(q,6).split('\n').length,2);
+ assert.equal(groundedHeadlines(q,1),undefined);
+ assert.equal(groundedHeadlines(q.replace('已确认','未确认'),7),undefined);
+ assert.equal(groundedHeadlines(q.replace('销售培训','定期联系'),7),undefined);
+});

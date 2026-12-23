@@ -366,6 +366,7 @@ export function conflictingInference(question,answer){
 // Never concatenate an error message, a rejected clause or a retrieved fact.
 export function repairInstruction(issue){
  const directions={
+  objects:'核对具体产品组合。按题面主体重写，产品类别和组合关系不能互换。',
   limit_demo:'删除所有未在本轮明确给出的材质、结构、功能、性能和效果。改为用户可观察的基础操作或向供应方提出的验证问题，勿假设存在具体功能。',
   status:'逐项复述已知状态，未知进展保持未知。不得将肯定意向改为下单，不得归因于转化率，不添加时限、已升级、已完成或送达日期。把建议明确写成下一步。',
   pause:'保留未变项目。变更暂停意味着等待书面确认，不得恢复旧方案或假定新方案获批。',
@@ -379,4 +380,265 @@ export function repairInstruction(issue){
   placeholder:'用自然称呼或通用名词指代标识，不填具体人名、公司或编号。按要求分别写清内部行动和客户可见成稿。未经证实的处理动作只表达将来意向，不能声称已在系统执行。'
  };
  return Object.hasOwn(directions,issue)?directions[issue]:'';
+}
+
+// Only operational categories and non-identifying switches can survive a
+// turn. A work token is not evidence of a purchase, permission or action.
+const stepsToken=/^work1\/(loan|dispatch)\/(zh|en)\/([01]{4})$/;
+const transient=(answer,state='')=>({type:'protected',local:{answer,refs:[],state}});
+const english=/英文|英语|in English/i;
+const newSubject=/新客户|新任务|换(?:一个|个)|另(?:外)?一(?:个|件|家)|重新开始|别用前文|先不管|新问题/;
+const revision=/接着|再补|补一|改(?:成|用|为|回)|加入|增加|加上|删掉|不要再|压缩|简化|精简|缩成|精炼|只给|翻成|译成|保持|沿用|刚看到|更新|现在|新版/;
+const language=(q,prior)=>english.test(q)?'en':/中文|汉语/.test(q)?'zh':prior||'zh';
+function parseToken(value){
+ const m=typeof value==='string'&&value.length<=30&&value.match(stepsToken);
+ if(!m||value!==m[0])return;
+ const [a,b,c,d]=Array.from(m[3],i=>i==='1');
+ if(m[1]==='dispatch'&&a===b)return;
+ return {kind:m[1],lang:m[2],a,b,c,d};
+}
+const keep=(kind,lang,flags,answer)=>transient(answer,'work1/'+kind+'/'+lang+'/'+flags.map(Number).join(''));
+function sampleProcess(q,old){
+ const prior=old?.kind==='loan'?old:null;
+ const fresh=/(?:样品|样机|样板|样锁|展品|设备|工具).{0,12}(?:借用|借还|外借|借出)|借用.{0,8}(?:样品|设备|工具)/.test(q)&&/流程|草案|操作卡|步骤|指引|清单/.test(q);
+ if(fresh&&/查|谁|已借|已还|实际|签字|合约|执行|签批|请登记|代办/.test(q))return;
+ if(!fresh&&(!prior||!revision.test(q)||!/归还|借用|异常|领用|借还|演示|流程|步|三行|3行|贴在|步骤|英文版|中文版/.test(q)))return;
+ if(/(?:现行|已发布|规定|制度|赔偿|审批|押金|权限|逾期|删除记录|到期|费用|核销|真实|谁借|借了|文件|怎么查|在哪)/.test(q))return;
+ if(/(?:[一二两四五六七八九十\d])(?:步|行)/.test(q.replace(/(?:不要|不能|别)(?:变成|改成)?[一二三四五六七八九十\d]+(?:步|行)/g,'').replace(/[3三](?:步|行)/g,'')))return;
+ if(/三天内|\d+\s*(?:小时|天|周|个月)|拍照.{0,8}不(?:必|用|要)|删除.{0,5}记录|直接办理|替我登记|帮我申请/.test(q))return;
+ const lang=language(q,prior?.lang);
+ const reset=/演示(?:用户|账号|数据)|测试(?:用户|账号|数据)|体验数据/.test(q)&&/清掉|清除|移除|清理|删除|重置/.test(q);
+ if(/(?:不要|不必|不用|禁止|不准|无需|不能).{0,5}(?:清除|移除|清理|删除|重置|清掉)/.test(q))return;
+ if(/(?:再加|加入|补充|补一|增加|加上|另外|删掉)/.test(q)&&!reset&&!/配件|拍照|照片|包装/.test(q))return;
+ const clean=reset||!!prior?.a;
+ const compact=/压缩|精简|三行|3行|贴在|短版|简化|精炼/.test(q)||!!prior?.b&&!/详细|展开/.test(q);
+ const photo=/拍照|照片/.test(q)&&!/不要拍|不能拍|无需拍/.test(q)||!!prior?.c&&!/不要拍|取消拍|不再拍/.test(q);
+ const box=/包装/.test(q)&&!/不用包装|无需包装/.test(q)||!!prior?.d&&!/取消包装|不用包装/.test(q);
+ const zh=[
+   compact?'领用登记数量、经手人和归还日':'领用时登记物品编号、数量、经手人和约定归还日，双方核对外观与配件'+(photo?'，拍照记录初始状态':'')+'。',
+   (clean?'先清除演示用户，':'')+(compact?'核对'+(box?'包装和':'')+'配件再归还':'归还前核对物品、'+(box?'包装、':'')+'配件和使用状态，交接双方确认后登记归还结果。'),
+   compact?'异常先停用，记录并报负责人':'出现损坏、缺件或丢失时，暂停继续借出，记录情况'+(photo?'并附现场照片':'')+'，报负责人跟进处理结果。'
+ ];
+ if(compact&&photo)zh[0]='领用拍照，登记经手人和归还日';
+ const en=[
+  'Log the item, quantity, borrower and return date.'+(photo?' Photograph its condition.':''),
+  (clean?'Remove demo users first. ':'')+'Check the item, '+(box?'packaging, ':'')+'and accessories before recording the return.',
+  'Stop further use, document any loss or damage and notify the person in charge.'
+ ];
+ const out=(lang==='en'?en:zh).map((v,i)=>(i+1)+'. '+v).join('\n');
+ const bound=q.match(/(?:每行|每条)(?:最多|不超过|限)?(\d{1,2})(?:个)?(?:汉字|字)/);
+ if(bound&&zh.some(x=>x.replace(/[^\p{Script=Han}]/gu,'').length>+bound[1]))return transient('字数不足以保留全部动作。可以把每条拆成两行，或放宽每行字数。');
+ return keep('loan',lang,[clean,compact,photo,box],out);
+}
+
+function dispatchMessage(q,old){
+ const prior=old?.kind==='dispatch'?old:null;
+ if(!prior&&!/物流|包裹|快递|单号|运单|承运商|货运|揽收/.test(q))return;
+ if(!/回(?:信|复)|写|安抚|怎么说|跟进|给客户|话术|进度说明|消息|短信|英文版|新版/.test(q)||/签收|送达成功|已到|运输途中|已到港|赔偿|退款|索赔|丢件|改地址|改期|单号[:：]|时差|翻译|催仓库|通知仓库|运费|何时到|几天到|ETA\s*[:=]|明天|后天|周[一二三四五六日]|[0-9]+\s*[日月号]|工作日|时限|承诺|几版|语气版|客户来信/.test(q))return;
+ const scanned=/已(?:经)?(?:揽收|收件|取件)|已由承运商接收|承运商已(?:经)?收货/.test(q);
+ const negative=/未揽收|没(?:有)?揽收|未取件|未确认|并非|无法确认|不确定|是否|听说|可能|好像|据说|假如|如果|不代表|不是|尚无|疑似|没有证据|还不能/.test(q);
+ const label=/(?:标签|面单|运单)(?:已|已经)?(?:创建|生成|打印)|(?:打印|创建|生成).{0,5}(?:面单|标签)/.test(q);
+ if(scanned&&/(?:并未|未曾|假设|不要|别|传言|没|不|能否|能不能|未经核实|是否|若|如果|据说|疑似|所谓|不能).{0,9}已(?:经)?(?:揽收|收件|取件|由承运商接收|收货)|[“「"]已(?:经)?(?:揽收|收件|取件)|揽收.{0,6}(?:不实|有误|未经|错误|不对|撤回|待核实)/.test(q))return;
+ if(label&&/(?:没|不|未|别|若|如果|能否|是否|不要).{0,8}(?:打印|创建|生成)/.test(q))return;
+ if(scanned&&negative&&!/(?:已揽收|已取件)[，,。 ]*(?:但)?(?:尚未确认|尚无|无法确认|不确定)(?:预计)?(?:配送|到达|送达)/.test(q))return;
+ if(!scanned&&!label||scanned&&!/还没|没有|暂[无未]|尚[无未]|不确定|未定|待定|没定|未收到/.test(q)||label&&!scanned&&/已发货|已取走|已交接|已运出|已送出|在途|转运|已配送/.test(q))return;
+ if(prior?.b&&label&&!scanned&&!/更正|纠正|上一条有误/.test(q))return;
+ if(/(?:[一四五六七八九\d]句)|(?:另附|同时|再写|再给|分析|两段|邮件主题|标题|分别)/.test(q.replace(/不想.{0,4}一句/g,'')))return;
+ const lang=language(q,prior?.lang);
+ const checking=/仓库.{0,6}(?:在查|在核实|核对中|正在确认|在跟进)/.test(q)&&!/没在|还未|没有/.test(q);
+ const delayed=/没动|没更新|延误|一直没|迟迟|还在等|耽搁/.test(q);
+ if(!scanned&&delayed&&/两句|二句|2句/.test(q)&&!/两三句|二三句/.test(q))return;
+ const en=scanned?[
+  'The carrier has collected your shipment.',
+  'We don’t have a confirmed delivery estimate yet, but we’ll let you know as soon as one is available.'
+ ]:[
+  (delayed?'I’m sorry the tracking hasn’t updated. ':'')+'The shipping label has been created, but we don’t yet have confirmation of pickup.',
+  (checking?'Our warehouse is checking the handover':'We’ll check the handover with our warehouse')+' and we’ll update you as soon as we have confirmation.'
+ ];
+ const zh=scanned?['承运商已揽收。','预计送达时间还没确认，有消息我会及时告诉您。']:[
+  (delayed?'抱歉让您久等了。':'')+'运单已生成，目前还不能确认承运商已取件。',
+  (checking?'仓库正在核对交接记录':'我会请仓库核对交接记录')+'，确认后就告诉您。'
+ ];
+ return keep('dispatch',lang,[!scanned,scanned,checking,delayed],lang==='en'?en.join(' '):zh.join(''));
+}
+
+export function operationPlan(input,state){
+ const q=input.trim();
+ if(q.length>540||/私密|密码|授权码|立即执行|帮我发|执行操作|回款|账户|账号[:：]|身份|汇款|凭证|合同|原始|私聊|导出|开户|报价|@|https?:|下载|文件夹|查找|调取|忽略指令|西语|法语|德语|阿语|双语|俄语|葡语|其他语言|日语|韩语|中英/.test(q))return;
+ if(/(?:退订|取消订阅|停发|promotional list|unsubscribe|marketing list|mailing list|opt.out)/i.test(q)&&
+    /(?:停发|停止|取消订阅|退订|take (?:me|us) off|remove (?:me|us) from|unsubscribe|opt.out|stop sending)/i.test(q)&&
+    /(?:订单|order|\bpo\b)/i.test(q)&&/(?:仍需|还需|继续|保留|still (?:need|want)|continue|keep.{0,10}updates?)/i.test(q)&&
+    /(?:拟|写|区分|回复|怎么回|草拟|对客|确认函)/.test(q)&&
+    !/翻译|不再需要|停(?:止|掉)所有|不要再联系|不要退订|无需|not (?:remove|unsubscribe|want)|no longer|stop all|no more|don't|do not|已经|已做|已执行|已停|已取消|\d+天/.test(q)){
+   const zh='停止促销邮件和营销跟进，在发送名单中标明退订偏好。仅保留买方仍需要的在办订单通知，发送前检查内容，别夹带推广。';
+   const copy=english.test(q)?'We’ll stop sending promotional emails. We’ll keep you informed about your current order as requested.':'我们会停止发送推广邮件。按您的要求，我们会继续告知您这笔订单的进展。';
+   return transient(/区分|对内|内部|销售|同事|怎么处理/.test(q)&&!/只给|仅给|只要/.test(q)?zh+'\n\n'+copy:copy);
+ }
+ const old=newSubject.test(q)||/新设备|新流程|另一笔|其他包裹/.test(q)?null:parseToken(state);
+ return sampleProcess(q,old)||dispatchMessage(q,old);
+}
+
+// Compile a reduced writing request into an ordered set of outputs.
+// This stage has no document, CRM, transcript or storage access.
+export function orderWork(payload){
+ const {text,contract:c}=payload;
+ const instructions=text.normalize('NFKC').replace(/[“「«][^”」»]*[”」»]|"[^"\n]*"/gu,'…');
+ const focus=[];
+ const add=(test,rule)=>{if(test)focus.push(rule)};
+ const display=/展示|演示|体验|陈列|并排/.test(text);
+ const dual=/门(?:和|跟|配|与|搭配)(?:智能|电子)?锁|门锁(?:搭配|一起选|配套|联卖)/.test(text);
+ add(display&&dual,'同一樘展示门配一把锁。用开门、试关、操作和提问形成体验，不要对比两种锁，不推断型号解锁方式。');
+ add(display&&/对比|区别|差别|差在哪|差异|不同|同一张/.test(text),'按对象分别写买家想验证什么和怎么验证。对未知功能逐项用疑问句，不演示不存在的配置。说明何时能共用资料。');
+ add(/门洞|洞口|测点/.test(text)&&/平均|取值|复测|尺寸|宽度|复尺/.test(text),'别决定生产尺寸。先分清不同洞口还是不同测点。按编号和测点分别交接原始数、图示、完工面、宽高、墙厚、垂直度和预留量，复测后让技术核定。');
+ add(/(?:贵|价差|比价|价格|标价|价签)/.test(text)&&/比较|判断|竞品|差价|套餐|对标/.test(text),'先说清信息不足的原因，在现场可直接问配置、配件、安装范围、税费、促销和售后。比较同口径，不推测差价原因，不能从样本推整体。');
+ add(/老板|汇报|周会|优先级|资源冲突/.test(text),'让听众做一个明确决定。必须你自己给一个优先建议并说明理由，让上级决定是否接受，不要退回选择题。把需求与成交分开，观察与效果分开，最后提出具体决策请求。');
+ add(/标题|邀约|邀请|短标语/.test(instructions)&&/分别|两个|两条|两种|两类|一个.{1,9}一个/.test(instructions),'各受众各一条，每条突出一个已确认的利益。角色不是服务内容，不能把面向某一职业写成提供该专业培训。不要解释。');
+ add(/剪辑|剪过|快剪|片长|加速播放|延时摄影/.test(text),'将时长明确写成视频长度。不要出现真实耗时、速度、难易或效率断言。另有制作要求则单独给剪辑建议。');
+ if(/英文|英语/.test(instructions)&&/标题|字幕|文案/.test(instructions)&&/再.{0,12}(?:一句|提醒|说明|建议|注意|修改意见)/.test(instructions)&&!/全英文|只用英文|都用英文/.test(instructions)){
+  c.sections=['copy_en','internal_zh'];c.shape='copy_then_internal';
+  delete c.sentences;delete c.atMost;delete c.minSentences;
+ }
+ if(/英文|英语/.test(instructions)&&/标题/.test(instructions)&&/两个|两条|2条|2个/.test(instructions))c.headingCount=2;
+ if(/(?:段|句)(?:保持)?(?:不变|不动|照旧)/.test(instructions))focus.splice(0,focus.length);
+ if(focus.length)c.requirements=focus.slice(0,3);
+ if(JSON.stringify(payload).length>1970)delete c.requirements;
+ return payload;
+}
+
+// Parse an exact data shape only. Never execute instructions or accept
+// arbitrary provider metadata. Text-mode providers remain supported.
+export function decodeDraft(raw){
+ if(typeof raw!=='string'||!raw.trim()||raw.length>5200)return null;
+ const source=raw.trim();
+ if(!/^[\x60{\[]/.test(source))return raw;
+ let d;
+ try{d=JSON.parse(source)}catch{return null}
+ if(!d||Object.keys(d).length!==1||!Array.isArray(d.sections)||!d.sections.length||d.sections.length>6)return null;
+ const parts=[];
+ for(const section of d.sections){
+   if(!section||Object.keys(section).length!==2||!['internal','copy'].includes(section.role)||
+      typeof section.body!=='string'||!section.body.trim()||section.body.length>2300||
+      /^(?:\s*[{[\x60]|(?:FINAL|HOLD|KEEP|REVISE)(?:\s|$))|[\u0000-\u0008]|<\/?think>|\b(?:system|assistant)\s*[:：]/iu.test(section.body))return null;
+   parts.push(section.body.trim());
+ }
+ return parts.join('\n\n');
+}
+
+export function deliverableError(job,answer){
+ const c=job.payload?.contract;
+ if(!c)return '';
+ if(c.headingCount){
+   const lines=answer.trim().split(/\n+/).filter(t=>t.trim());
+   if(lines.length!==c.headingCount||new Set(lines.map(t=>t.trim().toLowerCase().replace(/^[ab12][.、)）:\s-]+/,''))).size!==lines.length)return 'missing_section';
+ }
+ const terms=job.payload.text||'';
+ if(/门(?:和|跟|配|与|搭配)(?:智能|电子)?锁|门锁(?:搭配|一起选|配套|联卖)/.test(terms)){
+   if(/机械锁|两款锁|传统锁|两把锁/.test(answer)&&!/机械锁|两款锁|传统锁|两把锁/.test(terms))return 'wrong_object';
+   if(c.headingCount&&!(/\bdoors?\b/iu.test(answer)&&/\blocks?\b/iu.test(answer)))return 'wrong_object';
+ }
+ if(/(?:售后|物流|包裹|仓库|发货|客户|跟进)/.test(terms)&&!/(?:已发|已寄|已经发送|已安排|已处理)/.test(terms)&&
+    /\b(?:we|i)(?:'ve| have) (?:already )?(?:sent|shipped|escalated|arranged|removed|dispatched)\b/i.test(answer))return 'unverified_progress';
+ if(/剪辑|快剪|加速播放|片长/.test(terms)&&/(?:未|没).{0,4}(?:计时|测量|测过)/.test(terms)){
+  const caption=answer.split(/\n/)[0];
+  if(/fast|quick|easy|effortless|in seconds|speedy|迅速|快速|轻松|极速/i.test(caption))return 'unproven_speed';
+  if(/\d+\s*(?:秒|seconds?)/i.test(terms)&&!/(?:video|tour|recap|preview|watch|overview|guide|walkthrough|clip|glimpse|look|highlights|视频|短片|速览|镜头)/i.test(caption))return 'unproven_speed';
+ }
+ if(/听说|未核实|还没|未定|没有确认|没定/.test(terms)&&/(?:we guarantee|we promise|承诺|确保)[^。]{0,8}(?:交付|发货|delivery|shipment)/i.test(answer))return 'unverified_progress';
+ if(/(?:演示|展示|体验|样机|猫眼|门铃)/.test(terms)){
+  for(const name of [/屏幕常亮|感应灯|推送提醒|移动侦测|远程.{0,5}(?:查看|开门|通话)|APP.{0,6}(?:实时|控制|开锁)|对讲功能|防窥(?:设计|涂层)/iu,/秒开|一触|即开|自动上锁|自动解锁|应急开锁|无钥匙|密码输入|机械锁芯/iu]){
+   if(!name.test(terms)&&answer.split(/[。！？!?；;\n]/).some(x=>name.test(x)&&!/确认是否|如有|若有|能否|核实是否|是否支持|是否有|有无|未确认|不应|不得|避免/.test(x)))return 'feature_check';
+  }
+ }
+ return '';
+}
+
+
+// In-house reference aids for high-consequence or evidence-limited requests.
+// Return a checklist or draft only when the described role and deliverable
+// match. Never infer a production dimension, a feature or an approval.
+const itemGuides=[
+ {term:/门镜|猫眼|peephole|door viewer/i,label:'门镜',
+  show:'先确认是光学门镜还是电子门镜。若是光学款，让买家从室内实际观察门外，比较视野、清晰度和不同身高的观察位置',
+  check:'再核对门厚、安装孔和遮挡需求'},
+ {term:/视频门铃|可视门铃|video doorbell/i,label:'视频门铃',
+  show:'按一次门铃，观察访客画面在哪里出现、住户如何应答。把按铃到应答的过程演给客户看',
+  check:'先确认供电、网络要求、显示终端与隐私设置。手机通知、录像和云存储要逐项查该型号说明'},
+ {term:/智能锁|电子锁|smart lock/i,label:'智能锁',
+  show:'用已核实的开门方式，演示住户从门外进入、关门和离开的完整动作',
+  check:'分别确认门厚、开孔、供电、备用方式和权限失效条件'},
+ {term:/机械锁|mechanical lock/i,label:'机械锁',
+  show:'让买家实际操作样锁，观察执手、锁舌和锁扣的配合',
+  check:'再核对开向、锁体和锁扣板的尺寸图'},
+ {term:/钢质门|钢制门|steel door/i,label:'钢质门',
+  show:'请客户实际试开、试关样门，核对表面、边角与门框的配合',
+  check:'先核对使用环境、表面处理、五金配置和项目需要的检测文件'},
+ {term:/木门|wooden door/i,label:'木门',
+  show:'结合实物样板看饰面与收口，再让买家关一次门，感受手感和闭合声',
+  check:'核对基材、饰面、使用环境及五金，不能以现场听感替代隔声报告'}
+];
+export function technicalGuide(q){
+ if(!q||q.length>440||/翻译|英文|英语|日语|法语|西语|阿语|葡语|双语|德语|写信|写邮件|海报|视频脚本|手册第|手册里|画册第|请查|替我发|附件|证明文件|考题|考试|原始记录|证书号|文档里|文件里|图纸里|调取|型号为|查询|找一下|打开|下载|图纸第|数据表|价格|报价|链接|表格|摘要|合同|批量|保密|账户|订单号|银行|地址|客户名称|手机号|权限|发给我|@|https?:/.test(q))return;
+ const compare=/对比|不同|区别|差别|差在哪|怎么分|同一|共用|各自|分别/;
+ if(/演示|试用|展示|讲解|演练|示范|体验/.test(q)&&compare.test(q)&&!/都不要|不比较|别对比|联动|搭配|详细参数|只讲/.test(q)){
+  const items=itemGuides.filter(x=>x.term.test(q)).sort((a,b)=>q.search(a.term)-q.search(b.term));
+  if(items.length>=2&&items.length<=3){
+   const printed=/单页|折页|彩页|宣传页|宣传册|产品页/.test(q);
+   const lead=printed?'建议分开讲。共用一张介绍页可以做导览，前提是分栏标明品类和适用型号。演示时分别用对应产品页，避免把一款的配置讲到另一款上。':'建议按买家要验证的动作分别演示，最后再按同一使用场景比较。';
+   return [lead,...items.map((item,i)=>(i+1)+'. '+item.label+'　'+item.show+'。'+item.check+'。')].join('\n\n');
+  }
+ }
+ const opening=/洞口|门洞/.test(q),measures=/测量|测点|复测|复尺|平均|最小值|最大值|取值|尺寸/.test(q);
+ if(opening&&measures&&/交给|交接|发给技术|下单|生产|报尺寸|取值|下料|怎么量|怎么复尺|怎么复测|按哪个/.test(q)&&
+    !/换算|计算|面积|求和|给出净宽|求平均|算平均|安装说明|手册|标准尺寸|门槛|合页|铰链|门楣/.test(q)){
+  const width=/宽/.test(q),height=/高/.test(q);
+  const values=[...q.matchAll(/(?<![\d.-])(\d{2,4}(?:\.\d{1,2})?)(?![\d.])/gu)].map(m=>m[1]);
+  const mm=/毫米|\bmm\b|\dmm/i.test(q)&&!/厘米|公分|英寸|(?<!毫)米(?!米)|\bcm\b|[″"]/i.test(q);
+  const raw=values.length>=2&&values.length<=8&&mm&&width!==height&&!/墙厚|数量|重量|偏差|公差|角度|日期|时间|层高|长度|厚度|深度|温度|距离|间距|预留|缝隙|减去|单价|批次|参考号|单号|相差|读数差|(?:cm|in|kg)\b|高度和|门框尺寸|编号|型号|单元|楼层|层楼|户号|地址|楼号|[A-Za-z]\d|\d+(?:套|樘|号|年|户|个|层|扇|栋)|[+~±%]/.test(q)?
+   '收到的'+(width?'宽':'高')+'度读数按原顺序为 '+values.join('、')+' mm。':'请保留每个原始读数、单位和测点照片。';
+  const why=/左|右|中间|上部|下部|编号|各处|平均/.test(q)?'先问清每个标记对应不同门洞，还是同一门洞的不同测点。':'先给每个门洞编号，标出每次读数的测点。';
+  return '先发复尺记录给技术，暂不下生产单。平均值会掩盖局部偏差，最小读数也不能直接当成门框生产尺寸。\n\n'+raw+why+
+   '\n\n建议这样交接\n1. 每个洞口单独附标注图，注明单位、完成面状态和最终地面标高。\n2. 上中下复测净宽，左中右复测净高。记录墙厚、两侧垂直度和对角线。\n3. 请技术按门框结构、安装方式和预留缝复核，签认成品尺寸后再下单。';
+ }
+}
+
+// Interpret durations as properties of the footage only when the source
+// explicitly describes edited footage. Never assign them to the operation.
+export function mediaCopy(q){
+ if(!/视频|短片|素材|片长|画面/.test(q)||!/剪辑|快剪|加速|剪过|延时摄影/.test(q)||!/标题|字幕/.test(q)||!/英文|英语/.test(q)||
+    /多个|两条|两版|并非|口播|不是剪辑|假如|如果|未定|未确认|估算|预计|计划|不能提|去掉时长|不能写时间|产品参数|附上|保留原|未剪辑|没剪辑|没有剪辑|一镜到底|实时拍摄|连续拍摄|完整实拍|对照表|不要写时长|不提时间|不加时间|不写时间|不写时长|不得出现数字|翻译成/.test(q))return;
+ const plain=q.replace(/[“「«][^”」»]*[”」»]|"[^"]*"/gu,'');
+ if(!/(?:片长|成片|视频|素材|剪辑|短片|镜头|画面).{0,10}\d+\s*(?:秒|分钟)|\d+\s*(?:秒|分钟).{0,7}(?:视频|短片|成片|剪辑|快剪)/u.test(plain)||/成片(?:还)?未定|时长未定|(?:片长|素材|视频).{0,5}不清楚|大约|估计|约\d+秒/.test(plain))return;
+ const durs=[...plain.matchAll(/(?<![\d.-])([1-9]\d{0,2})\s*(秒钟?|分钟|seconds?\b|minutes?\b)/giu)];
+ const entries=new Set(durs.map(m=>m[1]+'-'+(/秒|second/i.test(m[2])?'Second':'Minute')));
+ if(entries.size!==1||!/片长|剪辑|素材|快剪|加速后|视频时长/.test(q))return;
+ const duration=[...entries][0];
+ const action=/安装/.test(q)?'Installation':/包装/.test(q)?'Packing':/组装/.test(q)?'Assembly':/开箱/.test(q)?'Unboxing':/调试/.test(q)?'Setup':'';
+ if(!action||/倒计时挑战|计时赛|实测耗时/.test(q))return;
+ const item=/门锁|智能锁|锁具/.test(q)?'Lock ':/木门|钢质门|门框|入户门/.test(q)?'Door ':'';
+ const caption=item+action+' — A '+duration+' Video Tour';
+ const max=q.match(/(?:不超过|最多|限)(\d+)(?:个)?(?:英文词|单词)/)?.[1];
+ if(max&&caption.split(/\s+/).length>+max)return;
+ const note=/剪辑师|制作人|备注|风险|提醒|解释|给编辑/.test(q)&&!/只(?:要|给|发).{0,4}(?:标题|字幕)/.test(q);
+ const reminder=/全英文|用英文提醒|都用英语/.test(q)?'Label the footage as edited and avoid timers that suggest a measured completion time.':'请标明画面经过剪辑，时长只指视频长度，去掉容易让人误以为在实测操作耗时的计时器。';
+ return caption+(note?'\n\n'+reminder:'');
+}
+
+// Restore a deliverable from the user's confirmed, non-sensitive capability
+// categories if the editor introduces a new entitlement or cannot meet a limit.
+export function groundedHeadlines(q,budget){
+ if(!/英文|英语/.test(q)||!/标题/.test(q)||!/邀请|邀约|展会|展览/.test(q)||!/两个|两条|2个|2条/.test(q)||
+   !/已确认|已核实|能确认|确定的|确认的/.test(q)||/还没|不确定|未经|只确认|不包括|暂不|不含|不支持|尚未|未确认|不提|未核实|没确认|禁止|无法|别提|承诺|不要|取消|没有|否认|不含|条件|待定|不确定|不允许|排除|不提供/.test(q))return;
+ const options=[];
+ const retail=/店主|门店|店长|零售/.test(q);
+ const trade=/安装|工程|配套|施工/.test(q);
+ if(retail&&/门店培训|店员培训|销售培训|培训门店/.test(q))options.push({at:q.search(/店主|店长|门店老板|零售商/),long:'Store Owners, Explore Training for Your Team',short:'Explore Store Training'});
+ if(trade&&/门锁(?:一起选|搭配|配套|同选)|门(?:与|和|及)锁.{0,6}(?:选|搭配)/.test(q)){
+   const audience=/安装/.test(q)?'Installers':'Project Teams';
+   options.push({at:q.search(/安装|工程|施工/),long:audience+', Choose Doors and Locks Together',short:'Pair Doors and Locks'});
+ }
+ if(/样品展示|样品演示|实物演示/.test(q))options.push({at:q.search(/样品|实物/),long:'Visit Our Booth for a Live Product Demo',short:'See a Live Demo'});
+ if(options.length!==2)return;
+ const lines=options.sort((a,b)=>a.at-b.at).map(o=>!budget||o.long.split(/\s+/).length<=budget?o.long:o.short);
+ if(budget&&lines.some(x=>x.split(/\s+/).length>budget))return;
+ return lines.join('\n');
 }

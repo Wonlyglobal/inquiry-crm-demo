@@ -67,7 +67,9 @@ export function scopeLimits(text,contract){
  const also=/(?:另外|并且|然后|再|以及|同时|还要|并|加上|另给|附上|和)(?:给|写|补|提|问|请|列|拟|翻|解释|判断|说明|提供|指出|标|改|分析|向|对|用|做|[一二两三四五六七八九1-9]个|[一二两三四五六七八九1-9]项)/u;
  const parts=/(?:清单|卡片|脚本|提纲|大纲|每步|每段|每项|每个|各一|标题|落款|前言|结尾|附加|开头|展板|问卷|表单|填空|海报)/u;
  const prefix=/(?:加|附|带|配|补|含|放|送|留)(?:上|带|有)?一句/u;
- if(!also.test(rest)&&!(parts.test(text)&&prefix.test(text)&&!/(?:只|最多|不超过|仅|限)(?:用|要|需|给|写)?一句/.test(text)))return;
+ const first=text.slice(0,text.search(number));
+ const combined=/(?:为什么|哪里|哪些|有何|问题|判断|分析|指出|误解|歧义|解释|风险|说明).{0,45}(?:[?？。；，,]|再|然后|并且|并|另).{0,10}(?:给|换|写|改|译|拟|补|加|用)/u.test(first);
+ if(!combined&&!also.test(rest)&&!(parts.test(text)&&prefix.test(text)&&!/(?:只|最多|不超过|仅|限)(?:用|要|需|给|写)?一句/.test(text)))return;
  delete contract.sentences;
  delete contract.atMost;
 }

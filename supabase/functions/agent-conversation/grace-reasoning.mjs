@@ -1,3 +1,4 @@
+import {requestsFor,measureHints} from './grace-memory.mjs';
 import {objectiveLabel} from './grace-context.mjs';
 // Domain state is interpreted only on the service. It is not model memory.
 // Facts, citations, asset IDs, user text and previous replies never enter it.
@@ -504,10 +505,11 @@ export function exercise(job){
  if(job.needsEvidence)c.localEvidence=true;
  // Only a revision benefits from prior role or task hints. Let both
  // passes determine the goal of a new task from the redacted message.
- const out={text,intent:revision?intent:'infer',language:revision?language:'infer',audience:revision?audience:'infer',contract:c};
+ const out={...measureHints(job),text,intent:revision?intent:'infer',language:revision?language:'infer',audience:revision?audience:'infer',contract:c};
  if(wordLimit)out.wordLimit=wordLimit;
  if(revision){
    out.revision=true;
+   if(job.memory?.length)out.priorTopics=job.memory;
    const goal=objectiveLabel(job.draft?.goal);
    if(goal)out.objective=goal;
    for(const name of ['topic','market','setting','channel','context']){
@@ -557,7 +559,7 @@ export function bindEvidence(job,answer,rows){
  const subject=focusFor(job,answer);
  if(!subject)return answer;
  const en=job.draft.lang==='en';
- const {lines,refs}=supportedLines(subject,evidenceFor(rows),en);
+ const {lines,refs}=supportedLines(subject,evidenceFor(rows),en,answer.basis);
  if(!refs.length)return answer;
  const evidence=(en?'Catalogue evidence':'画册依据')+'\n'+lines.join('\n');
  const label=en?'Suggested approach':'业务建议';
@@ -588,13 +590,20 @@ function focusFor(job,answer){
 
 // Keep assertions in the local layer. A citation attaches to a specific
 // supported statement, never to the surrounding generated recommendation.
-function supportedLines(subject,facts,en){
+function supportedLines(subject,facts,en,choice){
+ const order=choice===undefined?null:requestsFor(subject,choice);
+ const selected=[];
+
  const lines=[],refs=[];
  const add=(key,zh,eng)=>{
   const ref=facts[key];
-  if(!ref||lines.length>=2)return;
+  if(!ref||order&&!order.includes(key))return;
+  selected.push({key,ref,text:en?eng:zh});
+ };
+ const append=({key,ref,text})=>{
+  if(lines.length>=2)return;
   if(!refs.includes(ref))refs.push(ref);
-  lines.push((en?eng:zh)+' ['+(refs.indexOf(ref)+1)+']');
+  lines.push(text+' ['+(refs.indexOf(ref)+1)+']');
  };
  if(subject==='wood'){
   add('seal','木门资料列出双阶止口和四面密封。','The wood door guide describes a two-step rebate and sealing on all four sides.');
@@ -610,7 +619,10 @@ function supportedLines(subject,facts,en){
  }else if(subject==='company'){
   add('range','公司产品包括防盗门、智能锁和木门。','The product portfolio covers security doors, smart locks and wood doors.');
   add('design','公司介绍列有自主设计与制造能力。','The company profile describes in-house design and manufacturing.');
+  if(order)add('bases','公司介绍列出五大制造基地。','The company profile lists five manufacturing bases.');
  }
+ if(order)selected.sort((a,b)=>order.indexOf(a.key)-order.indexOf(b.key));
+ for(const row of selected)append(row);
  return {lines,refs};
 }
 

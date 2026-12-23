@@ -8,21 +8,85 @@ const choices = {
   lang:['zh','en'], size:['normal','short'], review:['copy','review'], benefit:['demo','samples','training','marketing','design'], event:['walk','meeting','scan','visit']
 };
 export function briefState(plan) {
-  return 'brief1/'+Object.keys(choices).map(k=>plan[k]).join('/');
+  return 'brief1/'+Object.keys(choices).map(k=>plan[k]).join('/')+(plan.details?'/'+plan.details:'');
 }
 function decode(state) {
   if(typeof state!=='string'||!state.startsWith('brief1/'))return null;
   const values=state.slice(7).split('/'), fields=Object.keys(choices);
+  const details=values.length===fields.length+1?values.pop():'';
+  if(details&&!/^[02-9][01]{8}$/.test(details))return null;
   if(values.length!==fields.length||!fields.every((key,i)=>choices[key].includes(values[i])))return null;
-  return Object.fromEntries(fields.map((key,i)=>[key,values[i]]));
+  return {...Object.fromEntries(fields.map((key,i)=>[key,values[i]])),details};
 }
+
+// Editing pasted copy must not be interpreted as a customer lookup. In
+// particular, "review" and "search" can share a character in Chinese.
+export function suppliedPoster(q) {
+  if(typeof q!=='string'||q.length>3000)return false;
+  return /海报|展板|招商文案|招募广告|poster|dealer partnership/iu.test(q)
+    && /审稿|审查|审核|检查|修改|改写|改稿|润色|打磨|优化|重写|审阅|英文稿|定稿|review|rewrite|edit\b|polish|improve/iu.test(q)
+    && /[a-z]{2,}\s+[a-z]{2,}|经销商|智能锁|钢质门|入户门/iu.test(q)
+    && !/查找|查询|搜索|调取|找出|导出|下载|客户资料|客户名单|联系人|邮件正文|跟进记录|查客户|附件|打开文件|读取文件|(?:校验|查|核实|查询|查看).{0,8}(?:合规|证书)|直接发送|自动发送|发给客户/iu.test(q);
+}
+
+// The stored choices contain no original text, URLs, names or email addresses.
+const posterFlags=['pair','brand','website','pricing','training','leads','finish','sales'];
+function posterDetails(q){
+  const flags=[
+    /security doors?|入户门|防盗门|安全门/iu.test(q)&&/smart locks?|智能锁/iu.test(q),
+    /\bWONLY\b|王力/iu.test(q),
+    /(?:^|[\s/|：:])(?:https?:\/\/)?(?:www\.)?wonlyglobal\.com(?:$|[\s/|，,。])/iu.test(q),
+    /dealer pric(?:ing|es?)|经销(?:商)?(?:定价|价)|渠道价/iu.test(q),
+    /training|培训/iu.test(q),
+    /(?:local|sales|share|customer)\s+(?:sales\s+)?leads|分享线索|销售线索|客户线索/iu.test(q),
+    /customi[sz](?:e|ation)|finishes|饰面|定制/iu.test(q),
+    /sales training|销售培训/iu.test(q)
+  ];
+  const counts=[...q.matchAll(/(?:\b([2-9]|five)\s+(?:manufacturing\s+)?(?:factories|plants|sites|bases)\b|([2-9五])大?(?:制造基地|工厂|生产基地))/giu)];
+  const count=counts.length===1?(counts[0][1]||counts[0][2]).replace(/five|五/i,'5'):'0';
+  return count+flags.map(Number).join('');
+}
+function dealerPoster(plan,finish,t){
+  const [n,...bits]=plan.details;
+  const has=key=>bits[posterFlags.indexOf(key)]==='1';
+  const compact=plan.size==='short';
+  const headline=t('一次演示，门锁一起卖。','One demo. Two products to sell.');
+  const manufacture=n!=='0'?t(n+' 大基地，一站采购。',n+' plants. One supplier.'):t('门锁一站采购。','One supplier for both.');
+  const sourcing=has('finish')?t('按当地市场喜好选择门与智能锁的饰面。','Choose finishes that suit your local market.'):
+    t('门和智能锁一起采购，减少多方沟通。','Source doors and smart locks together and spend less time coordinating suppliers.');
+  const demo=t('现场体验。','Let shoppers try both.');
+  const tryBoth=t('让顾客在展厅亲手用智能锁打开防盗门，再决定是否购买。','Customers can try the smart lock on a real security door before they buy.');
+  const benefits=[has('pricing')&&t('经销定价','dealer pricing'),
+    has('training')&&(has('sales')?t('产品与销售培训','product and sales training'):t('门店团队培训','showroom training')),
+    has('leads')&&t('有合适机会时分享本地线索','local leads when available')].filter(Boolean);
+  const list=new Intl.ListFormat(plan.lang,{style:'long',type:'conjunction'}).format(benefits);
+  const support=benefits.length?t('合作支持包括'+list+'。','Ask about '+list+'.'):
+    t('告诉我们你的目标客户，一起挑选展示组合。','Tell us about your customers so we can suggest a display pairing.');
+  const join=has('brand')?t('成为王力经销商','Become a WONLY dealer'):t('咨询经销合作','Ask about becoming a dealer');
+  const cta=plan.event==='scan'?t('扫码咨询经销合作','Scan to ask about becoming a dealer'):join;
+  const section=(heading,body)=>compact?heading:heading+'\n'+body;
+  return finish(headline,section(manufacture,sourcing),section(demo,tryBoth),
+    compact?support:t('门店支持','Support for your team')+'\n'+support,
+    cta+(has('website')?'\nwww.wonlyglobal.com':''),
+    plan.review==='review'?t('修改建议：先让经销商看到门锁联卖的展厅场景，再说明采购和门店支持。线索分享不等于固定派单。','Editorial note: Show the in-store demonstration first. Separate sourcing from dealer support and avoid promising a steady flow of leads.'):'');
+}
+
+
 const revision=/^(?:好[，, ]*|请|那|再|就|给我|帮我|把它|把上面这段|直接|只要|只给|麻烦|重新|继续|上一版|上面的|用|改成|改为|写成|换成|翻译成?|翻成|译成|压缩|缩短|短|精简|简短|简洁|润色|重写|优化|英文版?|英语|中文(?:版)?|一段话|正式|口语化|自然|一点|一些|点|版|更|的|文案|成稿|修改稿|最终稿|正文|邮件|回信|给客户|whatsapp|短信|一页纸|三段|三大板块|不要解释|加强|行动号召|突出|合作利益|经销商|工程商|角度|[，,。.!！?？\s])+$/iu;
 export function isBriefRevision(q) {
+  if(/^补充(?:原文|海报|文案)[:：]/u.test(q))return true;
+  if(/^(?:请|麻烦|直接|给我|只给|只要|只|一版|完整|清晰|可直接上版|可上版|的|用|输出|英文|中文|终稿|海报|成稿|修改稿|版|不要解释|不要分析|不要建议|不要其他内容|三段|正文|[，,。.！! ]){1,24}$/u.test(q)&&/终稿|成稿|修改稿|正文/.test(q))return true;
   return q.length<=84 && /翻|译|英文|中文|改|短|精简|简洁|重写|优化|稿|正文|润色|whatsapp|加强|突出|一点|继续/i.test(q) && revision.test(q);
 }
 export function briefPlan(question,state='') {
   const q=String(question||'').normalize('NFKC').trim();
   const previous=decode(state);
+  const editing=suppliedPoster(q);
+  if(previous?.task==='poster' && /^补充(?:原文|海报|文案)[:：]/u.test(q)){
+    const a=previous.details||'000000000', b=posterDetails(q);
+    const details=(a[0]==='0'?b[0]:a[0])+Array.from(a.slice(1),(bit,i)=>bit==='1'||b[i+1]==='1'?'1':'0').join('');
+    return {...previous,details};
+  }
   if(previous && isBriefRevision(q)){
     const lang=/英文|英语/.test(q)?'en':/中文/.test(q)?'zh':/译/.test(q)?(previous.lang==='en'?'zh':'en'):previous.lang;
     return {...previous,lang,task:/whatsapp|短信|一段话/i.test(q)?'note':/邮件|回信/.test(q)?'reply':/一页纸/.test(q)?'sheet':previous.task,
@@ -30,11 +94,11 @@ export function briefPlan(question,state='') {
       audience:/经销商/.test(q)?'dealer':/工程商/.test(q)?'project':previous.audience};
   }
   if(/(?:\.pdf|\.docx?|\.pptx?|\.xlsx?|附件|原件|文件名|下载|原图|调出|上一份|已保存|原邮件|上封|最新稿|查找|帮我找|资料在哪|手册在哪|合同|底价|回款|营收|内部|机密|账号|密钥|客户名单|竞品|对比|比较|相比|优劣|vs\b|[a-z]{1,6}[- ]?\d{2,})/i.test(q))return null;
-  const poster=/海报|招募广告|展板|\bposter\b/i.test(q);
+  const poster=editing||/海报|招募广告|展板|\bposter\b/i.test(q);
   const write=/写|拟|撰|起草|整理|回复|回信|回邮|话术|生成|文案|介绍一下|推介|梳理|改稿|修改|审稿|优化|润色|改进|改成|改为|打磨|rewrite|draft|compose|revise|improve/i.test(q);
   const strengths=/优势|卖点|竞争力|为什么选|强在哪|好在哪|亮点|价值主张|strengths?|selling points?|competitive edge/i.test(q);
-  if(!write&&!strengths&&!/一页纸/.test(q))return null;
-  if(/(?:查|找|搜索|有没有|拿到|调取|打开|下载).{0,15}(?:手册|图册|海报|图片|文档)|根据这份|上一份|这份报告|已确认的|保存为|请发送|直接发送|自动发送/.test(q))return null;
+  if(!editing&&!write&&!strengths&&!/一页纸/.test(q))return null;
+  if(/(?:(?<![审检])查|找|搜索|有没有|拿到|调取|打开|下载).{0,15}(?:手册|图册|海报|图片|文档)|根据这份|上一份|这份报告|已确认的|保存为|请发送|直接发送|自动发送/.test(q))return null;
   if(!poster&&/翻译|翻成|译成|译为|润色|改写[：:]|改得更自然|逐字|原文|第.{1,3}页|画册里|根据.*(?:折页|课件|手册)|考题|出题|培训题|型号|安装步骤|技术参数/.test(q))return null;
   const topic=/钢[制质]门|钢门|steel doors?/i.test(q)?'steel':/智能锁|门锁|smart locks?/i.test(q)?'lock':
     /木门|wooden doors?/i.test(q)?'wood':/防盗门|入户门|security doors?/i.test(q)?'door':
@@ -52,11 +116,11 @@ export function briefPlan(question,state='') {
   const market=/沙特|saudi|利雅得|吉达|\bKSA\b/i.test(q)?'sa':/海边|沿海|coastal/i.test(q)?'coastal':
     /迪拜|中东|阿联酋|卡塔尔|dubai|\bUAE\b|gulf/i.test(q)?'gulf':/欧洲|欧盟|德国|法国|europe/i.test(q)?'eu':'generic';
   const lang=/英文|英语|english/i.test(q)||!/\p{Script=Han}/u.test(q)||poster&&/[A-Za-z]{3,} [A-Za-z]{3,}/.test(q)&&!/中文/.test(q)?'en':'zh';
-  return {task,topic:topic||'range',audience,market,lang,
+  return {task,topic:topic||'range',audience,market,lang,details:poster?posterDetails(q):'',
     benefit:/培训|train(?:ing)?/i.test(q)?'training':/样品|sample/i.test(q)?'samples':/营销|marketing/i.test(q)?'marketing':/设计|design/i.test(q)?'design':'demo',
     event:/扫码|scan|QR code/i.test(q)?'scan':/展位|booth|stand\b/i.test(q)?'visit':/预约|meeting/i.test(q)?'meeting':'walk',
     size:/一句话|短一点|简短/.test(q)?'short':'normal',
-    review:poster&&/审稿|评估|点评|审查|检查|分析|哪里|建议/.test(q)&&!/只给|只要|不要解释/.test(q)?'review':'copy'};
+    review:poster&&/审稿|评估|点评|审查|检查|分析|哪里|建议/.test(q)&&!/只给|只要|不要解释|直接交付|直接输出|直接给|仅输出/.test(q)?'review':'copy'};
 }
 
 // Match each claim independently on a single authorized page. Never splice
@@ -138,9 +202,10 @@ export function composeBrief(plan,facts={}){
   const examples=()=>[
     group&&cite('range','防盗门、智能锁和木门可以按入户和室内场景一起选，减少分开采购时反复确认接口的工作。','The range covers security doors, smart locks and wooden doors, so buyers can plan entrance and interior specifications together.'),
     topic==='steel'&&cite('steel','王力钢质门兼顾入口防护和简洁的外观，适合既在意安全、又希望入户门与室内风格协调的客户。','Our steel doors combine a security-focused design with understated detailing, so the entrance can complement the interior.'),
-    (group||topic==='door')&&cite('door','以 '+facts.doorName+' 入户门为例，可按尺寸定制，配有带猫眼的 '+facts.handle+' 智能把手。客户既能按门洞选尺寸，也能在开门前查看来访者。','The '+facts.doorName+' entrance door, for example, is made to measure and pairs with a '+facts.handle+' smart handle with a door viewer.'),
+    (group||topic==='door')&&cite('door','以 '+facts.doorName+' 入户门为例，可按尺寸定制，配有带猫眼的 '+facts.handle+' 智能把手。客户既能按门洞选尺寸，也能在开门前查看来访者。','The '+facts.doorName+' entrance door, for example, is made to measure and pairs with the '+facts.handle+' smart handle with a door viewer.'),
     (group||lock)&&cite('lock','以 '+facts.lockName+' 为例，3D 人脸识别方便家人进门，远程视频让人在外时也能查看门口情况。','The '+facts.lockName+' smart lock combines 3D face recognition for everyday entry with remote video for checking visitors while away.')
   ].filter(Boolean);
+  if(task==='poster'&&dealer&&plan.details?.[1]==='1')return dealerPoster(plan,finish,t);
   if(task==='poster'){
     const heading=dealer?t('把'+product+'带进你的展厅','Bring '+product+' to your showroom'):t('从一扇门，选出你想要的生活','What should your next '+(lock?'lock':'door')+' do for you?');
     const body=({

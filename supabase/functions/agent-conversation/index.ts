@@ -1,4 +1,4 @@
-import {briefPlan,composeBrief,catalogBriefRows,briefFacts,localCopy,simpleCopy,copyInstruction} from './grace-brief.mjs';
+import {suppliedPoster,briefPlan,composeBrief,catalogBriefRows,briefFacts,localCopy,simpleCopy,copyInstruction} from './grace-brief.mjs';
 import {businessRagPlan,businessRagReply} from './business-rag.mjs';
 import {productSellingPointPlan,loadSellingPointEvidence,selectSellingPoint,sellingPointReply} from './product-selling-points.mjs';
 import {productFieldQuestion,productCatalogueFieldAnswer} from './product-field-answers.mjs';
@@ -161,7 +161,8 @@ async function handleAgent(req:Request,nested=false,onDelta?:(text:string)=>void
    }
   }
   if(input.action==='feedback'&&input.route==='crm_business_rag')return json({error:'业务原文查询不保存问答副本，请按当前权限重新查询'},400);
-  const ragPlan=input.action==='chat'&&input.persona==='Grace'&&!input.privateReportKey?businessRagPlan(input.question):null;
+  const editPoster=input.action==='chat'&&input.persona==='Grace'&&!input.voice&&!input.privateReportKey&&eligible(user,profile)&&suppliedPoster(input.question)&&briefPlan(input.question)?.task==='poster';
+  const ragPlan=!editPoster&&input.action==='chat'&&input.persona==='Grace'&&!input.privateReportKey?businessRagPlan(input.question):null;
   if(ragPlan){
    if(!eligible(user,profile)&&!graceMemberAllowed(user,profile,Deno.env.get('GRACE_MEMBER_ACCOUNT_IDS')))return json({error:'当前账号未获智能体对话授权'},403);
    if(!enterpriseSession(user,profile))return json({error:'当前账号不可查询业务资料'},403);
@@ -372,12 +373,12 @@ async function handleAgent(req:Request,nested=false,onDelta?:(text:string)=>void
   const directoryIntent=input.action==='chat'&&input.persona==='Grace'&&!input.privateReportKey?materialDirectoryRequest(input.question):null;
   const doorWindowDirectory=input.action==='chat'&&input.persona==='Grace'&&!input.privateReportKey?doorWindowCatalogueRequest(input.question,input.materialHistory?.at(-1)):null;
   const catalogueReference=input.action==='chat'&&input.persona==='Grace'&&!input.privateReportKey?catalogueReferenceRequest(input.question):null;
-  const composeEnabled=input.action==='chat'&&input.persona==='Grace'&&!input.privateReportKey&&!input.voice&&!namedFile;
+  const composeEnabled=input.action==='chat'&&input.persona==='Grace'&&!input.privateReportKey&&!input.voice&&(!namedFile||editPoster);
   const priorBrief=composeEnabled&&Array.isArray(input.materialHistory)?input.materialHistory.at(-1):'';
   const draftPlan=composeEnabled?briefPlan(input.question,priorBrief):null;
   const directCopy=composeEnabled&&!draftPlan?localCopy(input.question,typeof priorBrief==='string'&&priorBrief.startsWith('work-writing:v1.')):'';
   const ordinaryCopy=composeEnabled&&!draftPlan&&!directCopy?simpleCopy(input.question):null;
-  const salesWork=input.action==='chat'&&input.persona==='Grace'&&!input.privateReportKey&&!input.voice?salesWorkflow(input.question):null;
+  const salesWork=!editPoster&&input.action==='chat'&&input.persona==='Grace'&&!input.privateReportKey&&!input.voice?salesWorkflow(input.question):null;
   const sellingPoints=input.action==='chat'&&input.persona==='Grace'&&!input.privateReportKey?productSellingPointPlan(input.question):null;
   const knowledgeQuiz=!sellingPoints&&input.action==='chat'&&input.persona==='Grace'&&!input.privateReportKey?knowledgeQuizRequest(input.question):null;
   const quizFollowup=!sellingPoints&&input.action==='chat'&&input.persona==='Grace'&&!input.privateReportKey?knowledgeQuizFollowup(input.question,input.materialHistory):null;

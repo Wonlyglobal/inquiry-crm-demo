@@ -1,4 +1,4 @@
-import {companyRows,privateFallback,planTurn,holdCopy,taskRequest,reviewPlan,editorialDecision,taskFallback,localTask} from './grace-task.mjs';
+import {authoredBrief,bindEvidence,companyRows,privateFallback,planTurn,holdCopy,taskRequest,reviewPlan,editorialDecision,taskFallback,localTask} from './grace-task.mjs';
 import {suppliedPoster,briefPlan,composeBrief,catalogBriefRows,briefFacts,localCopy,simpleCopy,copyInstruction} from './grace-brief.mjs';
 import {businessRagPlan,businessRagReply} from './business-rag.mjs';
 import {productSellingPointPlan,loadSellingPointEvidence,selectSellingPoint,sellingPointReply} from './product-selling-points.mjs';
@@ -423,14 +423,14 @@ async function handleAgent(req:Request,nested=false,onDelta?:(text:string)=>void
    validateDialogue(input);
    const speaker=input.voice===true?await readVoiceProof(input.voiceProof,{user:user.id,question:input.question},t=>mac(t,key)):null;guest=speaker==='other';
    if(input.voice===true&&Deno.env.get('VOICEPRINT_ENABLED')==='1'&&(speaker===null||ignoredSpeaker(speaker)))return json({ignored:speaker||'unverified',answer:'',provider:'internal',model:'voiceprint-gate',context:{route:'ignored'}});
-   if(!guest&&candidateTask&&(composeEnabled||candidateTask.type==='protected')&&(candidateTask.type!=='model'||(!salesWork&&!enterpriseFacts&&!knowledgeQuiz&&!quizFollowup&&!enterpriseDocumentTurn(input.question,input.materialHistory||[])&&!workScenarioIntent(input)&&!crmStatisticQuestion(dataQuestion)))){
+   if(!guest&&candidateTask&&(composeEnabled||candidateTask.type==='protected')&&(candidateTask.type!=='model'||(!salesWork&&!enterpriseFacts&&!knowledgeQuiz&&!quizFollowup&&(authoredBrief(candidateTask)||(!enterpriseDocumentTurn(input.question,input.materialHistory||[])&&!workScenarioIntent(input)))&&!crmStatisticQuestion(dataQuestion)))){
     const external=candidateTask.type==='model';
     if(external&&!['qwen-plus','qwen3.7-plus'].includes(model))return json({error:'任务写作需要使用已获准的模型。'},503);
     const {error}=await admin.from('audit_logs').insert({actor_id:user.id,entity_type:'profile',entity_id:user.id,action,
       after_data:{operation:'grace_task',kind:candidateTask.frame?.kind||candidateTask.draft?.kind||'edit',external_model_called:external,scope:external?'public_exercise_v1':'internal'},
       reason:'生成受限业务草稿，不发送、不执行操作'});
     if(error)return json({error:'调用审计失败'},503);
-    const facts=candidateTask.type==='frame'?{rows:candidateTask.needsEvidence?companyRows(await loadCatalog(admin)):[]}:candidateTask.draft?.base&&candidateTask.draft.base.task!=='poster'?briefFacts(catalogBriefRows(await loadCatalog(admin))):{};
+    const facts=candidateTask.type==='frame'||candidateTask.needsEvidence?{rows:candidateTask.needsEvidence?companyRows(await loadCatalog(admin)):[]}:candidateTask.draft?.base&&candidateTask.draft.base.task!=='poster'?briefFacts(catalogBriefRows(await loadCatalog(admin))):{};
     let result=null;
     if(external){
       try{
@@ -450,7 +450,7 @@ async function handleAgent(req:Request,nested=false,onDelta?:(text:string)=>void
         }
       }catch{ /* Fall back locally. No other provider, raw prompt or history. */ }
     }
-    const draft=result?holdCopy(user.id,candidateTask,result): (external?taskFallback(candidateTask,facts):localTask(candidateTask,facts));
+    const draft=result?bindEvidence(candidateTask,holdCopy(user.id,candidateTask,result),facts.rows): (external?taskFallback(candidateTask,facts):localTask(candidateTask,facts));
     const refs=draft.refs.length?'\n\n来源：'+draft.refs.join('、'):'';
     // Internal response handling prevents subsequent generic chats from replaying this draft.
     return json({answer:draft.answer+refs,provider:'internal',model:result?model:'local-task',context:{

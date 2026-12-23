@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {evidenceGap,evidenceAdvice,operationPlan,decodeDraft,orderWork,deliverableError,technicalGuide,groundedHeadlines,mediaCopy} from '../supabase/functions/agent-conversation/grace-decision.mjs';
-import {acceptTask,taskFallback,planTask,planTurn,taskRequest,holdCopy,editorialDecision,reviewPlan} from '../supabase/functions/agent-conversation/grace-task.mjs';
+import {authoredBrief,bindEvidence,acceptTask,taskFallback,planTask,planTurn,taskRequest,holdCopy,editorialDecision,reviewPlan} from '../supabase/functions/agent-conversation/grace-task.mjs';
 
 const draft=(...texts)=>JSON.stringify({sections:texts.map(body=>({role:'copy',body}))});
 test('structured replies preserve paragraph order and never expose protocol metadata',()=>{
@@ -163,4 +163,66 @@ test('unsafe operational claims cannot bias the editor or come back in its rewri
  assert.equal(editorialDecision(j,raw,'{"decision":"keep"}'),null);
  const corrected=editorialDecision(j,raw,'FINAL\nCould you share a photo of the finish so we can review it?');
  assert.match(corrected.answer,/photo/);
+});
+
+test('the writing brief contains the task and explicit constraints only',()=>{
+ const j=planTask('批发商和零售商来参观展区，请帮我写两句英文邀请话术。不要提附件。');
+ assert.equal(j?.type,'model');
+ const first=JSON.parse(taskRequest(j,'model').messages[1].content);
+ assert.deepEqual(first.contract.enforce,['noAttachment']);
+ assert.equal(first.contract.sentences,2);
+ for(const k of ['requirements','scope','checks','compare','items','shape','market','topic']){
+   assert.equal(first.contract[k],undefined);
+   assert.equal(first[k],undefined);
+ }
+ assert.ok(!first.text.includes('原文依据'));
+ assert.equal(acceptTask(j,'See the attachment. Please visit us.'),null);
+});
+
+test('a creative request does not authorize reading a similarly named document',()=>{
+ const j=planTask('商场展厅分区命名，帮我想三组引导语。');
+ assert.equal(authoredBrief(j),true);
+ for(const q of ['查找展厅文件并给引导语','帮我查展厅分区设计规范','按内部手册拟广告语','下载文件中提到的标语','联系客户并群发完整的合同文本']){
+   assert.equal(authoredBrief(planTask(q)),false);
+ }
+});
+
+test('preserve masked product identifiers in order only on the local side',()=>{
+ const j=planTask('把这句翻译成英文：先检查支架 ZX-305，再检查横杆 ZX-306。');
+ assert.equal(j?.type,'model');
+ const sample='Check bracket [ref1], then crossbar [ref2].';
+ const next=reviewPlan(j,draft(sample),'model');
+ assert.equal(JSON.parse(next.messages[1].content).proposal,sample);
+ assert.doesNotMatch(JSON.stringify(next),/ZX-30/);
+ assert.equal(editorialDecision(j,draft(sample),'{"decision":"keep"}')?.answer,'Check bracket ZX-305, then crossbar ZX-306.');
+ assert.equal(acceptTask(j,'Check both parts.'),null);
+ assert.equal(acceptTask(j,'Check [ref2] and [ref1].'),null);
+ assert.equal(acceptTask(j,'Check [ref1] and [ref3].'),null);
+});
+
+test('source binding is local, permission-aware and independent of the model request',()=>{
+ const j=planTask('帮我分析我们品牌的竞争力，第一次参加行业交流应该如何切入？');
+ assert.equal(j?.type,'model');
+ assert.equal(j.needsEvidence,'company');
+ const a={answer:'先请对方带来项目清单，逐项对照适用的产品。',state:'draft',refs:[]};
+ const doc={text:'王力自主设计与自主生产。内部代号勿转发',ref:'PRIVATE-REF'};
+ const bound=bindEvidence(j,a,[doc]);
+ assert.deepEqual(bound.refs,['PRIVATE-REF']);
+ assert.match(bound.answer,/自主设计/);
+ assert.doesNotMatch(bound.answer,/内部代号/);
+ for(const flags of [{allowed:false},{stale:true},{isCurrentVersion:false},{readable:false}]){
+    assert.deepEqual(bindEvidence(j,a,[{...doc,...flags}]),a);
+ }
+ const payload=taskRequest(j,'model');
+ assert.equal(JSON.parse(payload.messages[1].content).contract.localEvidence,true);
+ assert.doesNotMatch(JSON.stringify([payload,reviewPlan(j,a.answer,'model')]),/PRIVATE-REF|内部代号|自主设计|王力/);
+ assert.deepEqual(a.refs,[]);
+ assert.equal(acceptTask(j,'据画册，该产品拥有专利。'),null);
+});
+
+test('an invitation cannot claim prior validation and an original sentence can be criticised',()=>{
+ assert.equal(evidenceGap('Draft an introduction','Our verified installation precision saves time.'),'performance');
+ assert.equal(evidenceGap('介绍展品','已验证安装精度。'),'performance');
+ assert.equal(evidenceGap('校对一句提示。','不要让买家误以为可以立即发货。'),'');
+ assert.equal(evidenceGap('校对一句提示。','请立即发货。'),'release');
 });

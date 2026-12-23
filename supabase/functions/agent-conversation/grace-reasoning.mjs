@@ -471,3 +471,70 @@ export function unsupportedBusinessClaim(input,answer){
  }
  return '';
 }
+
+// Only the sanitised exercise crosses the model boundary. Scope, decision
+// heuristics and cached drafts are local. A revision may carry a small number
+// of prior enums, never a previous turn or a document excerpt.
+export function exercise(job){
+ const {text,intent,language,audience,contract,revision,wordLimit}=job.payload;
+ const c={enforce:contract.enforce||[]};
+ if(contract.edit)c.edit=contract.edit;
+ if(contract.sections?.length>1)c.sections=contract.sections;
+ if(contract.sentences){
+  c.sentences=contract.sentences;
+  if(contract.atMost)c.atMost=true;
+  if(contract.minSentences)c.minSentences=contract.minSentences;
+ }
+ if(job.needsEvidence)c.localEvidence=true;
+ const out={text,intent,language,audience,contract:c};
+ if(wordLimit)out.wordLimit=wordLimit;
+ if(revision){
+   out.revision=true;
+   for(const name of ['topic','market','setting','channel','context']){
+     const v=job.payload[name];
+     if(v&&v!=='unknown'&&(!Array.isArray(v)||v.length))out[name]=v;
+   }
+ }
+ return out;
+}
+
+// Generic creative requests sometimes mention a subject also used to name
+// an internal manual. A change of route cannot grant access to that manual.
+export function authoredBrief(job){
+ if(job?.type!=='model'||job.revision||job.localEdit||!job.payload?.text)return false;
+ const q=job.q;
+ if(/来源|原件|原文依据|文件|附件|库中|资料|手册|图册|画册|图纸|文档|按公司|现行|历史|上次|记录|查阅|制度|已有|最新|政策|标准|规范|流程|价格|库存|认证|合同|报价|数据|统计|权限|折扣|考题|证书|规格|公司介绍|色号|上文|上一|品牌色|指引|机密|联系人|名单|后台|已发布|证据|私有|保密|账号|(?:^|\s)(?:CRM|PDF|SI)\b/iu.test(q))return false;
+ return /命名|取名|起名|分区名|宣传语|标语|广告语|口号|引导语|主标题|副标题|短文|开场白|短文案|slogan|headline|tagline/iu.test(q)
+   && /请|帮|想|拟|给|配|取|写|改|起|做|出|设计|润色|创作|优化|draft|write|suggest/iu.test(q);
+}
+
+// Choose a type of supporting fact, not a source or a specific value.
+// No search results or source identifiers are passed to either model call.
+export function evidencePurpose(q,draft,contract){
+ if(!['zh','en'].includes(draft.lang)||!['advice','outline'].includes(draft.kind)||
+   contract.edit||contract.sentences||draft.limit||contract.sections.length>1||
+   !/王力|\bwonly\b|我们(?:公司|品牌|的产品)|本品牌|我司/iu.test(q)||
+   !/优势|卖点|特色|推荐|怎么介绍|介绍给|定位|竞争力|怎么讲|切入|渠道|策略|招商|分析|选择|比较|区别|如何说服/.test(q)||
+   /仅给|只给|只要|只写|只谈|不要提|翻译|校对|标题|取名|命名|邮件|回信|短信|字以内|不超过|双语|虚构|假设|展位号|型号|竞品|价格|报价|合同|销售额|产能|认证|检测|防火|参数|报告|技术数据|准入|防盗等级|木皮|饰面|涂装|表面工艺/.test(q))return '';
+ if(/木门/.test(q)&&!/钢质门|防盗门/.test(q))return 'wood';
+ if(/钢质门|钢制门/.test(q)&&!/木门/.test(q))return 'steel';
+ if(/经销|渠道|开店|招商/.test(q)&&/扶持|支持|资源|培训|利益/.test(q))return 'channel';
+ if(/锁/.test(q)&&!/门/.test(q))return 'lock';
+ return 'company';
+}
+
+// Attach only verifiable, relevant statements and cite the authorised rows
+// here. The edited copy and any remembered draft never contain retrieved data.
+export function bindEvidence(job,answer,rows){
+ if(!answer||!job?.needsEvidence||job.type!=='model'||answer.refs?.length||
+    Object.hasOwn(answer,'local')||!Array.isArray(rows)||!rows.length)return answer;
+ const subject=job.needsEvidence;
+ if(!['company','steel','wood','lock','channel'].includes(subject))return answer;
+ const facts=evidenceFor(rows);
+ const purpose=subject==='channel'?'dealer':'advice';
+ const f={kind:'knowledge',focus:subject,lang:job.draft.lang,purpose,view:'short',supplied:0,surface:false};
+ const note=explain(f,facts);
+ if(!note.refs.length)return answer;
+ const label=f.lang==='en'?'Catalogue context':'画册依据';
+ return {...answer,refs:note.refs,answer:answer.answer.trim()+'\n\n'+label+'\n'+note.answer};
+}

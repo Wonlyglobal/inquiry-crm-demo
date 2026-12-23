@@ -377,7 +377,7 @@ export function repairInstruction(issue){
   cause:'把观察、尚不能下的结论和所需的可比证据分开。信息缺失本身不能证明原因，改为提出可验证问题。',
   structure:'按原文要求和分段顺序分别交付。先后两部分要完整，字数和句数仅用于受限制的那一部分。禁止照抄系统标签。',
   policy:'写一份可执行的建议草案，使用中性的动作词，不要加入本公司制度、主管审批、赔偿、删除记录或客户身份字段。保留要求的步骤数量和例外情况。',
-  placeholder:'用自然称呼或通用名词指代标识，不填具体人名、公司或编号。按要求分别写清内部行动和客户可见成稿。未经证实的处理动作只表达将来意向，不能声称已在系统执行。'
+  placeholder:'保留原文已有的 [ref数字]。用自然称呼或通用名词指代其他标识，不填具体人名、公司或编号。按要求分别写清内部行动和客户可见成稿。未经证实的处理动作只表达将来意向，不能声称已在系统执行。'
  };
  return Object.hasOwn(directions,issue)?directions[issue]:'';
 }
@@ -483,28 +483,11 @@ export function operationPlan(input,state){
 export function orderWork(payload){
  const {text,contract:c}=payload;
  const instructions=text.normalize('NFKC').replace(/[“「«][^”」»]*[”」»]|"[^"\n]*"/gu,'…');
- const focus=[];
- const add=(test,rule)=>{if(test)focus.push(rule)};
- const display=/展示|演示|体验|陈列|并排/.test(text);
- const dual=/门(?:和|跟|配|与|搭配)(?:智能|电子)?锁|门锁(?:搭配|一起选|配套|联卖)/.test(text);
- add(display&&dual,'同一樘展示门配一把锁。用开门、试关、操作和提问形成体验，不要对比两种锁，不推断型号解锁方式。');
- add(display&&/对比|区别|差别|差在哪|差异|不同|同一张/.test(text),'按对象分别写买家想验证什么和怎么验证。对未知功能逐项用疑问句，不演示不存在的配置。说明何时能共用资料。');
- add(/门洞|洞口|测点/.test(text)&&/平均|取值|复测|尺寸|宽度|复尺/.test(text),'别决定生产尺寸。先分清不同洞口还是不同测点。按编号和测点分别交接原始数、图示、完工面、宽高、墙厚、垂直度和预留量，复测后让技术核定。');
- add(/(?:贵|价差|比价|价格|标价|价签)/.test(text)&&/比较|判断|竞品|差价|套餐|对标/.test(text),'先说清信息不足的原因，在现场可直接问配置、配件、安装范围、税费、促销和售后。比较同口径，不推测差价原因，不能从样本推整体。');
- add(/老板|汇报|周会|优先级|资源冲突/.test(text),'让听众做一个明确决定。必须你自己给一个优先建议并说明理由，让上级决定是否接受，不要退回选择题。把需求与成交分开，观察与效果分开，最后提出具体决策请求。');
- add(/标题|邀约|邀请|短标语/.test(instructions)&&/分别|两个|两条|两种|两类|一个.{1,9}一个/.test(instructions),'各受众各一条，每条突出一个已确认的利益。角色不是服务内容，不能把面向某一职业写成提供该专业培训。不要解释。');
- add(/剪辑|剪过|快剪|片长|加速播放|延时摄影/.test(text),'将时长明确写成视频长度。不要出现真实耗时、速度、难易或效率断言。另有制作要求则单独给剪辑建议。');
  if(/英文|英语/.test(instructions)&&/标题|字幕|文案/.test(instructions)&&/再.{0,12}(?:一句|提醒|说明|建议|注意|修改意见)/.test(instructions)&&!/全英文|只用英文|都用英文/.test(instructions)){
   c.sections=['copy_en','internal_zh'];c.shape='copy_then_internal';
   delete c.sentences;delete c.atMost;delete c.minSentences;
  }
  if(/英文|英语/.test(instructions)&&/标题/.test(instructions)&&/两个|两条|2条|2个/.test(instructions))c.headingCount=2;
- if(/(?:段|句)(?:保持)?(?:不变|不动|照旧)/.test(instructions))focus.splice(0,focus.length);
- if(/建议|判断|评估|比较|决策|分析|怎么选|汇报|跟进|怎么做|怎么回|能不能|说服|话术|回复/.test(instructions)){
-   add(true,'把建议限定在当前阶段。核对拟采取的每个动作需要的证据、授权和缺失条件。尚未确认时给低成本验证步骤，不把推测写成事实。');
- }
- if(focus.length)c.requirements=focus.slice(0,3);
- if(JSON.stringify(payload).length>1970)delete c.requirements;
  return payload;
 }
 
@@ -650,7 +633,7 @@ export function groundedHeadlines(q,budget){
 // asking about an action is not evidence that our business approved it.
 // Evaluate clauses separately so a caution elsewhere cannot cancel a claim.
 const businessAssertions=[
- ['release',/(?:立即|即刻|直接)(?:发送|发|提供).{0,9}(?:图纸|节点图|cad图|标准图)|(?:安排|开始|启动|通知.{0,6}|授权|进入|优先|立即|抓紧)(?:发货|出货|备货|排产|量产|生产|下单)|(?:start|authorize|release|arrange|proceed with) (?:mass )?(?:production|shipment|shipping|dispatch)\b/iu,
+ ['release',/(?:立即|即刻|直接)(?:发送|发|提供).{0,9}(?:图纸|节点图|cad(?:源文件|图纸|图|文件)|标准图)|(?:安排|开始|启动|通知.{0,6}|授权|进入|优先|立即|抓紧)(?:发货|出货|备货|排产|量产|生产|下单)|(?:start|authorize|release|arrange|proceed with) (?:mass )?(?:production|shipment|shipping|dispatch)\b/iu,
   /已(?:书面)?批准(?:排产|生产|发货)|已(?:下达|收到)(?:书面)?(?:生产|发货)指令|production release confirmed/iu],
  ['terms',/价格.{0,8}(?:锁定|固定|生效)|锁定.{0,6}(?:报价|价格)|(?:自动|无条件)(?:续约|转为|降级|延长)|(?:price|rate).{0,15}(?:locked|fixed)|automatic renewal/iu,
   /已(?:书面)?确认(?:锁价|价格固定|自动续约)|price lock confirmed/iu],
@@ -662,7 +645,7 @@ const businessAssertions=[
   /(?:已经|正在|已开始).{0,5}(?:重拍|重新拍摄|返工|修图|重新制作)|(?:reshoot|rework) in progress/iu],
  ['availability',/暂未上市|未(?:上市|发售|发布)|尚不供应|尚未量产|(?:not|isn['’]t) (?:yet )?(?:released|on the market|launched|in production)/iu,
   /未(?:上市|发售|发布|量产)|尚不供应|not (?:yet )?(?:released|launched|in production)/iu],
- ['performance',/(?:proven|verified|validated|confirmed|certified|guaranteed) (?:structural |technical |project |code )?(?:compatibility|compliance|fitment)|(?:100\s*%|perfect|flawless) (?:first[- ]time |installation )?(?:fit|success|accuracy)|确保(?:正确|完美|完全|一次|零|精确|无误).{0,6}(?:适配|匹配|安装|开孔)|(?:确保|保证).{0,6}(?:不返工|零偏差)|\b(?:guarantee[sd]?|guaranteeing|ensur(?:e|es|ing))\s+(?:a |the )?(?:correct |right |perfect |precise |proper |exact )?(?:fit(?:ment)?|compatibility|alignment)\b|(?:prove|demonstrate|show).{0,50}(?:durability|superiority).{0,25}(?:over|against|compared)/iu],
+ ['performance',/(?:verified|validated|proven|demonstrated|confirmed) (?:installation |fitting |mounting |dimensional )?(?:accuracy|precision)|(?:ensure|ensuring|guarantee|guaranteeing).{0,35}(?:fit|aligned|compatible)\b|(?:\ball\b|\bevery\b).{0,28}(?:fit(?:s)?|align(?:s)?) (?:on |from |the )?(?:day one|first|perfectly)|已验证.{0,10}(?:精度|兼容|适配)|保证.{0,12}(?:适配|安装成功)|(?:proven|verified|validated|confirmed|certified|guaranteed) (?:structural |technical |project |code )?(?:compatibility|compliance|fitment)|(?:100\s*%|perfect|flawless) (?:first[- ]time |installation )?(?:fit|success|accuracy)|确保(?:正确|完美|完全|一次|零|精确|无误).{0,6}(?:适配|匹配|安装|开孔)|(?:确保|保证).{0,6}(?:不返工|零偏差)|\b(?:guarantee[sd]?|guaranteeing|ensur(?:e|es|ing))\s+(?:a |the )?(?:correct |right |perfect |precise |proper |exact )?(?:fit(?:ment)?|compatibility|alignment)\b|(?:prove|demonstrate|show).{0,50}(?:durability|superiority).{0,25}(?:over|against|compared)/iu],
  ['feature',/免布线|无需布线|不用布线|无需改孔|即时清空权限|实时撤权|即时撤权|自动(?:清除权限|注销密码)|\b(?:no wiring (?:required|needed)|wire[- ]free installation|instant revocation)\b/iu,
   /已(?:确认|验证)(?:支持)?(?:免布线|无需布线|无需改孔|即时撤权|实时撤权)|confirmed wire[- ]free installation/iu],
  ['economics',/(?:成本|费用|代价)(?:极低|微乎其微|可以忽略|几乎为零)|(?:成本|费用)很低|高毛利|(?:negligible|insignificant) (?:cost|expense)/iu,
@@ -693,7 +676,8 @@ export function evidenceGap(input,output){
    if(!m)continue;
    const before=c.slice(Math.max(0,m.index-26),m.index);
    const after=c.slice(m.index+m[0].length);
-   if(/(?:禁止|暂缓|暂不|暂停|不能|无法|不可|请勿|切勿|勿|不宜|不要|别急着|不得|未获准|未确认|不应|避免|不代表|不等于|别承诺|核实是否|请确认是否|能否|有无|是否|do not|don['’]t|does not|cannot|can['’]t|not to|must not|should not|avoid|verify whether|check whether).{0,12}$/iu.test(before))continue;
+   if(/(?:禁止|拒绝|暂缓|暂不|暂停|不能|无法|不可|请勿|切勿|勿|不宜|不要|别急着|不得|未获准|未确认|不应|避免|不代表|不等于|别承诺|核实是否|请确认是否|能否|有无|是否|do not|don['’]t|does not|cannot|can['’]t|not to|must not|should not|avoid|verify whether|check whether).{0,12}$/iu.test(before))continue;
+   if(kind==='release'&&/(?:误以为|错以为|误认为|错误地以为|容易误解为).{0,9}$/u.test(before))continue;
    if(/^(?:尚待核实|尚未核实|仍需确认|尚无依据|有待验证|未经核实)/.test(after))continue;
    return kind;
   }

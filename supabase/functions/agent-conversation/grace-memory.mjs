@@ -116,12 +116,28 @@ export function measureHints(job){
  return out;
 }
 export const measureInstruction="若有 measureUnits，按本轮数量出现顺序标注单位对应任务角色，在审稿 JSON 用 roles 数组返回，长度与其相同。只可选 "+roles.join(',')+"，角色不明请用 unknown。";
+// The only supported arithmetic on prior measures is conservation of a
+// duration (two slots, same units, a single new duration in the brief).
+// The reviewer chooses which slot changed. The totals never leave the vault.
+export function transfer(job,choice,changes){
+ const slots=job.localMeasures;
+ if(!job.revision||!slots||!Array.isArray(choice)||choice.length!==2||
+    !choice.every(x=>typeof x==='string'&&/^V[1-6]$/.test(x))||choice[0]===choice[1]||
+    changes.length!==1||!/(?:挪|调给|补给|加给|转给|让给|分给|时长不变|总时间不变|保持总时长|总时长保持|reallocate|move the time)/iu.test(job.payload.text))return null;
+ const [from,to]=choice.map(x=>slots[Number(x.slice(1))-1]);
+ const update=changes[0];
+ if(!from||!to||from.unit!==to.unit||!['min','h'].includes(from.unit)||
+    update.role!==from.role||update.unit!==from.unit||update.value>=from.value)return null;
+ return {...to,value:to.value+from.value-update.value};
+}
 export function restoreMeasures(job,text,changes){
  if(!/\[\[V/i.test(text))return text;
  if(!job.revision||job.localEdit||job.needsEvidence||!job.localMeasures?.length)return '';
  let bad=false;
  const filled=text.replace(/\[\[V([1-6])\]\]/gu,(token,i,offset)=>{
-  const row=job.localMeasures[Number(i)-1];
+  const before=job.localMeasures[Number(i)-1];
+  const replacement=before&&changes.find(x=>x.unit===before.unit&&x.role===before.role);
+  const row=replacement||before;
   const right=text.slice(offset+token.length);
   const left=text.slice(Math.max(0,offset-12),offset);
   const forms={min:/^\s*(?:分钟|mins?\b|minutes?\b)/iu,h:/^\s*(?:小时|hours?\b|hrs?\b)/iu,
@@ -130,7 +146,7 @@ export function restoreMeasures(job,text,changes){
    boxes:/^\s*(?:箱|boxes\b|box\b)/iu,stores:/^\s*(?:家|stores?\b)/iu,people:/^\s*(?:人|people\b)/iu,
    copies:/^\s*(?:份|copies\b|copy\b)/iu,doors:/^\s*(?:樘|doors?\b)/iu};
   if(!row||!forms[row.unit]?.test(right)||/[\d+×=÷\-*/.]\s*$/.test(left))bad=true;
-  if(!row||changes.some(x=>x.unit===row.unit&&x.role===row.role))bad=true;
+  if(!row||replacement&&!replacement.adjusted)bad=true;
   return row?String(row.value):'';
  });
  if(bad||/\[\[V/i.test(filled))return '';

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {planTurn,taskRequest,reviewPlan,holdCopy,editorialDecision,acceptTask,bindEvidence} from '../supabase/functions/agent-conversation/grace-task.mjs';
+import {planTurn,taskRequest,reviewPlan,holdCopy,editorialDecision,acceptTask,bindEvidence,taskFallback} from '../supabase/functions/agent-conversation/grace-task.mjs';
 import {derivedPercent,requestsFor} from '../supabase/functions/agent-conversation/grace-memory.mjs';
 const read=j=>JSON.parse(taskRequest(j,'qwen3.7-plus').messages[1].content);
 const held=(j,v)=>holdCopy('demo',j,acceptTask(j,v));
@@ -113,4 +113,36 @@ test('equation syntax never relaxes request or identity checks',async()=>{
    assert.equal(maskEquation(j,s),s);
  }
  assert.equal(maskEquation({...j,payload:{text:'给我一个标题'}},'14+19=33'),'14+19=33');
+});
+test('failed draft preserves abstract subjects but no values or answer text',()=>{
+ const j=planTurn('为橡木贴皮样品写一句展厅介绍。');
+ const result=taskFallback(j,{},'demo');
+ assert.ok(result.state.includes('~'));
+ const next=planTurn('只给英文短名，其他不变。',result.state,'demo');
+ const info=read(next);
+ assert.ok(info.priorTopics.flat().includes('veneer'));
+ assert.equal(info.priorMeasures,undefined);
+ assert.doesNotMatch(JSON.stringify(info),/重试|贴皮样品|这次没有生成/);
+});
+test('transfer time once, preserve the revised duration through another change',()=>{
+ const j=planTurn('给参会者写英文活动简介，开场13分钟，演示17分钟，最后讨论8分钟。');
+ const original=editorialDecision(j,'Opening 13 minutes. Demo 17 minutes. Discussion 8 minutes.',
+   JSON.stringify({decision:'keep',roles:['intro','demonstration','discussion']}));
+ const first=holdCopy('demo',j,original);
+ const k=planTurn('演示改成12分钟，余下时间转给开场。其他不变。',first.state,'demo');
+ const verdict={decision:'revise',roles:['demonstration'],transfer:['V2','V1'],answer:'Opening [[V1]] minutes. Demo 12 minutes. Discussion [[V3]] minutes.'};
+ const judge=v=>editorialDecision(k,'Please review.',JSON.stringify(v));
+ const updated=judge(verdict);
+ assert.equal(updated?.answer,'Opening 18 minutes. Demo 12 minutes. Discussion 8 minutes.');
+ for(const selection of [['V1','V2'],['V2','V2'],['V2','V4']]){
+   assert.equal(judge({...verdict,transfer:selection}),null);
+ }
+ const second=holdCopy('demo',k,updated);
+ const change=planTurn('改成更简洁的一行英文日程，其他不变。',second.state,'demo');
+ const tags=read(change).priorMeasures;
+ assert.doesNotMatch(JSON.stringify(tags),/\b(?:13|17|8|12|18)\b/);
+ const key=role=>tags.find(x=>x.role===role).key;
+ const answer='Opening [['+key('intro')+']] minutes, demo [['+key('demonstration')+']] minutes, discussion [['+key('discussion')+']] minutes.';
+ assert.equal(editorialDecision(change,answer,'{"decision":"keep"}')?.answer,'Opening 18 minutes, demo 12 minutes, discussion 8 minutes.');
+ assert.equal(acceptTask(change,'Training duration 76 minutes.'),null);
 });

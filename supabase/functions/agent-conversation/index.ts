@@ -450,7 +450,7 @@ async function handleAgent(req:Request,nested=false,onDelta?:(text:string)=>void
         }
       }catch{ /* Fall back locally. No other provider, raw prompt or history. */ }
     }
-    const draft=result?bindEvidence(candidateTask,holdCopy(user.id,candidateTask,result),facts.rows): (external?taskFallback(candidateTask,facts):localTask(candidateTask,facts));
+    const draft=result?bindEvidence(candidateTask,holdCopy(user.id,candidateTask,result),facts.rows): (external?taskFallback(candidateTask,facts,user.id):localTask(candidateTask,facts));
     const refs=draft.refs.length?'\n\n来源：'+draft.refs.join('、'):'';
     // Internal response handling prevents subsequent generic chats from replaying this draft.
     return json({answer:draft.answer+refs,provider:'internal',model:result?model:'local-task',context:{

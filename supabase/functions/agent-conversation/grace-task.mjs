@@ -298,6 +298,13 @@ export function planTask(input,state=''){
  if(advice&&!action.test(q)&&!boundary.test(q))return {type:'protected',local:localResult(advice)};
  const blocked=privateTask(q);
  if(blocked)return blocked;
+ // File-bound turns are resolved by their reader. A bare reference in
+ // an unbound translation request is not the source document itself.
+ if(/翻译|译成|译为|翻成|中译英|英译中|translate/iu.test(q)&&
+    /(?:根据|按照|依据|对照|参照|按|翻译|译出|翻成|读取|提取)(?:(?:这|那|该|上|前)(?:一)?[个份张版件页]?|所附|刚发的|上传的|发来的|我的)?(?:图纸|附件|原图|附图|文档|文件)|(?:这|那|该)(?:一)?[份张个]?(?:图纸|附件|原图|附图|文档|文件)(?:上|里|中|的)/u.test(q)&&
+    !/[《「]|[.](?:pdf|docx?|xlsx?|pptx?)\b|第\s*\d+\s*页/iu.test(q)&&!state){
+  return {type:'protected',local:localResult('请先在当前空间打开要翻译的文件，选定对应页面和目标语言。仅凭这条消息无法核对原文。')};
+ }
  const operation=!action.test(q)&&!boundary.test(q)&&operationPlan(q,state);
  if(operation)return operation;
  const localDecision=!action.test(q)&&!boundary.test(q)&&(calculateBusiness(q)||clarifyTerms(q)||technicalGuide(q)||mediaCopy(q));

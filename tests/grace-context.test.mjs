@@ -128,3 +128,13 @@ test('require a dated event and verify the current source independently',()=>{
  }
  assert.deepEqual(run([date,{...date,text:'王力于2001年成立。',ref:'other'}]).refs,[]);
 });
+
+test('a request to translate a specific absent document stays local',()=>{
+ for(const q of ['按照该文档翻译封面短句','帮我对照上传的附件翻译其中的栏目。']){
+   const j=planTurn(q);
+   assert.equal(j.type,'protected');
+   assert.equal(j.payload,undefined);
+   assert.deepEqual(j.local.refs,[]);
+ }
+ assert.equal(planTurn('帮我把下面的说明翻译为英语。请在图纸上标注长度。').type,'model');
+});

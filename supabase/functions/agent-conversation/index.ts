@@ -1,4 +1,4 @@
-import {privateFallback,planTask,taskRequest,reviewPlan,editorialDecision,taskFallback,localTask} from './grace-task.mjs';
+import {companyRows,privateFallback,planTurn,holdCopy,taskRequest,reviewPlan,editorialDecision,taskFallback,localTask} from './grace-task.mjs';
 import {suppliedPoster,briefPlan,composeBrief,catalogBriefRows,briefFacts,localCopy,simpleCopy,copyInstruction} from './grace-brief.mjs';
 import {businessRagPlan,businessRagReply} from './business-rag.mjs';
 import {productSellingPointPlan,loadSellingPointEvidence,selectSellingPoint,sellingPointReply} from './product-selling-points.mjs';
@@ -163,9 +163,9 @@ async function handleAgent(req:Request,nested=false,onDelta?:(text:string)=>void
   }
   if(input.action==='feedback'&&input.route==='crm_business_rag')return json({error:'业务原文查询不保存问答副本，请按当前权限重新查询'},400);
   const candidateTask=input.action==='chat'&&input.persona==='Grace'&&!input.voice&&!input.privateReportKey&&eligible(user,profile)&&typeof input.question==='string'?
-    planTask(input.question,Array.isArray(input.materialHistory)?input.materialHistory.at(-1):''):null;
+    planTurn(input.question,Array.isArray(input.materialHistory)?input.materialHistory.at(-1):'',user.id):null;
   const editPoster=input.action==='chat'&&input.persona==='Grace'&&!input.voice&&!input.privateReportKey&&eligible(user,profile)&&suppliedPoster(input.question)&&briefPlan(input.question)?.task==='poster';
-  const ragPlan=!editPoster&&candidateTask?.type!=='protected'&&input.action==='chat'&&input.persona==='Grace'&&!input.privateReportKey?businessRagPlan(input.question):null;
+  const ragPlan=!editPoster&&candidateTask?.type!=='protected'&&candidateTask?.type!=='frame'&&input.action==='chat'&&input.persona==='Grace'&&!input.privateReportKey?businessRagPlan(input.question):null;
   if(ragPlan){
    if(!eligible(user,profile)&&!graceMemberAllowed(user,profile,Deno.env.get('GRACE_MEMBER_ACCOUNT_IDS')))return json({error:'当前账号未获智能体对话授权'},403);
    if(!enterpriseSession(user,profile))return json({error:'当前账号不可查询业务资料'},403);
@@ -386,7 +386,7 @@ async function handleAgent(req:Request,nested=false,onDelta?:(text:string)=>void
   const knowledgeQuiz=!sellingPoints&&input.action==='chat'&&input.persona==='Grace'&&!input.privateReportKey?knowledgeQuizRequest(input.question):null;
   const quizFollowup=!sellingPoints&&input.action==='chat'&&input.persona==='Grace'&&!input.privateReportKey?knowledgeQuizFollowup(input.question,input.materialHistory):null;
   const exercise=!sellingPoints&&input.action==='chat'&&input.persona==='Grace'?learningQuestion(input.question):null;
-  if(!namedFile&&!catalogueReference&&!sellingPoints&&candidateTask?.type!=='protected'&&!draftPlan&&!directCopy&&!ordinaryCopy&&!salesWork&&!enterpriseFacts&&!directProductField&&!preciseProductIntent&&!directoryIntent&&!doorWindowDirectory&&!knowledgeQuiz&&!quizFollowup&&!exercise&&!standaloneCopy(input.question)&&!staleInquiryDays(input.question)&&!inquiryBacklogQuestion(input.question)&&input.action==='chat'&&input.voice!==true&&!socialWeekPeriod(dataQuestion)&&!crmStatisticQuestion(dataQuestion)&&!workScenarioIntent({...input,question:dataQuestion})&&privateIntelligenceIntent(privateReportQuestion(input.question,input.privateReportKey))&&(!questionPlan(input.question).parts.length||socialAnalysisCoversParts(input.question,questionPlan(input.question).parts))){
+  if(!namedFile&&!catalogueReference&&!sellingPoints&&candidateTask?.type!=='protected'&&candidateTask?.type!=='frame'&&!draftPlan&&!directCopy&&!ordinaryCopy&&!salesWork&&!enterpriseFacts&&!directProductField&&!preciseProductIntent&&!directoryIntent&&!doorWindowDirectory&&!knowledgeQuiz&&!quizFollowup&&!exercise&&!standaloneCopy(input.question)&&!staleInquiryDays(input.question)&&!inquiryBacklogQuestion(input.question)&&input.action==='chat'&&input.voice!==true&&!socialWeekPeriod(dataQuestion)&&!crmStatisticQuestion(dataQuestion)&&!workScenarioIntent({...input,question:dataQuestion})&&privateIntelligenceIntent(privateReportQuestion(input.question,input.privateReportKey))&&(!questionPlan(input.question).parts.length||socialAnalysisCoversParts(input.question,questionPlan(input.question).parts))){
    validateDialogue(input);return await privateReply();
   }
   if(input.action==='status')return json({configured:!!key,enabled,policy:POLICY,model:Deno.env.get('BAILIAN_AGENT_MODEL')||'qwen-plus'});
@@ -427,10 +427,10 @@ async function handleAgent(req:Request,nested=false,onDelta?:(text:string)=>void
     const external=candidateTask.type==='model';
     if(external&&!['qwen-plus','qwen3.7-plus'].includes(model))return json({error:'任务写作需要使用已获准的模型。'},503);
     const {error}=await admin.from('audit_logs').insert({actor_id:user.id,entity_type:'profile',entity_id:user.id,action,
-      after_data:{operation:'grace_task',kind:candidateTask.draft?.kind||'edit',external_model_called:external,scope:external?'public_exercise_v1':'internal'},
+      after_data:{operation:'grace_task',kind:candidateTask.frame?.kind||candidateTask.draft?.kind||'edit',external_model_called:external,scope:external?'public_exercise_v1':'internal'},
       reason:'生成受限业务草稿，不发送、不执行操作'});
     if(error)return json({error:'调用审计失败'},503);
-    const facts=candidateTask.draft?.base&&candidateTask.draft.base.task!=='poster'?briefFacts(catalogBriefRows(await loadCatalog(admin))):{};
+    const facts=candidateTask.type==='frame'?{rows:candidateTask.needsEvidence?companyRows(await loadCatalog(admin)):[]}:candidateTask.draft?.base&&candidateTask.draft.base.task!=='poster'?briefFacts(catalogBriefRows(await loadCatalog(admin))):{};
     let result=null;
     if(external){
       try{
@@ -450,7 +450,7 @@ async function handleAgent(req:Request,nested=false,onDelta?:(text:string)=>void
         }
       }catch{ /* Fall back locally. No other provider, raw prompt or history. */ }
     }
-    const draft=result|| (external?taskFallback(candidateTask,facts):localTask(candidateTask,facts));
+    const draft=result?holdCopy(user.id,candidateTask,result): (external?taskFallback(candidateTask,facts):localTask(candidateTask,facts));
     const refs=draft.refs.length?'\n\n来源：'+draft.refs.join('、'):'';
     // Internal response handling prevents subsequent generic chats from replaying this draft.
     return json({answer:draft.answer+refs,provider:'internal',model:result?model:'local-task',context:{

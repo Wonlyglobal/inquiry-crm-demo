@@ -1,3 +1,4 @@
+import {objectiveLabel} from './grace-context.mjs';
 // Domain state is interpreted only on the service. It is not model memory.
 // Facts, citations, asset IDs, user text and previous replies never enter it.
 const dimensions = {
@@ -455,7 +456,7 @@ export function unsupportedBusinessClaim(input,answer){
     !/(?:if (?:the|your|this)|do not assume|does not (?:mean|imply)|cannot (?:assume|confirm|guarantee)|不代表|不能推断|并非|不能断言|如果|尚不能确认)/iu.test(c)))return 'feature_check';
  // An invitation to test fit is not evidence of compatibility.
  if(!/(?:确认适配|已证实兼容|verified fit|confirmed compatible)/iu.test(src)&&
-    clauses.some(c=>/(?:wide|universal|broad|guaranteed) compatibility|integrate(?:s)? seamlessly|seamless integration|fits? (?:all|every|any|your existing) (?:doors?|openings?|cutouts?)|(?:直接|完全|完美|肯定|保证|均可|都能)(?:兼容|适配)|(?:匹配|适合|兼容|适配)(?:您的|你们的)?(?:现有|原有)(?:开孔|孔位)/iu.test(c)&&
+    clauses.some(c=>/(?:wide|universal|broad|guaranteed) compatibility|(?:universal|broad|wide) (?:door |product )?compatibility|compatible with (?:all|every|any|most) (?:standard |existing )?doors?|integrate(?:s)? seamlessly|seamless integration|fits? (?:all|every|any|your existing) (?:doors?|openings?|cutouts?)|(?:直接|完全|完美|肯定|保证|均可|都能)(?:兼容|适配)|(?:匹配|适合|兼容|适配)(?:您的|你们的)?(?:现有|原有)(?:开孔|孔位)/iu.test(c)&&
     !/(?:无法确认|不能保证|请核对|是否|未核实|不代表|避免说|不能声称|cannot (?:promise|confirm|guarantee)|do not claim|avoid claiming|whether)/iu.test(c)))return 'feature_check';
  const affirmative=pattern=>clauses.some(s=>pattern.test(s)&&
    !/(?:不应|不得|禁止|不可|避免|未获批准|不可承诺|不能声称|do not (?:assume|promise|say)|avoid saying|cannot promise)\s*.{0,13}(?:提供|支持|宣称|声称|承诺|保证|offer|promise|support)/iu.test(s));
@@ -501,6 +502,8 @@ export function exercise(job){
  if(wordLimit)out.wordLimit=wordLimit;
  if(revision){
    out.revision=true;
+   const goal=objectiveLabel(job.draft?.goal);
+   if(goal)out.objective=goal;
    for(const name of ['topic','market','setting','channel','context']){
      const v=job.payload[name];
      if(v&&v!=='unknown'&&(!Array.isArray(v)||v.length))out[name]=v;
@@ -512,9 +515,13 @@ export function exercise(job){
 // Generic creative requests sometimes mention a subject also used to name
 // an internal manual. A change of route cannot grant access to that manual.
 export function authoredBrief(job){
- if(job?.type!=='model'||job.revision||job.localEdit||!job.payload?.text)return false;
+ if(job?.type!=='model'||job.localEdit||!job.payload?.text)return false;
+ if(job.revision)return false;
  const q=job.q.replace(/(?:不要提|不加|不带|无需|不附)附件/g,'');
  if(/来源|原件|原文依据|文件|附件|库中|资料|手册|图册|画册|图纸|文档|按公司|现行|历史|上次|记录|查阅|制度|已有|最新|政策|标准|规范|流程|价格|库存|认证|合同|报价|数据|统计|权限|折扣|考题|证书|规格|公司介绍|色号|上文|上一|品牌色|指引|机密|联系人|名单|后台|已发布|证据|私有|保密|账号|(?:^|\s)(?:CRM|PDF|SI)\b/iu.test(q))return false;
+ if(!job.draft?.base&&['advice','outline','edit','translate','reply','note'].includes(job.draft?.kind)&&
+    !/规则|章程|示意图|图书|名单|对应记录|培训题|报表|员工|考核/.test(q)&&
+    (job.payload.contract?.shape==='decision'||job.payload.contract?.sections?.length>1||job.needsEvidence))return true;
  if((!job.draft?.base||job.draft.base.task==='note')&&(job.draft?.kind==='translate'||['copy','translation','edit'].includes(job.payload?.contract?.shape))&&/写|拟|起草|撰写|改写|润色|翻译|翻成|译为|译成|translate|rewrite|draft|write/iu.test(q))return true;
  return /命名|取名|起名|分区名|宣传语|标语|广告语|口号|引导语|主标题|副标题|短文|开场白|短文案|slogan|headline|tagline/iu.test(q)
    && /请|帮|想|拟|给|配|取|写|改|起|做|出|设计|润色|创作|优化|draft|write|suggest/iu.test(q);
@@ -540,15 +547,14 @@ export function evidencePurpose(q,draft,contract){
 export function bindEvidence(job,answer,rows){
  if(!answer||!job?.needsEvidence||job.type!=='model'||answer.refs?.length||
     Object.hasOwn(answer,'local')||!Array.isArray(rows)||!rows.length)return answer;
- const subject=job.needsEvidence==='infer'?answer.support:job.needsEvidence;
- if(!['company','steel','wood','lock','channel'].includes(subject))return answer;
- const facts=evidenceFor(rows);
- const purpose=subject==='channel'?'dealer':'advice';
- const f={kind:'knowledge',focus:subject,lang:job.draft.lang,purpose,view:'short',supplied:0,surface:false};
- const note=explain(f,facts);
- if(!note.refs.length)return answer;
- const label=f.lang==='en'?'Catalogue context':'画册依据';
- return {...answer,refs:note.refs,answer:answer.answer.trim()+'\n\n'+label+'\n'+note.answer};
+ const subject=focusFor(job,answer);
+ if(!subject)return answer;
+ const en=job.draft.lang==='en';
+ const {lines,refs}=supportedLines(subject,evidenceFor(rows),en);
+ if(!refs.length)return answer;
+ const evidence=(en?'Catalogue evidence':'画册依据')+'\n'+lines.join('\n');
+ const label=en?'Suggested approach':'业务建议';
+ return {...answer,refs,answer:evidence+'\n\n'+label+'\n'+answer.answer.trim()};
 }
 
 // Eligibility is independent of a particular recommendation. Neither
@@ -558,4 +564,70 @@ export function optionalProof(q,draft,c){
     !/王力|\bwonly\b|本品牌|我司|我们(?:公司|品牌|的产品)/iu.test(q)||
     /原文|翻译|改写|邮件|回信|海报|短信|短句|标题|不提|不加|不能|不要|仅|只|不超|双语|假设|虚构|不引用|未确认|型号|报价|价格|政策|资料|认证|检测|防火|参数|数据|合同|准入|规格|竞品|业绩|销售额|产能|财务|安装|批次|年度/.test(q))return '';
  return 'infer';
+}
+
+// Only an explicit, locally scoped subject can be used when the editor
+// supplied no routing metadata. It cannot turn an ordinary chat into a search.
+function focusFor(job,answer){
+ if(job.needsEvidence!=='infer')return job.needsEvidence;
+ if(answer.support)return answer.support;
+ if(!answer.direct)return '';
+ const {topic,kind}=job.draft;
+ if(!['outline','advice','pitch'].includes(kind))return '';
+ if(/门.{0,5}锁|锁.{0,5}门/.test(job.q)&&/组合|搭配|一起|配套/.test(job.q))return 'company';
+ if(['wood','steel','lock'].includes(topic))return topic;
+ return topic==='company'||topic==='range'||topic==='door'?'company':'';
+}
+
+// Keep assertions in the local layer. A citation attaches to a specific
+// supported statement, never to the surrounding generated recommendation.
+function supportedLines(subject,facts,en){
+ const lines=[],refs=[];
+ const add=(key,zh,eng)=>{
+  const ref=facts[key];
+  if(!ref||lines.length>=2)return;
+  if(!refs.includes(ref))refs.push(ref);
+  lines.push((en?eng:zh)+' ['+(refs.indexOf(ref)+1)+']');
+ };
+ if(subject==='wood'){
+  add('seal','木门资料列出双阶止口和四面密封。','The wood door guide describes a two-step rebate and sealing on all four sides.');
+  add('quiet','木门资料列出了静音闭合五金。','The wood door guide lists hardware for quieter closing.');
+ }else if(subject==='steel'){
+  add('steel','钢质门系列介绍兼顾外观设计与入户防护。','The steel door range addresses both entrance design and security.');
+ }else if(subject==='lock'){
+  add('range','公司产品系列包含智能锁。','Smart locks are part of the product range.');
+ }else if(subject==='channel'){
+  add('training','经销支持项中列有培训。','The dealer programme lists training.');
+  add('leads','资料提到分享销售线索，数量和成交结果未作保证。','The programme mentions sharing leads. No volume or sales outcome is assumed.');
+  add('pricing','经销支持项中列有经销定价。','Dealer pricing is listed as a form of support.');
+ }else if(subject==='company'){
+  add('range','公司产品包括防盗门、智能锁和木门。','The product portfolio covers security doors, smart locks and wood doors.');
+  add('design','公司介绍列有自主设计与制造能力。','The company profile describes in-house design and manufacturing.');
+ }
+ return {lines,refs};
+}
+
+export function productOverreach(job,text){
+ if(!job?.needsEvidence)return false;
+ // A showroom exercise cannot establish the performance of a product.
+ const assessment=/敲击|敲打|碰撞试验|击打|施压|闻板材|压力测试|防火|防撬|防插|隔声|隔音|环保|无味|耐久|承重|防水|耐腐蚀|防盗等级|实心|合规|抗冲击|分贝|阻燃|承载力|防爆|静音锁|保证|隔热|无甲醛|防风|消音|[0-9]+\s*(?:年|小时|mm|毫米|%)|fire[- ]?(?:rated|proof|resistan)|soundproof|load.bearing|guarantee|burglary|weatherproof|certified|waterproof|decibels?|[0-9]+\s*db\b/iu;
+ return String(text).split(/[。？！!?；;\n]|[.](?=\s|$)/u).some(s=>assessment.test(s)&&
+   (!/(?:不能(?:证明|代表|确认)|无法(?:证明|确认)|不代表|不得宣称|不能据此|不等于|不承诺|待核实|核对报告|尚需核实|cannot (?:prove|confirm)|does not (?:establish|prove)|do not claim)/iu.test(s)||
+   /强调|实测|证明.{0,6}有|体现|展现|示范|突显|演示|展示|优于|施压|闻|demonstrate|prove that|highlight/iu.test(s)));
+}
+export function sourceAlternative(job,rows){
+ if(!job?.needsEvidence||job.type!=='model'||!rows?.length||job.revision||job.localEdit)return null;
+ const focus=focusFor(job,{direct:true});
+ if(!focus)return null;
+ const en=job.draft.lang==='en';
+ const action=({
+  wood:['请顾客试关样门，分别评价手感和闭合声。若关心房间隔音，再按具体型号核对整门检测报告。','Let the visitor try the door and describe the closing feel. Check a full door test report before discussing acoustic ratings.'],
+  steel:['先让客户选喜欢的外观，再对照门洞、开向和使用位置核对样门配置。防护性能须按型号查看检测依据，不能靠现场演示证明。','Start with the preferred design. Check the opening, swing and location against the sample specification. Verify any rating against a matching report.'],
+  lock:['先让客户说明谁要在什么时候进门，再对照候选锁型核实权限设置与撤销条件。','Ask who needs access and when. Verify permission and revocation options for the exact lock.'],
+  company:['先问客户希望解决的入户问题，再逐项核对产品组合与项目要求。具体型号之间的适配需要单独确认。','Ask what the entrance must do. Check each proposed combination against the requirements and verify model compatibility.'],
+  channel:['请对方提出开店最缺的一项资源，再确认当地可用的支持、申请条件和负责人。','Ask which resource the dealer needs most. Verify local availability, conditions and who can arrange it.']
+ })[focus];
+ if(!action)return null;
+ const result=bindEvidence(job,{answer:action[en?1:0],refs:[],state:'',direct:true},rows);
+ return result.refs.length?result:null;
 }

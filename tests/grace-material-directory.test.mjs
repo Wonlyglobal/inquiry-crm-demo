@@ -133,3 +133,45 @@ test('interface media replies preserve a successful file and distinguish blocked
  assert.match(failure.answer,/部分检索未完成/);
  assert.match(reply([available([])],p).answer,/暂未找到匹配的界面截图[\s\S]*暂未找到匹配的操作视频/);
 });
+
+test('product names narrow the search even when the user asks for a photo for a particular purpose',()=>{
+ const named=plan('帮我找几张星河台灯的高清产品图');
+ assert.deepEqual(named.queries,['星河台灯']);
+ const other=asset('晨光台灯产品图.png',1,'图片');
+ const image=asset('IMG_0100.jpg',2,'图片',{relativePath:'星河台灯/产品渲染图/IMG_0100.jpg'});
+ const detail=asset('星河台灯旋钮细节产品图.jpg',3,'图片');
+ const main=asset('星河台灯整机产品图.jpg',4,'图片');
+ for(const p of [named,plan('星河台灯外观图'),plan('帮我找星河台灯的高清图，做展示用')]){
+  assert.deepEqual(p.queries,['星河台灯']);
+  const result=reply([available([other,detail,image,main,image])],p);
+  assert.deepEqual(result.materials.map(item=>item.id),[main.id,image.id,detail.id]);
+  assert.match(result.answer,/星河台灯/);
+  assert.doesNotMatch(JSON.stringify(result),/产品渲染图/);
+  assert.equal(reply([available([other])],p).materials.length,0);
+ }
+ assert.deepEqual(plan('有没有什么产品图').queries,['产品图','外观图']);
+});
+
+test('neutral render filenames require a matching model and the nearest folder cannot leak another model',()=>{
+ const p=plan('XY-AB42 星河台灯 高清产品图');
+ assert.deepEqual(p.queries,['XY-AB42']);
+ const render=(name,n,folder='外观渲染',extra={})=>asset(name,n,'图片',{relativePath:'XY-AB42/'+folder+'/'+name,...extra});
+ const images=[
+  render('IMG_0100.jpg',1),render('分享图片_123.jpg',2),render('XY-AB43正面.jpg',3),
+  render('XY-AB421.jpg',4),render('LOGO.png',5),render('正面.jpg',6,'XY-AB43/外观渲染'),
+  render('整机.jpg',7,'草稿/外观渲染'),render('旧版.jpg',8,'外观渲染',{isCurrentVersion:false}),
+  render('无关.jpg',9,'展会照片'),render('附件.pdf',10),render('白底.png',11),
+  render('附件.png',12,'外观渲染',{id:'invalid'}),render('证书.png',13)
+ ];
+ assert.deepEqual(reply([available(images)],p).materials.map(item=>item.id),[images[0].id,images[1].id,images[10].id]);
+ assert.deepEqual(reply([available(images)],plan('找一下 XY-AB42 的高清白底图')).materials.map(item=>item.id),[images[10].id]);
+ assert.equal(reply([available(images)],plan('找 XY-AB42 的侧面照片')).materials.length,0);
+ assert.equal(reply([{status:'unavailable',code:'http_403'}],p),null);
+});
+
+test('file lookup leaves editing tasks, drawing requests and product content alone',()=>{
+ for (const q of ['XY-AB42','不要给我找星河台灯的产品图','帮我翻译星河台灯产品图','帮我生成星河台灯的高清产品图',
+   '帮我找台灯的安装图','找 XY-AB42 的产品图册','帮我找 XY-AB42 产品图里的尺寸说明','这个台灯的产品图怎么设计？']){
+  assert.equal(plan(q),null,q);
+ }
+});

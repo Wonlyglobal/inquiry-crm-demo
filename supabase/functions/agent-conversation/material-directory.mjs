@@ -30,6 +30,26 @@ const IMAGE_EXTENSION = /\.(?:png|jpe?g|webp|heic|tiff?|avif)$/i;
 const LEADING = /^(?:(?:请问|请|麻烦|帮我|给我|发我|发给我|我想要|我想看看|我想|我们|你们|公司|物料库里|有没有|还有没有|是否有|有|找一下|找|查一下|查|下载|打开|看看|看一下|看))+/;
 const TRAILING = /(?:有没有|有哪些|在哪里|发给我|能发吗|吗|么|呢|可以吗|吧)$/;
 
+// Keep the requested product as the search term. Generic image words alone can
+// fill the entire first page with unrelated products.
+const IMAGE_END = /(?:产品(?:外观|实拍|渲染)?|外观(?:渲染)?|高清|白底|正面|侧面|背面|实拍|渲染|原)?(?:图片|照片|图)$/;
+const IMAGE_MODIFIER = /(?:的|高清|高分辨率|白底|纯白背景|正面|侧面|背面|原版|[一两几多\d]张)+$/;
+function imageLookup(text, subject, hasModel, requestFile) {
+  if (/(?:不用|不要|别)(?:再)?(?:帮我|给我|发|找|查|下载|打开)|(?:翻译|改写|文案|生成|设计|画一|绘制|分析|对比|怎么|为什么|尺寸说明)|图(?:册|纸|标|解)/.test(text)) return null;
+  const phrase = subject.replace(/(?:可以下载|库里有|发我下载|发给客户|做.{1,10}用|用[于来].{1,12})$/, '');
+  const suffix = phrase.match(IMAGE_END)?.[0];
+  if (!suffix || /(?:安装|结构|示意|接线|尺寸|爆炸|效果|海报|截)图$/.test(phrase)) return null;
+  if (suffix==='图' && !phrase.endsWith('的图') && !(hasModel && requestFile)) return null;
+  const topic = phrase.slice(0,-suffix.length).replace(IMAGE_MODIFIER,'').replace(/^[一两几多\d]张/,'');
+  if (hasModel) return '';
+  if (/^(?:什么|哪些|一些|相关|最新)?$/.test(topic)) return /产品|外观/.test(suffix) ? '' : null;
+  if (!/^[\p{Script=Han}\w-]{2,32}$/u.test(topic) || !/\p{Script=Han}/u.test(topic)) return null;
+  if (!requestFile && !/产品|外观|渲染|高清|白底/.test(suffix)) return null;
+  return topic;
+}
+const RENDER_FOLDER = /^(?:产品)?(?:外观渲染图?|渲染图|(?:product[ _-]?)?renders?)$/i;
+const imageRank = name => /细节|局部|分解|特写|detail|close[ -]?up/i.test(name) ? 2 : /整机|全貌|全景|全身|全图|正面|packshot/i.test(name) ? 0 : 1;
+
 const INTERFACE_IMAGE = /(?:界面|屏幕|触控屏|菜单|设置页|操作页|显示屏).{0,6}(?:截图|截屏)|(?:截图|截屏).{0,6}(?:界面|屏幕|触控屏|菜单|设置页)|screen[ -]?shots?|screen captures?/i;
 const OPERATION_VIDEO = /(?:操作|设置|配网|绑定|界面|菜单|使用).{0,8}(?:视频|录屏|演示)|(?:视频|录屏).{0,6}(?:操作|界面|菜单)|screen recordings?|(?:operation|settings|pairing|menu|user interface).{0,14}(?:demo|tutorial|video)/i;
 const MEDIA_LABELS = {screenshot:'界面截图', operation:'操作视频'};
@@ -117,16 +137,15 @@ export function materialDirectoryRequest(question) {
   const license = /^(?:(浙江王力门业有限公司|王力门业有限公司|王力门业|王力安防|王力)(?:的)?)?营业(?:执|职)照(?:原件|图片|文件)?$/.exec(subject);
   if (license) return {kind:'license', queries:['营业执照'], company:license[1] || ''};
   const models = modelCodes(text);
-  const imageSubject = /^(?:什么|哪些)?(?:[a-z0-9_-]+(?:的)?)?(?:产品图|产品图片|产品照片|产品实拍图|产品外观图|外观图)$/i;
   const views = REQUESTED_VIEW.filter(([,pattern])=>pattern.test(text));
-  const requestImage = requestFile || /库里有.{0,80}(?:图|照片)(?:吗|么|呢)?$/u.test(text);
-  if (models.length <= 1 && (imageSubject.test(subject)||requestImage&&(/产品图|产品照片|实拍图|外观图/.test(text)||models.length===1&&views.length&&/图|照片/.test(text))) && (!/^[a-z]/i.test(subject) || models.length === 1)) {
+  const topic = imageLookup(text,subject,models.length===1,requestFile);
+  if (models.length <= 1 && topic !== null) {
     const exportModel = exportModelCodes(text)[0];
     const model = exportModel || models[0] || '';
     const compactModel = model.replace(/\s+/g,'');
-    const aliases = model ? [model,compactModel,compactModel.replace(/-G$/i,''),models[0]] : ['产品图','外观图'];
+    const aliases = model ? [model,compactModel,compactModel.replace(/-G$/i,''),models[0]] : topic ? [topic] : ['产品图','外观图'];
     const specific = model&&views.length ? [compactModel.replace(/-G$/i,'')+' '+views.map(([label])=>label).join(' ')] : [];
-    return {kind:'product_image', queries:[...new Set([...specific,...aliases].filter(Boolean))], model, ...(views.length?{views}: {})};
+    return {kind:'product_image', queries:[...new Set([...specific,...aliases].filter(Boolean))], model, ...(topic?{topic}:{}), ...(views.length?{views}: {})};
   }
   return null;
 }
@@ -154,16 +173,18 @@ function matches(asset, name, request) {
       &&(!request.lock||/智能锁|门锁|smart.?lock/i.test(identity)||PHYSICAL_STEP.test(name)&&modelCodes(name).length>0);
   }
   const stem = name.replace(IMAGE_EXTENSION,'');
-  const namedModels = modelCodes(stem);
-  const modelFolder = path.split('/').slice(0,-1).reverse().find(folder=>modelCodes(folder).some(model=>imageModelKey(model)===imageModelKey(request.model)));
-  const models = [...exportModelCodes(stem), ...namedModels];
-  const compactStem = stem.replace(/[\s_-]/g,'').toUpperCase();
+  if (asset.type!=='图片' || !IMAGE_EXTENSION.test(name) || PREVIEW.test(identity+' '+(asset.versionLabel||''))) return false;
+  if (/获奖|奖项|奖证|证书|专利|竞品|海报|灯箱|画面|标识|logo|\bKV\b/i.test(identity) || /详情页/.test(name)) return false;
+  if (request.topic && !normalizeProductInput(identity).replace(/\s/g,'').toLowerCase().includes(request.topic.toLowerCase())) return false;
+  const folders = path.split('/').slice(0,-1).reverse();
+  const folderModels = folders.map(modelCodes).find(list=>list.length) || [];
+  const models = /^(?:IMG|DSC)[_-]?\d+$/i.test(stem) ? [] : [...exportModelCodes(stem), ...modelCodes(stem)];
   const expected = imageModelKey(request.model);
-  const packshot = expected && compactStem.startsWith(expected) && /^(?:G)?\d{0,2}$/.test(compactStem.slice(expected.length));
-  const imageContext = PRODUCT_IMAGE_NAME.test(identity)||IMAGE_VIEW.test(stem)||packshot;
-  const matchingModel = !expected || packshot || models.some(model=>imageModelKey(model)===expected) || (!models.length&&modelFolder);
-  return asset.type==='图片' && IMAGE_EXTENSION.test(name) && !/获奖|奖项|奖证|证书|专利|竞品|海报|详情页|灯箱|画面|\bKV\b/i.test(name) &&
-    imageContext && matchingModel && (!request.views||request.views.every(([,pattern])=>pattern.test(identity)));
+  const packshot = expected && (imageModelKey(stem)===expected || imageModelKey(stem.replace(/[ _-]\d{1,2}$/,''))===expected);
+  const render = (expected || request.topic) && RENDER_FOLDER.test(folders[0]||'');
+  const imageContext = PRODUCT_IMAGE_NAME.test(identity)||IMAGE_VIEW.test(stem)||packshot||render;
+  const matchingModel = !expected || packshot || (models.length ? models : folderModels).some(model=>imageModelKey(model)===expected);
+  return imageContext && matchingModel && (!request.views||request.views.every(([,pattern])=>pattern.test(identity)));
 }
 
 export function materialDirectoryReply(responses, request) {
@@ -179,6 +200,7 @@ export function materialDirectoryReply(responses, request) {
     }
   }
   const ordered=[...files.values()];
+  if(request.kind==='product_image')ordered.sort((a,b)=>imageRank(a.name)-imageRank(b.name));
   if(request.latest)ordered.sort((a,b)=>b.versionAt-a.versionAt);
   const exportRequested=request.kind==='product_image'&&/-G$/i.test(request.model);
   const hasExport=exportRequested&&ordered.some(file=>file.exportImage);
@@ -187,7 +209,7 @@ export function materialDirectoryReply(responses, request) {
   const materials=eligible.slice(0,limit).map(({id,name,type})=>({id,name,type}));
   if (!materials.length && (incomplete || !available.length)) return null;
   const labels = {catalogue:'画册',license:'营业执照',product_image:'产品图',lock_foldout:request.english?'英文智能锁折页':'智能锁折页',brand_logo:request.gold?'WONLY 金色 Logo':'WONLY Logo',install_video:'安装视频'};
-  const label = request.kind==='product_image'&&request.model ? request.model+' '+(request.views?.map(([view])=>view).join('')||'')+'产品图' : labels[request.kind];
+  const label = request.kind==='product_image'&&(request.model||request.topic) ? (request.model||request.topic)+' '+(request.views?.map(([view])=>view).join('')||'')+'产品图' : labels[request.kind];
   const more = available.some(source=>source.has_more) || (limit>1 && eligible.length > materials.length);
   const answer = materials.length
     ? `物料库${more || incomplete ? '先列出' : '找到'}这${materials.length}${request.kind==='product_image'?'张':'份'}${label}：\n` +

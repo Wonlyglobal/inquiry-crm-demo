@@ -1,0 +1,51 @@
+.outreach-board{--ink:#171717;--edge:#ddd;color:var(--ink);background:#fafafa;padding:clamp(12px,2.1vw,30px);border:1px solid var(--edge);border-radius:22px;min-width:0;max-width:100%;overflow-wrap:anywhere;container-type:inline-size}
+.outreach-board,.outreach-board *{box-sizing:border-box}
+.outreach-board h1,.outreach-board h2,.outreach-board h3{color:var(--ink);margin:0;line-height:1.35}
+.outreach-board h1{font-size:27px}.outreach-board h2{font-size:17px}
+.outreach-board p,.outreach-board small,.outreach-board span{color:#515151;line-height:1.65;font-size:13px}
+.outreach-board .ob-guide{padding:10px 14px;background:#efefef;border-left:3px solid black}
+.outreach-board section,.outreach-board dialog{background:white;padding:18px;border:1px solid var(--edge);border-radius:16px;min-width:0;color:#181818;margin-top:14px}
+.outreach-board .ob-between,.outreach-board .ob-tools,.outreach-board .ob-job{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.outreach-board .ob-tools{align-items:end;justify-content:flex-start}
+.outreach-board label{display:grid;gap:6px;color:#333;font-size:13px;font-weight:600;min-width:0;flex:1 1 160px;margin:0}
+.outreach-board :is(input,select,button){appearance:none;box-shadow:none;min-width:0;max-width:100%;margin:0;min-height:40px;border:1px solid #aaa;border-radius:10px;padding:8px 13px;background:white;color:#161616;font:inherit;font-size:14px;line-height:1.4}
+.outreach-board :is(input,select){width:100%;font-weight:400;color-scheme:light}
+.outreach-board select{padding-right:28px;background:linear-gradient(45deg,transparent 50%,black 50%) right 16px center /5px 5px no-repeat,linear-gradient(135deg,black 50%,transparent 50%) right 11px center/5px 5px no-repeat white}
+.outreach-board input:focus,.outreach-board select:focus{border-color:#171717;box-shadow:none}
+.outreach-board input[data-note]{margin-bottom:10px}
+.outreach-board button{font-weight:600;cursor:pointer}.outreach-board .ob-main{background:#171717;color:#fff;border-color:#171717}
+.outreach-board button:hover:not(:disabled){color:#fff;background:#383838;border-color:#111}
+.outreach-board :focus-visible{outline:2px solid #181818;outline-offset:2px}
+.outreach-board button:disabled{color:#666;background:#eee;border-color:#ddd;cursor:not-allowed}
+.outreach-board[aria-busy] :is(input,button,select){pointer-events:none;opacity:.6}
+.outreach-board .ob-cards{display:grid;gap:12px;grid-template-columns:repeat(4,minmax(0,1fr))}
+.outreach-board .ob-cards section{margin:0;font-size:14px}
+.outreach-board .ob-cards b{display:block;margin:6px 0;font-size:29px;line-height:1.2}
+.outreach-board .ob-bars{display:flex;gap:3px;align-items:end;margin:16px 0 4px;overflow-x:auto;padding:5px;border-bottom:1px solid #bbb}
+.outreach-board .ob-bars button{flex:1;min-width:26px;display:flex;flex-direction:column;justify-content:end;align-items:center;gap:4px;padding:0 1px;border:0;border-radius:4px;min-height:107px}
+.outreach-board .ob-bars button:hover:not(:disabled){background:#eee}
+.outreach-board .ob-bars i{width:80%;max-width:54px;background:#222;border-radius:3px 3px 0 0;min-height:1px}
+.outreach-board .ob-scroll{overflow:auto;margin:14px 0;max-height:520px}
+.outreach-board table{width:100%;border-collapse:separate;border-spacing:0;font-size:13px;font-variant-numeric:tabular-nums}
+.outreach-board table :is(th,td){padding:9px 12px;text-align:right;white-space:nowrap;color:#252525;background:#fff;border:0;border-bottom:1px solid #eee}
+.outreach-board table th:first-child{text-align:left;position:sticky;left:0;z-index:1}
+.outreach-board table thead th{background:#222;color:white;position:sticky;top:0;z-index:2}
+.outreach-board table thead th:first-child{z-index:3}
+.outreach-board tbody tr:hover :is(th,td){background:#f2f2f2}
+.outreach-board td button{font-size:12px;min-height:32px;padding:5px 9px}
+.outreach-board .ob-job{padding:12px 0;border-bottom:1px solid #eee}.outreach-board .ob-job span{flex:1 1 250px}
+.outreach-board dialog{width:min(720px,94vw);margin:auto;max-height:92dvh}
+.outreach-board dialog::backdrop{background:#0007}.outreach-board [data-content]{max-height:64dvh;overflow:auto;margin:14px 0}
+.outreach-board pre{font:15px/1.65 system-ui;white-space:pre-wrap;overflow-wrap:anywhere;color:black}
+@container(max-width:760px){.outreach-board .ob-cards{grid-template-columns:repeat(2,minmax(0,1fr))}.outreach-board section{padding:12px}.outreach-board .ob-tools label{flex-basis:100%}.outreach-board .ob-tools button{flex:1}}
+
+.outreach-board .ob-analysis{background:#f6f6f6;padding:14px;border-left:3px solid #111}
+.outreach-board .ob-analysis h4{margin:0;font-size:16px;color:#151515}
+.outreach-board .ob-analysis strong,.outreach-board strong{color:#191919}
+.outreach-board a{color:#111;text-decoration:underline;text-underline-offset:3px}
+.outreach-board summary{cursor:pointer;width:fit-content;border:1px solid #aaa;background:#fff;padding:9px 14px;border-radius:10px;font-size:14px;margin:10px 0}
+.outreach-board summary:hover{background:#eee}
+.outreach-board pre{max-width:100%;background:white;border:none;padding:0}
+.outreach-board [data-status]:not(:empty){border-left:2px solid #333;padding-left:10px}
+.outreach-board dialog[open]{display:flex;flex-direction:column;overflow:hidden}
+.outreach-board [data-content]{min-height:0}

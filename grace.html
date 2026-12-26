@@ -3,6 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <script>if(location.pathname==='/grace.html'||new URLSearchParams(location.search).get('app')==='grace'){document.documentElement.dataset.graceApp='true';document.documentElement.dataset.graceEntry='true'}</script>
+    <link rel="stylesheet" href="./assets/grace-sales-review.css?v=1" />
     <link rel="stylesheet" href="./assets/grace-entry.css?v=20261030-layout1" />
     <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
     <title>Grace · 王力随身 AI</title>
@@ -3139,6 +3140,7 @@ import {recoveryIntent,recoveryRedirect,cleanRecoveryUrl,observePasswordRecovery
       import {mountProspectReminders,mountDailyFollowupReminder} from "./assets/prospect-reminders.mjs?v=20261208-daily1";
       import {leadWorkspaceRoute} from "./assets/lead-workspace-route.mjs?v=20261202-simple1";
       import {openLeadWorkspaceFrame} from "./assets/lead-workspace-frame.mjs?v=20261029-1";
+      import {insertMailReview} from './assets/grace-sales-review.mjs?v=1';
       import {mailboxState} from './assets/mailbox-multi.mjs?v=20261028';
       import {createDailyReportController} from './assets/daily-report-ui.mjs?v=20261028-flow1';
       import {submittedDailySalesIds} from './assets/daily-lead-reporting.mjs?v=20261026-ledger1';
@@ -4441,6 +4443,8 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
               ? `<p class="hint" style="margin-top:16px">可关联询盘加载失败：${esc(inquiryError.message)}</p>`
               : `<div class="field" style="margin-top:16px"><label for="mail-detail-inquiry">关联已有询盘</label><select id="mail-detail-inquiry" class="input"><option value="">请选择询盘</option>${(linkableInquiries||[]).map(item=>`<option value="${item.id}">#${String(item.inquiry_no||"").padStart(6,"0")} · ${esc(item.title||"未命名询盘")}</option>`).join("")}</select><p class="hint">关联后会按邮件真实收发时间生成沟通记录，并自动刷新该询盘的 AI 沟通总结。</p></div>`;
         openDashboardModal(`邮件详情 · ${message.subject||"无主题"}`,`<div class="legacy-detail-grid"><div class="legacy-detail-item"><span>文件夹</span><div>${message.direction==="inbound"?"收件箱":"已发送"}</div></div><div class="legacy-detail-item"><span>时间</span><div>${esc(fmtDate(message.received_at||message.sent_at||message.created_at))}</div></div><div class="legacy-detail-item"><span>发件人</span><div>${esc(message.sender_email||"—")}</div></div><div class="legacy-detail-item"><span>收件人</span><div>${esc(recipients)}</div></div></div><div style="margin-top:16px"><b>邮件正文</b><pre class="mail-directional" dir="auto" style="margin-top:10px;padding:16px;max-height:45vh;overflow:auto;white-space:pre-wrap;border:1px solid var(--line);border-radius:14px;background:var(--soft);font:inherit">${esc(message.body_text||"（无纯文本正文）")}</pre></div>${attachments}${association}<div class="form-actions">${message.inquiry_id?'<button id="mail-detail-open-inquiry" class="ghost" type="button">打开关联询盘</button>':!crmReadOnly&&!inquiryError?'<button id="mail-detail-link-inquiry" class="ghost" type="button">关联并生成沟通记录</button>':""}<button id="mail-detail-reply" class="primary" type="button">回复</button></div>`);
+        insertMailReview($("#dashboard-modal-body .mail-directional")?.parentElement, message,
+          ()=>!crmReadOnly && profile?.id===currentAuthUser?.id ? profile : null, supabase);
         bindEmailAttachmentDownloads();
         setTimeout(()=>{
           $("#mail-detail-reply")?.addEventListener("click",()=>{$("#dashboard-modal").classList.add("hidden");openMailComposer(message)});

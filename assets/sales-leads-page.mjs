@@ -1,6 +1,6 @@
 import {initialLeadFollowup,bindLeadNoteRequirement} from './lead-entry-followup.mjs?v=20261216-note2';
 import {countryView,countryChoices,compareCountries} from './country-view.mjs?v=20261125-1';
-import {mountPersonalLeadWorkflow} from './personal-lead-workflow.mjs?v=20261217-leads27';
+import {mountPersonalLeadWorkflow} from './personal-lead-workflow.mjs?v=20261217-leads27&review=1';
 import {visibleLeadRows,receiptDestination,leadInformationHtml} from './lead-detail-ui.mjs?v=20261217-leads27';
 import {mountDevelopmentMetrics} from './lead-development-metrics.mjs?v=20261102-1';
 import {decodeCustomerCsv} from './customer-csv-reader.mjs?v=20261029-encoding1';

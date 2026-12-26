@@ -1843,6 +1843,7 @@
   <link rel="stylesheet" href="assets/dashboard-action-charts.css?v=owner-dates-20261216">
   <link rel="stylesheet" href="assets/inquiry-mail-conversation.css?v=20261216-insights1">
   <link rel="stylesheet" href="./assets/mail-files.css?v=20261221b">
+    <link rel="stylesheet" href="./assets/outreach-board.css?v=20261226-2" />
     <link rel="stylesheet" href="./assets/sales-usage.css?v=20261221-behavior" />
     <link rel="stylesheet" href="./assets/contact-phone.css?v=20261222-2" />
   </head>
@@ -1943,6 +1944,7 @@
           <i data-lucide="badge-check"></i><span>360 评分中心</span></button
         ><button class="nav" data-view="risk-review">
           <i data-lucide="shield-alert"></i><span>风险审查中心</span></button
+        ><button class="nav hidden" data-view="outreach-board" type="button"><i data-lucide="mail-open"></i><span>开发信看板</span></button
         ><button class="nav hidden" data-view="sales-usage" type="button" aria-label="业务员使用分析" title="业务员使用分析">
           <i data-lucide="chart-no-axes-column"></i><span>业务员使用分析</span>
         </button><button class="nav" data-view="settings">
@@ -1982,6 +1984,7 @@
           <p>为改进功能，系统按账号汇总成功登录、页面操作与反馈的类型、次数和最近时间，保留 90 天。李铧燕可查看汇总、使用分和依据现有业务记录计算的开发转化、响应、跟进、资料完整度等指标及待核实提醒。新增统计不采集输入内容、客户联系方式或邮件正文，不计入 360 绩效。原业务记录与审计按原规则保留。</p>
         </details>
         <section id="agent-world-page" class="hidden"></section>
+        <section id="outreach-board-page" class="outreach-board page hidden" aria-label="开发信看板"></section>
         <section id="sales-usage-page" class="page hidden" aria-labelledby="usage-heading">
           <div class="heading"><div>
             <h1 id="usage-heading" tabindex="-1">业务员使用分析</h1>
@@ -3112,6 +3115,8 @@
       })();
     </script>
     <script type="module">
+      import {mountBoard} from "./assets/outreach-board.mjs?v=20261226-2";
+      let unmountOutreach;
       import {canReview,mountUsage,report,trackEntry,usageHelp} from "./assets/sales-usage.mjs?v=20261221-behavior2";
       import {inquiryOwnerName} from "./assets/inquiry-external-owner.mjs?v=20261207-external1";
       import {mountContactPhones} from './assets/contact-phone.mjs?v=20261222-2';
@@ -3223,6 +3228,9 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
       function readOnlyRequestAllowed(input, method, init = {}) {
         const url = new URL(typeof input === "string" ? input : input.url, location.href);
         if (url.pathname.startsWith("/auth/v1/")) return true;
+        if(method==="POST"&&url.pathname==="/rest/v1/rpc/outreach_board"){
+          try{return profile?.role==="marketing"&&["read","xlsx"].includes(JSON.parse(init.body).operation)}catch{return false}
+        }
         if (memberCreateRequestAllowed(url.pathname,method,init,memberAccountWorkspace)) return true;
         if(method==="POST"&&["/rest/v1/rpc/can_correct_imported_estimate","/rest/v1/rpc/correct_inquiry_estimate"].includes(url.pathname)){
           return customerImportWorkspace.can_import===true&&customerImportWorkspace.can_supplement_imported===true;
@@ -3362,7 +3370,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         {key:"customers",label:"客户与商机",icon:"briefcase-business",views:["customers","visits","inquiries","public-pool"]},
         {key:"communication",label:"沟通协作",icon:"messages-square",views:["mailbox","whatsapp","communications"]},
         {key:"sales-support",label:"产品与成交支持",icon:"library-big",views:["knowledge","templates","ai-advisor","quotes","fulfillment","legacy-projects"]},
-        {key:"management",label:"数据与管理",icon:"chart-no-axes-combined",views:["dashboard","sales-leads","sales-usage","performance-360","risk-review","settings"]},
+        {key:"management",label:"数据与管理",icon:"chart-no-axes-combined",views:["dashboard","sales-leads","outreach-board","sales-usage","performance-360","risk-review","settings"]},
       ];
       function sidebarGroupStorageKey(){return `wonly_sidebar_groups_v2_${profile?.id||"anonymous"}`}
       function syncSidebarGroupBadges(){
@@ -3383,6 +3391,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         syncSidebarGroupBadges();
       }
       const roleGuideViewNames = {
+        "outreach-board":"开发信看板",
         "sales-usage":"业务员使用分析",
         "company-candidates":"待开发线索池","sales-leads":"线索看板","sales-lead-entry":"线索录入","sales-lead-details":"我的客户线索","weekly-customers":"每周客户核对",dashboard:"经营看板","ai-advisor":"AI 智能体","sales-today":"今日工作台","follow-calendar":"跟进日历","exhibition-calendar":"国际日历","marketing-center":"市场任务中心",inquiries:"官方询盘",customers:"客户管理",visits:"客户来访",mailbox:"我的邮箱",whatsapp:"WhatsApp Business",templates:"我的模板",knowledge:"销售知识库",quotes:"报价管理",fulfillment:"履约跟踪",email:"邮件分拣",communications:"客户沟通记录",assignment:"待分配池",nurture:"市场培育池","public-pool":"客户公海",research:"客户背调","legacy-projects":"历史工程",daily:"销售日报","performance-360":"360 评分中心","risk-review":"风险审查中心",settings:"系统设置",sop:"角色操作指南"
       };
@@ -3399,6 +3408,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         {at:"2026-09-18 10:32",title:"360 评分中心上线",detail:"接入匿名多方评价、角色可见范围、校准、申诉和影子运行提示。",roles:["owner","sales_manager","marketing","sales"]}
       ];
       function canAccessView(view, role = profile?.role) {
+        if(view==="outreach-board")return !isGraceApp() && (role==="marketing"||(!crmReadOnly&&["owner","sales_manager"].includes(role)));
         if(view==="sales-usage")return role==="owner" && !crmReadOnly && canReview(profile) && !isGraceApp();
         if(view==="agent-world")return canUseAgentWorld(profile,currentAuthUser);
         if(view==="settings"&&memberAccountWorkspace.can_create)return true;
@@ -3409,7 +3419,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
       function renderRoleGuideLive(){
         const role=profile?.role,box=$("#role-guide-live");
         if(!role||!box)return;
-        const modules=[...(roleViewAccess[role]||[]),...["sales-lead-entry","sales-lead-details","weekly-customers","sales-usage"].filter(view=>canAccessView(view,role))].filter(view=>view!=="sop").map(view=>roleGuideViewNames[view]||view);
+        const modules=[...(roleViewAccess[role]||[]),...["sales-lead-entry","sales-lead-details","weekly-customers","outreach-board","sales-usage"].filter(view=>canAccessView(view,role))].filter(view=>view!=="sop").map(view=>roleGuideViewNames[view]||view);
         const updates=roleGuideUpdates.filter(item=>item.roles.includes(role));
         box.innerHTML=`<article class="role-guide-card"><h3>${esc(roleNames[role]||role)}·当前权限指南</h3><p>与当前生产角色权限矩阵实时同步；角色或菜单改变后，重新打开本页即会更新。</p><div class="role-guide-status">已同步当前生产权限 · ${esc(new Date().toLocaleString("zh-CN",{hour12:false}))}</div><div class="role-guide-modules">${modules.map(name=>`<span class="role-guide-module">${esc(name)}</span>`).join("")}</div></article><article class="role-guide-card"><h3>最近更新</h3><p>按生产发布和权限验收时间倒序排列。</p><div class="role-guide-update-list">${updates.map(item=>`<div class="role-guide-update"><time>${esc(item.at)}</time><div><b>${esc(item.title)}</b><span>${esc(item.detail)}</span></div></div>`).join("")}</div></article>`;
       }
@@ -3603,6 +3613,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         applyReadOnlyControls();return {data:memberAccountWorkspace,error};
       }
       async function loadProfile(user) {
+        clearOutreachBoard();
         clearUsagePage();
         graceMemberAccountId = null;
         memberAccountWorkspace=emptyMemberWorkspace();
@@ -6564,6 +6575,12 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         $("#quick-assignment-reason").value="";
         $("#quick-assignment-submit").onclick=async()=>{const owner=$("#quick-assignment-owner").value,reason=[$("#quick-assignment-basis").value,$("#quick-assignment-reason").value.trim()].filter(Boolean).join("；"),button=$("#quick-assignment-submit");if(!owner)return toast("请选择业务员");if(owner===inquiry.owner_id)return toast("该业务员已经是当前负责人");const territoryMatch=assignmentSuggestion?.proposed_data?.candidate_territories?.find(item=>item.sales_id===owner);if(!territoryMatch||territoryMatch.rank===0){const confirmed=await appConfirm("所选人员的负责区域未匹配或尚未确认，请核对分配原因后继续。",{title:"区域匹配确认",confirmText:"确认人工分配"});if(!confirmed)return;}button.disabled=true;button.textContent="分配中…";const assigned=await supabase.rpc("assign_inquiry_to_sales",{target_inquiry_id:id,target_sales_id:owner,change_reason:reason});if(assigned.error){button.disabled=false;button.textContent="确认分配并转发邮件";return toast("分配失败："+assigned.error.message)}if(assignmentSuggestion?.id){const recommended=assignmentSuggestion.proposed_data?.recommended_sales_id,decision=owner===recommended?"accepted":"modified",selected=sales?.find(x=>x.id===owner);await supabase.rpc("review_ai_suggestion",{target_suggestion_id:assignmentSuggestion.id,target_decision:decision,target_applied_data:decision==="modified"?{selected_sales_id:owner,selected_sales_name:selected?.full_name||""}:null,target_review_note:reason})}let forwardError=null;if(["email","website"].includes(inquiry.source)){const queued=await supabase.rpc("request_original_email_forward",{target_inquiry_id:id});if(queued.error&&!/转发队列|已经转发/.test(queued.error.message||""))forwardError=queued.error;else if(!queued.error){const delivered=await supabase.functions.invoke("email-forward",{body:{inquiry_id:id}});forwardError=delivered.error}}const notice=await supabase.functions.invoke("group-notify",{body:{inquiry_id:id,action:"assigned"}});$("#dashboard-modal").classList.add("hidden");toast(forwardError?"已分配，但原邮件转发失败："+forwardError.message:notice.error?"已分配并转发邮件，但群通知失败："+notice.error.message:"已分配，原邮件已转发给业务员，群提醒已提交");await Promise.all([loadInquiries(),loadNotifications()]);if(currentInquiry?.id===id&&!$("#detail-modal").classList.contains("hidden"))await openInquiryDetail(id);if(["assignment","inquiries"].includes(activeModuleView))await loadModule(activeModuleView);};
       }
+      function clearOutreachBoard(){
+        if(unmountOutreach && location.hash==='#view=outreach-board')history.replaceState(null,'',location.pathname+location.search);
+        unmountOutreach?.();
+        unmountOutreach=null;
+        $("#outreach-board-page").classList.add("hidden");
+      }
       function clearUsagePage(){
         const page=$("#sales-usage-page");
         if(page.classList.contains("hidden"))return;
@@ -6572,6 +6589,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         if(location.hash==="#view=sales-usage")history.replaceState(null,"",location.pathname+location.search);
       }
       function setActiveNavigation(view) {
+        if(view!=="outreach-board")clearOutreachBoard();
         if(view!=="sales-usage")clearUsagePage();
         refreshSidebarBadges();
         $$(".nav[data-view]").forEach((nav) => {
@@ -6858,8 +6876,16 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         setActiveNavigation(view);
         const workspaceRoute=leadWorkspaceRoute(view,profile?.role),leadWorkspace=Boolean(workspaceRoute);
         $("#lead-workspace-page").classList.toggle("hidden",!leadWorkspace);
-        if(leadWorkspace||view==="sales-usage"){
+        if(leadWorkspace||view==="sales-usage"||view==="outreach-board"){
           for(const id of ["dashboard-page","exhibition-calendar-page","marketing-center-page","ai-advisor-page","module-page","daily-modal"])$("#"+id).classList.add("hidden");
+        }
+        if(view==="outreach-board"){
+          const page=$("#outreach-board-page");
+          page.classList.remove("hidden");
+          unmountOutreach ??= mountBoard(page,supabase,loadCustomerImportXlsx);
+          history.replaceState(null,"",location.pathname+location.search+"#view=outreach-board");
+          page.scrollIntoView({block:"start"});
+          return;
         }
         if(view==="sales-usage"){
           const page=$("#sales-usage-page");
@@ -7766,6 +7792,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
       function openSalesProfilePage(userId){
         const member=dashboardState.profiles.find(x=>x.id===userId);if(!member)return toast("未找到该成员数据");
         const allowed=profile.id===userId||["owner","marketing","sales_manager"].includes(profile.role);if(!allowed)return toast("当前账号无权查看该业务员主页");
+        clearOutreachBoard();
         clearUsagePage();
         const {start,end}=dashboardRange(),allInquiries=dashboardState.rows.filter(x=>x.owner_id===userId),commercial=allInquiries.filter(x=>x.validity==="valid"),commercialIds=new Set(commercial.map(x=>x.id)),periodInquiries=allInquiries.filter(x=>inRange(x.created_at,start,end)),valid=periodInquiries.filter(x=>x.validity==="valid"),closed=valid.filter(x=>["won","lost"].includes(x.status)),won=valid.filter(x=>x.status==="won"&&inRange(x.won_at||x.created_at,start,end)),assigned=valid.filter(x=>x.assigned_at),responded=assigned.filter(x=>x.first_valid_contact_at),fast=responded.filter(x=>new Date(x.first_valid_contact_at)-new Date(x.assigned_at)<=1800000),overdue=commercial.filter(x=>x.assigned_at&&!x.first_valid_contact_at&&Date.now()-new Date(x.assigned_at)>1800000),quotedStages=new Set(["quoted","sample_sent","negotiating","won","lost"]),amount=sumWonCny(won),usd=fxToCny("USD")||0,memberFollowups=(dashboardState.followups||[]).filter(x=>x.author_id===userId&&commercialIds.has(x.inquiry_id)),lateTasks=memberFollowups.filter(x=>x.next_follow_up_at&&!x.completed_at&&new Date(x.next_follow_up_at)<new Date());
         $("#dashboard-page").classList.add("hidden");$("#exhibition-calendar-page").classList.add("hidden");$("#marketing-center-page").classList.add("hidden");$("#ai-advisor-page").classList.add("hidden");$("#module-page").classList.add("hidden");$("#sales-profile-page").classList.remove("hidden");
@@ -8913,6 +8940,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         await showApp();
       });
       $("#password-logout").addEventListener("click", async () => {
+        clearOutreachBoard();
         clearUsagePage();
         const button = $("#password-logout");
         button.disabled = true;
@@ -8929,6 +8957,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         $("#login").classList.remove("hidden");
       });
       $("#logout").addEventListener("click", async () => {
+        clearOutreachBoard();
         clearUsagePage();
         await supabase.auth.signOut();
         location.reload();
@@ -11517,6 +11546,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
       });
       bindMetricHelp();
       const openRecoveryPassword = () => {
+        clearOutreachBoard();
         clearUsagePage();
         passwordChangeMode = "recovery";
         $("#password-modal-title").textContent = "设置新的登录密码";

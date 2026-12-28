@@ -1,7 +1,7 @@
 import { canConfigureSharedMailbox } from "./shared-mailbox-policy.mjs";
 import { withReadOnlyGuard } from "../_shared/read-only.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.4";
-import nodemailer from "npm:nodemailer@6.9.16";
+import nodemailer from "npm:nodemailer@11.4.0";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",

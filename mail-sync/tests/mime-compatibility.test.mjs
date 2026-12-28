@@ -62,3 +62,39 @@ test('large catalogue survives MIME encoding as a download link in both alternat
   assert.ok(!redactMailFiles(body).includes(key));
  }
 });
+
+test('HTML-only customer mail retains multilingual text, links and thread identity',async()=>{
+ const raw=[
+  'From: Buyer <buyer@example.invalid>',
+  'To: sales@example.invalid',
+  'Subject: Request',
+  'Message-ID: <next@example.invalid>',
+  'In-Reply-To: <previous@example.invalid>',
+  'MIME-Version: 1.0',
+  'Content-Type: text/html; charset=utf-8',
+  'Content-Transfer-Encoding: base64','',
+  Buffer.from('<p>¿Precio &amp; plazo?</p><div>请报价</div><a href="https://example.invalid/spec">Ficha</a>').toString('base64')
+ ].join('\r\n');
+ const msg=await simpleParser(Buffer.from(raw));
+ assert.equal(msg.messageId,'<next@example.invalid>');
+ assert.equal(msg.inReplyTo,'<previous@example.invalid>');
+ assert.equal(msg.from.value[0].address,'buyer@example.invalid');
+ assert.match(msg.text,/¿Precio & plazo\?/);
+ assert.match(msg.text,/请报价/);
+ assert.match(msg.html,/https:\/\/example\.invalid\/spec/);
+});
+
+test('scheduled SMTP envelope preserves aliases, display names and multiple copies',async()=>{
+ const transport=nodemailer.createTransport({streamTransport:true,buffer:true});
+ const sender='rep+sales@example.invalid';
+ const recipient='purchase@example.invalid';
+ const cc=['one@example.invalid','two@example.invalid'];
+ const sent=await transport.sendMail({from:'"销售, Ana" <'+sender+'>',to:recipient,cc,
+  replyTo:sender,subject:'Re: Puertas',text:'Presupuesto adjunto.'});
+ assert.equal(sent.envelope.from,sender);
+ assert.deepEqual(sent.envelope.to,[recipient,...cc]);
+ const msg=await simpleParser(sent.message);
+ assert.equal(msg.from.value[0].name,'销售, Ana');
+ assert.equal(msg.replyTo.value[0].address,sender);
+ assert.deepEqual(msg.cc.value.map(x=>x.address),cc);
+});

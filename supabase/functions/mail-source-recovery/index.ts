@@ -1,6 +1,6 @@
 import { createClient } from "npm:@supabase/supabase-js@2.57.4";
 import { ImapFlow } from "npm:imapflow@1.7.6";
-import { simpleParser } from "npm:mailparser@3.9.20";
+import { simpleParser } from "npm:mailparser@3.15.14";
 import { recoverNextMailbox } from "./recovery.mjs";
 const token = Deno.env.get("MAIL_SYNC_WORKER_TOKEN") || "";
 const json = (body: unknown,status=200) => new Response(JSON.stringify(body),{status,headers:{"content-type":"application/json","cache-control":"no-store"}});

@@ -1,6 +1,6 @@
 import { withReadOnlyGuard } from "../_shared/read-only.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.4";
-import nodemailer from "npm:nodemailer@7.0.6";
+import nodemailer from "npm:nodemailer@11.4.0";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",

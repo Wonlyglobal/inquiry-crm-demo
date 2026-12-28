@@ -1936,6 +1936,7 @@
           <i data-lucide="files"></i><span>我的模板</span></button
         ><button class="nav" data-view="knowledge">
           <i data-lucide="book-open-text"></i><span>销售知识库</span></button
+        ><button class="nav hidden" data-view="competitors" type="button"><i data-lucide="panels-top-left"></i><span>竞品库</span></button
         ><button class="nav" data-view="quotes">
           <i data-lucide="file-text"></i><span>报价管理</span></button
         ><button class="nav" data-view="fulfillment">
@@ -2001,6 +2002,7 @@
           <p>为改进功能，系统按账号汇总成功登录、页面操作与反馈的类型、次数和最近时间，保留 90 天。李铧燕可查看汇总、使用分和依据现有业务记录计算的开发转化、响应、跟进、资料完整度等指标及待核实提醒。新增统计不采集输入内容、客户联系方式或邮件正文，不计入 360 绩效。原业务记录与审计按原规则保留。</p>
         </details>
         <section id="agent-world-page" class="hidden"></section>
+        <section id="competitors-page" class="page hidden" aria-label="竞品库"></section>
         <section id="outreach-board-page" class="outreach-board page hidden" aria-label="开发信看板"></section>
         <section id="operations-review-page" class="outreach-board page hidden" aria-label="运营督办"></section>
         <section id="sales-usage-page" class="page hidden" aria-labelledby="usage-heading">
@@ -3408,7 +3410,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         {key:"acquisition",label:"线索与获客",icon:"sprout",views:["email","company-candidates","assignment","nurture","research","marketing-center","exhibition-calendar"]},
         {key:"customers",label:"客户与商机",icon:"briefcase-business",views:["customers","visits","inquiries","public-pool"]},
         {key:"communication",label:"沟通协作",icon:"messages-square",views:["mailbox","whatsapp","communications"]},
-        {key:"sales-support",label:"产品与成交支持",icon:"library-big",views:["knowledge","templates","ai-advisor","quotes","fulfillment","legacy-projects"]},
+        {key:"sales-support",label:"产品与成交支持",icon:"library-big",views:["knowledge","competitors","templates","ai-advisor","quotes","fulfillment","legacy-projects"]},
         {key:"management",label:"数据与管理",icon:"chart-no-axes-combined",views:["dashboard","sales-leads","outreach-board","operations-review","sales-usage","performance-360","risk-review","settings"]},
       ];
       function sidebarGroupStorageKey(){return `wonly_sidebar_groups_v2_${profile?.id||"anonymous"}`}
@@ -3430,6 +3432,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         syncSidebarGroupBadges();
       }
       const roleGuideViewNames = {
+        "competitors":"竞品库",
         "outreach-board":"开发信看板",
         "operations-review":"运营督办",
         "sales-usage":"业务员使用分析",
@@ -3448,6 +3451,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         {at:"2026-09-18 10:32",title:"360 评分中心上线",detail:"接入匿名多方评价、角色可见范围、校准、申诉和影子运行提示。",roles:["owner","sales_manager","marketing","sales"]}
       ];
       function canAccessView(view, role = profile?.role) {
+        if(view==="competitors")return !isGraceApp() && Boolean(roleViewAccess[role]?.has("knowledge"));
         if(view==="outreach-board")return !isGraceApp() && (role==="marketing"||(!crmReadOnly&&["owner","sales_manager"].includes(role)));
         if(view==="operations-review")return role==="owner" && !crmReadOnly && canReview(profile) && !isGraceApp();
         if(view==="sales-usage")return role==="owner" && !crmReadOnly && canReview(profile) && !isGraceApp();
@@ -3460,7 +3464,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
       function renderRoleGuideLive(){
         const role=profile?.role,box=$("#role-guide-live");
         if(!role||!box)return;
-        const modules=[...(roleViewAccess[role]||[]),...["sales-lead-entry","sales-lead-details","weekly-customers","outreach-board","operations-review","sales-usage"].filter(view=>canAccessView(view,role))].filter(view=>view!=="sop").map(view=>roleGuideViewNames[view]||view);
+        const modules=[...(roleViewAccess[role]||[]),...["sales-lead-entry","sales-lead-details","weekly-customers","competitors","outreach-board","operations-review","sales-usage"].filter(view=>canAccessView(view,role))].filter(view=>view!=="sop").map(view=>roleGuideViewNames[view]||view);
         const updates=roleGuideUpdates.filter(item=>item.roles.includes(role));
         box.innerHTML=`<article class="role-guide-card"><h3>${esc(roleNames[role]||role)}·当前权限指南</h3><p>与当前生产角色权限矩阵实时同步；角色或菜单改变后，重新打开本页即会更新。</p><div class="role-guide-status">已同步当前生产权限 · ${esc(new Date().toLocaleString("zh-CN",{hour12:false}))}</div><div class="role-guide-modules">${modules.map(name=>`<span class="role-guide-module">${esc(name)}</span>`).join("")}</div></article><article class="role-guide-card"><h3>最近更新</h3><p>按生产发布和权限验收时间倒序排列。</p><div class="role-guide-update-list">${updates.map(item=>`<div class="role-guide-update"><time>${esc(item.at)}</time><div><b>${esc(item.title)}</b><span>${esc(item.detail)}</span></div></div>`).join("")}</div></article>`;
       }
@@ -3656,6 +3660,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
       async function loadProfile(user) {
         clearOutreachBoard();
         clearOperations();
+        clearCompetitors();
         clearUsagePage();
         graceMemberAccountId = null;
         memberAccountWorkspace=emptyMemberWorkspace();
@@ -6644,7 +6649,37 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         $("#sales-usage-content").replaceChildren();
         if(location.hash==="#view=sales-usage")history.replaceState(null,"",location.pathname+location.search);
       }
+      let competitorSession;
+      function clearCompetitors(){
+        if(!competitorSession)return;
+        competitorSession.abort();
+        competitorSession=null;
+        const page=$("#competitors-page");
+        page.classList.add("hidden");
+        page.replaceChildren();
+        if(location.hash==="#view=competitors")history.replaceState(null,"",location.pathname+location.search);
+      }
+      async function openCompetitors(){
+        if(competitorSession)return;
+        competitorSession=new AbortController();
+        const {signal}=competitorSession, page=$("#competitors-page");
+        history.replaceState(null,"",location.pathname+location.search+"#view=competitors");
+        page.classList.remove("hidden");
+        page.innerHTML='<p class="hint" role="status">正在加载竞品库…</p>';
+        page.scrollIntoView({block:"start"});
+        try{
+          const {mountCompetitors}=await import("./assets/competitor-library.mjs?v=20261228-1");
+          if(!signal.aborted)await mountCompetitors(page,supabase,signal);
+        }catch(error){
+          if(signal.aborted)return;
+          const message=error?.status===403?"当前账号暂不能查看竞品档案，请联系管理员。":error?.status===401?"登录已失效，请重新登录。":"竞品库暂时无法加载，请检查网络后重试。";
+          page.innerHTML='<p class="hint" role="alert"></p><button type="button" class="secondary">重试</button>';
+          page.querySelector("p").textContent=message;
+          page.querySelector("button").onclick=()=>{clearCompetitors();switchView("competitors")};
+        }
+      }
       function setActiveNavigation(view) {
+        if(view!=="competitors")clearCompetitors();
         if(view!=="outreach-board")clearOutreachBoard();
         if(view!=="operations-review")clearOperations();
         if(view!=="sales-usage")clearUsagePage();
@@ -6933,9 +6968,10 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         setActiveNavigation(view);
         const workspaceRoute=leadWorkspaceRoute(view,profile?.role),leadWorkspace=Boolean(workspaceRoute);
         $("#lead-workspace-page").classList.toggle("hidden",!leadWorkspace);
-        if(leadWorkspace||view==="sales-usage"||view==="outreach-board"||view==="operations-review"){
+        if(view==="competitors"||leadWorkspace||view==="sales-usage"||view==="outreach-board"||view==="operations-review"){
           for(const id of ["dashboard-page","exhibition-calendar-page","marketing-center-page","ai-advisor-page","module-page","daily-modal"])$("#"+id).classList.add("hidden");
         }
+        if(view==="competitors")return openCompetitors();
         if(view==="outreach-board"){
           const page=$("#outreach-board-page");
           page.classList.remove("hidden");
@@ -7859,6 +7895,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         const allowed=profile.id===userId||["owner","marketing","sales_manager"].includes(profile.role);if(!allowed)return toast("当前账号无权查看该业务员主页");
         clearOutreachBoard();
         clearOperations();
+        clearCompetitors();
         clearUsagePage();
         const {start,end}=dashboardRange(),allInquiries=dashboardState.rows.filter(x=>x.owner_id===userId),commercial=allInquiries.filter(x=>x.validity==="valid"),commercialIds=new Set(commercial.map(x=>x.id)),periodInquiries=allInquiries.filter(x=>inRange(x.created_at,start,end)),valid=periodInquiries.filter(x=>x.validity==="valid"),closed=valid.filter(x=>["won","lost"].includes(x.status)),won=valid.filter(x=>x.status==="won"&&inRange(x.won_at||x.created_at,start,end)),assigned=valid.filter(x=>x.assigned_at),responded=assigned.filter(x=>x.first_valid_contact_at),fast=responded.filter(x=>new Date(x.first_valid_contact_at)-new Date(x.assigned_at)<=1800000),overdue=commercial.filter(x=>x.assigned_at&&!x.first_valid_contact_at&&Date.now()-new Date(x.assigned_at)>1800000),quotedStages=new Set(["quoted","sample_sent","negotiating","won","lost"]),amount=sumWonCny(won),usd=fxToCny("USD")||0,memberFollowups=(dashboardState.followups||[]).filter(x=>x.author_id===userId&&commercialIds.has(x.inquiry_id)),lateTasks=memberFollowups.filter(x=>x.next_follow_up_at&&!x.completed_at&&new Date(x.next_follow_up_at)<new Date());
         $("#dashboard-page").classList.add("hidden");$("#exhibition-calendar-page").classList.add("hidden");$("#marketing-center-page").classList.add("hidden");$("#ai-advisor-page").classList.add("hidden");$("#module-page").classList.add("hidden");$("#sales-profile-page").classList.remove("hidden");
@@ -9016,6 +9053,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
       $("#password-logout").addEventListener("click", async () => {
         clearOutreachBoard();
         clearOperations();
+        clearCompetitors();
         clearUsagePage();
         const button = $("#password-logout");
         button.disabled = true;
@@ -9034,6 +9072,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
       $("#logout").addEventListener("click", async () => {
         clearOutreachBoard();
         clearOperations();
+        clearCompetitors();
         clearUsagePage();
         await supabase.auth.signOut();
         location.reload();
@@ -11674,6 +11713,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
       const openRecoveryPassword = () => {
         clearOutreachBoard();
         clearOperations();
+        clearCompetitors();
         clearUsagePage();
         passwordChangeMode = "recovery";
         $("#password-modal-title").textContent = "设置新的登录密码";

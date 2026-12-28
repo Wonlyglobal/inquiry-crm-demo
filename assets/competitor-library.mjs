@@ -43,7 +43,7 @@ export async function mountCompetitors(page, client, signal) {
 }
 
 const template = String
-  .raw`<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>全球门业竞品库 · 2026.12</title>
+  .raw`<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>全球门业竞品库</title>
 <meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'"><style>
 *{box-sizing:border-box}body{margin:0;background:#f3f3f1;color:#151515;font:15px/1.7 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft Yahei",Arial,sans-serif}main{max-width:1410px;margin:auto;padding:30px 4% 110px}header,.row,.bar,nav{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}header{padding-bottom:14px;border-bottom:2px solid}small,.kicker,footer{font:600 12px/1.5 ui-monospace,Menlo,monospace;letter-spacing:1px}.kicker{display:flex;align-items:center;gap:12px}.logo{width:28px;height:30px;border:3px solid #171717;border-bottom:0;display:inline-block;position:relative}.logo:before{position:absolute;content:"";left:2px;top:2px;width:15px;height:25px;background:#181818;clip-path:polygon(0 0,100% 15%,100% 100%,0 90%)}h1,h2,h3,p{margin:0}h1{font-size:clamp(29px,4vw,53px);letter-spacing:-2px;line-height:1.3;margin:22px 0 9px}p{color:#444}button,input,select{appearance:none;background:white;color:#191919;border:1px solid #bbb;border-radius:7px;padding:10px 14px;font:inherit;font-size:14px;line-height:1.4;max-width:100%}button,select{cursor:pointer}button:hover,select:hover{border-color:#181818;background:#eaeaea}button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{outline:3px double #111;outline-offset:3px}button:disabled{opacity:.44;cursor:default}button.on,.solid,.solid:hover{background:#151515;color:white;border-color:#151515}select{background:white url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='black' stroke-width='1.5' fill='none'/%3E%3C/svg%3E") no-repeat right 12px center;padding-right:34px}.stats{margin:24px 0 20px;display:grid;grid-template-columns:repeat(4,1fr);background:#181818;color:white;border-radius:12px;overflow:hidden;padding:21px 0}.stats div{padding:0 23px;border-right:1px solid #454545}.stats strong{font:500 34px/1.2 Arial;letter-spacing:-1px;margin-right:11px}.stats span{color:#ddd;font-size:13px;display:inline-block}
 .filters{display:flex;gap:10px;flex-wrap:wrap;margin:20px 0 14px}.filters input{flex:1;min-width:225px}.filters select{flex:auto;max-width:190px}nav{padding:12px 0 19px}.tabs{display:flex;flex-wrap:wrap;gap:6px}.tabs button{padding:7px 13px;border-radius:30px}.cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}.card{border:1px solid #ddd;background:white;padding:22px;border-radius:12px;display:flex;flex-direction:column;gap:12px;min-width:0}.card h2{font-size:22px;line-height:1.35;overflow-wrap:anywhere}.sub{font-size:13px;color:#606060;line-height:1.5;overflow-wrap:anywhere}.tags{display:flex;gap:5px;flex-wrap:wrap}.tags span{background:#f0f0ef;color:#333;padding:3px 9px;border-radius:4px;font-size:12px}.card p{font-size:14px;line-height:1.7}.card .bar{border-top:1px solid #ddd;padding-top:14px;margin-top:auto}.card button{padding:7px 13px}.muted{color:#666;font-size:13px}.card:hover{border-color:#999}.card.selected{border:2px solid #151515;padding:21px}
@@ -52,7 +52,7 @@ dialog{max-height:92dvh;border:none;border-radius:13px;padding:0;width:min(810px
 @media(max-width:980px){.cards{grid-template-columns:repeat(2,minmax(0,1fr))}.stats strong{display:block}}
 @media(max-width:620px){main{padding:14px 14px 150px}.cards{grid-template-columns:1fr}.stats{grid-template-columns:1fr 1fr;row-gap:20px}.stats div{padding-left:17px}.stats strong{font-size:30px}.filters select{width:calc(50% - 6px);max-width:none;font-size:13px}.filters input{flex-basis:100%;width:100%;font-size:16px}.tabs button{font-size:13px;padding:7px 11px}.dock{font-size:12px;gap:6px}.dock span{width:100%}.paper h2{font-size:24px}dialog .paper{padding:19px}.matrix{font-size:13px}.matrix>div{padding:10px}.kicker{font-size:10px}header .row button{font-size:12px}.logo{height:28px}}
 @page{size:A4;margin:0}
-@media print{body{background:white;color:black}main,dialog,.dock,dialog[open]{display:none!important}.printonly{display:block}.sheet{break-after:page;position:relative;width:210mm;height:296mm;padding:17mm 17mm 15mm;overflow:hidden}.sheet:last-child{break-after:auto}.sheet .paper{padding:20px 0 0}.sheet .paper h2{font-size:29px;letter-spacing:-.6px}.sheet .paper h3{font-size:16px;margin:16px 0 4px}.sheet .paper p{font-size:15px;line-height:1.7}.sheet .refs a{font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.sheet .axis{background:#f1f1f1}.sheet .bottom{position:absolute;bottom:12mm;left:17mm;right:17mm;font-size:11px;border-top:1px solid;padding-top:8px;display:flex;justify-content:space-between}.sheet h1{font-size:41px}.sheet .stats div{padding:0 15px}.sheet .stats strong{display:block}.sheet .stats{margin:30px 0}.sheet .advice h3{margin:22px 0 4px}.indexline{border-bottom:1px solid #ddd;display:grid;grid-template-columns:42px 215px 109px 1fr 32px;gap:6px;padding:6px 0;font-size:12px;line-height:1.4;text-decoration:none}.indexline>*{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.sheet .indexline:last-of-type{margin-bottom:8px}.sheet *{print-color-adjust:exact;-webkit-print-color-adjust:exact}}
+@media print{body{background:white;color:black}main,dialog,.dock,dialog[open]{display:none!important}.printonly{display:block}.sheet{break-after:page;position:relative;width:210mm;height:296mm;padding:17mm 17mm 15mm;overflow:hidden}.sheet:last-child{break-after:auto}.sheet .paper{padding:20px 0 0}.sheet .paper h2{font-size:29px;letter-spacing:-.6px}.sheet .paper h3{font-size:16px;margin:12px 0 4px}.sheet .paper p{font-size:14px;line-height:1.55}.sheet .refs a{font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.sheet .axis{background:#f1f1f1}.sheet .bottom{position:absolute;bottom:12mm;left:17mm;right:17mm;font-size:11px;border-top:1px solid;padding-top:8px;display:flex;justify-content:space-between}.sheet h1{font-size:41px}.sheet .stats div{padding:0 15px}.sheet .stats strong{display:block}.sheet .stats{margin:30px 0}.sheet .advice h3{margin:22px 0 4px}.indexline{border-bottom:1px solid #ddd;display:grid;grid-template-columns:42px 215px 109px 1fr 32px;gap:6px;padding:6px 0;font-size:12px;line-height:1.4;text-decoration:none}.indexline>*{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.sheet .indexline:last-of-type{margin-bottom:8px}.sheet *{print-color-adjust:exact;-webkit-print-color-adjust:exact}}
 @media screen{
 main{padding:20px clamp(14px,2vw,32px) 170px}
 h1{font-size:clamp(26px,3.3vw,39px);letter-spacing:-1px;margin:14px 0 5px}
@@ -83,11 +83,19 @@ h1{font-size:clamp(26px,3.3vw,39px);letter-spacing:-1px;margin:14px 0 5px}
 </style>
 <main><header><div class="kicker"><i class="logo"></i>市场研究　/　DOORS & ACCESS</div><div class="row"><button id="how">研究口径</button><button id="export">导出筛选结果</button><button id="print" class="solid">打印 / PDF</button></div></header>
 <h1>全球门业竞品库</h1><p>从门扇、门框到锁具和安装，按同一项目条件比较。选择 2 至 3 家可并排查看。</p>
-<div class="stats" id="stats"></div><div class="filters"><input type=search id="q" placeholder="搜索企业、品牌、国家、产品或标准" aria-label="关键词"><select id="region" aria-label="区域"></select><select id="market" aria-label="市场"></select><select id="tags" aria-label="产品"></select><select id="group" aria-label="集团或业务组"></select><button id="clear">重置</button></div>
+<div class="stats" id="stats"></div><p id="last-review" class="muted"></p><div class="filters"><input type=search id="q" placeholder="搜索企业、品牌、国家、产品或标准" aria-label="关键词"><select id="region" aria-label="区域"></select><select id="market" aria-label="市场"></select><select id="tags" aria-label="产品"></select><select id="group" aria-label="集团或业务组"></select><button id="clear">重置</button></div>
 <nav><div id="tabs" class="tabs"></div><div id="count" aria-live="polite" class="muted"></div></nav><div class="cards" id="cards"></div>
-<footer>资料查阅日　2026.12.28　/　首批 22 份，扩展 38 份。归组依据可查的品牌或控制关系，保留各业务单元的产品档案。<br>企业介绍和公开目录仅支持所列范围。报价、供货能力、认证有效性须按具体项目复核。</footer>
+<footer><span id="coverage"></span>归组依据可查的品牌或控制关系，保留各业务单元的产品档案。<br>企业介绍和公开目录仅支持所列范围。报价、供货能力、认证有效性须按具体项目复核。</footer>
 </main><div class="dock row" hidden id="dock"></div><dialog id="popup" aria-label="研究详情"><div class="bar"><b id="dtitle"></b><div class="row"><button id="single">打印本页</button><button id="close" class="solid">关闭 ×</button></div></div><div id="detail"></div></dialog><div id="book" class="printonly"></div>`;
-function renderLibrary({ profiles: db, advice: notes }) {
+function renderLibrary({ profiles: db, advice: notes, refreshInfo = {} }) {
+  const reportFields = [
+    ["identity","主体与集团关系"],["channel","渠道与市场"],["technology","产品与准入"],
+    ["signals","项目与近期动向"],["scale","规模与交付"],["gaps","风险与待核验项"]
+  ];
+  const change = d => refreshInfo.added?.includes(d.id) ? "本期新增" :
+    refreshInfo.updated?.includes(d.id) ? "本期更新" : "";
+  const reviewed = refreshInfo.date || db.map(d=>d.checked).filter(Boolean).sort().at(-1) || "日期未标明";
+  const first = db.filter(d=>d.batch==="首批").length;
   const columns =
     "id batch name short region market group tags type focus profile proof axis caution action checked"
       .split(" ");
@@ -119,25 +127,27 @@ function renderLibrary({ profiles: db, advice: notes }) {
     unique(db.flatMap((d) => d.sources.map((s) => s.url))).length +
     "</strong><span>去重来源链接</span></div>";
   g("stats").innerHTML = stats;
+  g("last-review").textContent = refreshInfo.date ?
+    "最近同步　"+reviewed+"　·　新增 "+db.filter(d=>change(d)==="本期新增").length+
+    " 份　·　更新 "+db.filter(d=>change(d)==="本期更新").length+" 份" : "最近查阅　"+reviewed;
+  g("coverage").textContent = "首批 "+first+" 份，扩展 "+(db.length-first)+" 份。各档案核验日期见详情。";
   const advice = '<div class="advice">' +
     notes.map(([title, body]) =>
       "<h3>" + esc(title) + "</h3><p>" + esc(body) + "</p>"
     ).join("") + "</div>";
   const method =
-    "<h3>范围与核验边界</h3><p>以首批 22 个对象为起点，沿产品、供应链、区域市场和关联品牌扩展 38 个对象，覆盖六大洲。49 个归组包括独立品牌、集团和待核实归属的单元，不等于独立法人数量。收录范围并非全球完整名录。</p><p>截至 2026 年 12 月 28 日，依据企业网站、产品规格、公告和公开登记检索。未标明事件日期的资料按查阅日记录。企业自述尚未独立审计。未逐家核验海关、诉讼、偿付能力、现行采购意向或成交价。</p><p>“直接”指成套产品重合，“专项”指特定性能或应用场景，“渠道”侧重品牌、五金或交付方式。相关对象按共同产品、同市场和同区域匹配，排除同组。它们只供选样，不代表销售排名。</p>";
+    "<h3>范围与核验边界</h3><p>以首批 " + first + " 个对象为起点，沿产品、供应链、区域市场和关联品牌扩展 " + (db.length-first) + " 个对象。" + unique(db.map(d=>d.group)).length + " 个归组包括独立品牌、集团和待核实归属的单元，不等于独立法人数量。收录范围并非全球完整名录。</p><p>截至 " + esc(reviewed) + "，依据企业网站、产品规格、公告和公开登记检索。未标明事件日期的资料按查阅日记录。企业自述尚未独立审计。未逐家核验海关、诉讼、偿付能力、现行采购意向或成交价。</p><p>“直接”指成套产品重合，“专项”指特定性能或应用场景，“渠道”侧重品牌、五金或交付方式。相关对象按共同产品、同市场和同区域匹配，排除同组。它们只供选样，不代表销售排名。</p>";
   function refresh() {
     const query = g("q").value.trim().toLowerCase().split(/\s+/);
     list = db.filter((d) =>
-      (tab === "全部" || [d.batch, d.focus].includes(tab)) &&
+      (tab === "全部" || [d.batch, d.focus, change(d)].includes(tab)) &&
       fields.every((f) =>
         !g(f).value || d[f].split("/").includes(g(f).value)
       ) && query.every((t) =>
-        columns.map((key) =>
-          d[key]
-        ).join(" ").toLowerCase().includes(t)
+        [...columns.map(key=>d[key]),...reportFields.map(([key])=>d.research?.[key])].join(" ").toLowerCase().includes(t)
       )
     );
-    g("tabs").innerHTML = ["全部", "首批", "扩展", "直接", "专项", "渠道"].map(
+    g("tabs").innerHTML = ["全部", ...(refreshInfo.date ? ["本期新增","本期更新"] : []), "首批", "扩展", "直接", "专项", "渠道"].map(
       (t) => btn("t" + t, t, tab === t ? "on" : ""),
     ).join("");
     g("count").textContent = "当前 " + list.length + " 份 · " +
@@ -149,7 +159,7 @@ function renderLibrary({ profiles: db, advice: notes }) {
     g("cards").innerHTML =
       list.map((d) =>
         '<article class="card ' + (chosen.includes(d.id) ? "selected" : "") +
-        '"><div class="row"><small>' + esc(d.id) + " · " + esc(d.batch) +
+        '"><div class="row"><small>' + esc(d.id) + " · " + (change(d)||esc(d.batch)) +
         " / " + esc(d.focus) + '</small><span class="muted">' + esc(d.market) +
         "</span></div><div><h2>" + esc(d.short) + '</h2><div class="sub">' +
         esc(d.name) + "</div></div>" + tags(d) + "<p>" + esc(d.axis) +
@@ -200,6 +210,11 @@ function renderLibrary({ profiles: db, advice: notes }) {
     fields.forEach((_, i) => fill(i));
     refresh();
   };
+  function research(d) {
+    return reportFields.filter(([key])=>d.research?.[key]).map(([key,label])=>
+      "<h3>"+label+"</h3><p>"+esc(d.research[key])+"</p>"
+    ).join("");
+  }
   function profile(d, print = false) {
     const peers = db.filter((x) => x.group === d.group && x.id !== d.id);
     return '<div class="paper"><small>' +
@@ -214,6 +229,8 @@ function renderLibrary({ profiles: db, advice: notes }) {
       ], ["建议核对", d.action]].map(([h, v]) =>
         "<h3>" + h + "</h3><p>" + esc(v) + "</p>"
       ).join("") +
+      (!print && d.research ? research(d) : "") +
+      (print && d.research ? '<a href="#research-'+esc(d.id)+'">查看附录中的深度背调</a>' : "") +
       (peers.length
         ? '<h3>同一归组</h3><div class="rel">' + peers.map((y) =>
           print ? esc(y.id + " " + y.short) : btn("d" + y.id, y.short)
@@ -316,11 +333,11 @@ function renderLibrary({ profiles: db, advice: notes }) {
         "边界",
         "建议",
         "日期",
-        "链接",
+        "链接", "变更", ...reportFields.map(([,label])=>label),
       ],
       ...list.map((d) => [
         ...columns.map((key) => d[key]),
-        d.sources.map((s) => s.url).join(" | "),
+        d.sources.map((s) => s.url).join(" | "), change(d), ...reportFields.map(([key])=>d.research?.[key]||""),
       ]),
     ];
     let t = rows.map((r) =>
@@ -364,6 +381,13 @@ function renderLibrary({ profiles: db, advice: notes }) {
       }
     }
     for (const d of rows) sheets.push([d.id, profile(d, true)]);
+    // Append full research after the directory targets to keep page numbers stable.
+    for (const d of rows) {
+      if (!d.research) continue;
+      sheets.push(["research-"+d.id, '<div class="paper"><small>深度背调　'+esc(d.id)+"　/　"+esc(d.checked)+
+        "</small><h2>"+esc(d.short)+"</h2>"+research(d)+
+        '<p class="refs">证据编号对应 <a href="#'+esc(d.id)+'">本企业档案</a> 末尾的来源。</p></div>']);
+    }
     if (intro) {
       sheets.push([
         "",
@@ -373,7 +397,7 @@ function renderLibrary({ profiles: db, advice: notes }) {
     }
     g("book").innerHTML = sheets.map(([id, content], i) =>
       '<section class="sheet" id="' + id +
-      '"><header><div class="kicker"><i class="logo"></i>门业与出入口系统　/　竞品研究</div><small>2026.12.28</small></header>' +
+      '"><header><div class="kicker"><i class="logo"></i>门业与出入口系统　/　竞品研究</div><small>资料版本　' + esc(reviewed) + '</small></header>' +
       content +
       '<div class="bottom"><span>市场研究　　内部使用　 /　 公开资料整理</span><span>' +
       String(i + 1).padStart(2, "0") + "　/　" + sheets.length +

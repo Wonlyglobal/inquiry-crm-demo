@@ -59,3 +59,14 @@ test('only active production business roles with clear controls',async()=>{
   assert.equal(await run({}, {}, 'GET'),405);
   assert.equal(await run({}, {}, 'OPTIONS',false),204);
 });
+test('refresh snapshot tolerates legacy records and keeps appendix content inert',()=>{
+  const input=structuredClone(mock);
+  input.refreshInfo={date:'2027-01-01',added:['D01'],updated:[]};
+  input.profiles[0].research={identity:'</script><img src=x>'};
+  const page=libraryDocument(input);
+  assert.ok(!page.includes('</script><img'));
+  assert.match(page,/2027-01-01/);
+  assert.doesNotMatch(page,/扩展 38 个对象|2026\.12\.28/);
+  new vm.Script(page.split('<script>')[1].split('</script>')[0]);
+  for(const entry of ['index.html','grace.html'])assert.match(read(entry),/competitor-library\.mjs\?v=20261228-2/);
+});

@@ -1,0 +1,43 @@
+.login-guide{color:#484848;font-size:13px;line-height:1.6;margin:12px 0 0}
+.review-card,.review-diff,.review-impact,.review-tools,.handover-panel{box-sizing:border-box;grid-column:1/-1;min-width:0;max-width:100%;overflow-wrap:anywhere;color:#181818;line-height:1.55;text-align:left}
+.review-card,.review-diff,.review-impact{container-type:inline-size;display:block;border:1px solid #d8d8d8;background:white;padding:15px;margin:10px 0;border-radius:13px}
+.review-impact:empty{display:none}
+.review-tools{display:flex;align-items:center;flex-wrap:wrap;gap:10px;padding:6px 0}
+.review-tools small,.review-card small{font-size:13px;color:#515151}
+.review-tools b{font-variant-numeric:tabular-nums;margin-right:auto}
+.review-line,.review-diff>div{display:grid;grid-template-columns:minmax(95px,.7fr) minmax(100px,2fr) minmax(120px,1fr);gap:10px;align-items:center;padding:12px 0;border-top:1px solid #e6e6e6}
+.review-diff>div{grid-template-columns:repeat(4,minmax(0,1fr));white-space:pre-wrap}
+.review-diff>div small{grid-column:1/-1}
+.review-diff>summary,.review-impact summary,.review-card summary{list-style:none;cursor:pointer;padding:8px 0;font-weight:650;color:#161616}
+:is(.review-diff,.review-impact,.review-card) summary::-webkit-details-marker{display:none}
+:is(.review-diff,.review-impact,.review-card) summary:after{content:'＋';float:right}
+:is(.review-diff,.review-impact,.review-card) details[open]>summary:after,.review-diff[open]>summary:after{content:'−'}
+.handover-panel{container-type:inline-size}
+.handover-panel label{display:grid;gap:6px;margin:14px 0;font-weight:600}
+.handover-panel :is(input,select).input{width:100%;min-width:0;min-height:43px;box-sizing:border-box;color:#171717;background-color:white;padding:10px 32px 10px 12px;border:1px solid #aaa;border-radius:9px;font:inherit}
+.handover-panel select.input{appearance:none;background-image:linear-gradient(45deg,transparent 50%,#171717 50%),linear-gradient(135deg,#171717 50%,transparent 50%);background-position:calc(100% - 17px) 50%,calc(100% - 12px) 50%;background-size:5px 5px;background-repeat:no-repeat}
+:is(.handover-panel,.review-tools,.review-impact) button,#customer-import-workbench [data-impact]{background:#fff;border:1px solid #9a9a9a;color:#161616;border-radius:9px;padding:9px 13px;font-size:14px;min-height:40px;cursor:pointer;white-space:normal;max-width:100%;box-shadow:none}
+.handover-panel button.primary,.review-tools button[data-correct]{background:#151515;color:#fff;border-color:#151515}
+:is(.handover-panel,.review-tools,.review-impact) button:hover:not(:disabled),#customer-import-workbench [data-impact]:hover:not(:disabled){background:#363636;color:white}
+:is(.handover-panel,.review-card,.review-tools,.review-impact,.review-diff) :focus-visible,#customer-import-workbench [data-impact]:focus-visible{outline:2px solid #111;outline-offset:2px}
+:is(.handover-panel,.review-tools,.review-impact) button:disabled,#customer-import-workbench [data-impact]:disabled{background:#eee;color:#515151;cursor:not-allowed}
+@container(max-width:510px){
+ .review-line,.review-diff>div{grid-template-columns:minmax(0,1fr);gap:5px}
+ .review-tools button,.review-line button{width:100%}
+}
+.handover-panel,#customer-import-workbench .partner-list{padding:12px;background:#fff;border-radius:14px;color:#171717}
+#customer-import-workbench .partner-list :is([data-kind],[data-kind=skip],[data-kind=conflict],[data-kind=missing],[data-tone],[data-tone=skip],[data-tone=conflict],[data-tone=missing]){color:#151515}
+#customer-import-workbench .partner-list [data-kind]{border:1px solid #bbb;background:#fff;border-radius:9px;cursor:pointer}
+#customer-import-workbench .partner-list [data-kind]:is(:hover,[aria-pressed=true]){color:#fff;background:#191919;border-color:#191919}
+#customer-import-workbench .partner-list small{color:#505050}
+#customer-import-workbench .partner-list .review-tools [data-correct]{background:#171717;color:white;border-radius:9px}
+#customer-import-workbench .partner-list .review-tools [data-correct]:hover{background:#383838}
+#customer-import-workbench .partner-list .review-tools [data-correct]:disabled{background:#ececec;color:#555}
+#customer-import-workbench .partner-list :is(summary,button):focus-visible{outline:2px solid #111;outline-offset:2px}
+@media(max-width:520px){.handover-panel,#customer-import-workbench .partner-list{padding:8px}}
+#login-form.login-card{color:#161616;background:#fff}
+#login-form.login-card :is(.primary,.brand-mark){background:#151515;color:white;box-shadow:none}
+#login-form.login-card :is(h1,p,label,.ghost){color:#252525}
+#login-form.login-card p.login-guide{margin:14px 0 4px;color:#515151;font-size:13px;line-height:1.65}
+#login-form.login-card :is(button,input):focus-visible{outline:2px solid #171717;outline-offset:2px}
+#login-form.login-card button.primary:hover{background:#393939}

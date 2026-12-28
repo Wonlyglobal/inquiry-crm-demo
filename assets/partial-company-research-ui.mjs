@@ -9,7 +9,7 @@ export function renderPartialReport(panel,report){
  for(const [kind,label] of [['official_self_report','官网披露'],['public_candidate','候选公司资料（关联待确认）'],['independently_verified','已独立核验']]){
   const facts=kind==='independently_verified'?report.independently_verified_facts||[]:(report.facts||[]).filter(f=>f.verification===kind);if(!facts.length)continue;
   const h=document.createElement('h4');h.textContent=label;panel.append(h);
-  for(const f of facts){const p=document.createElement('p');p.textContent=f.fact;const a=document.createElement('a');try{const u=new URL(f.source_url);if(u.protocol!=='https:')continue;a.href=u.href}catch{continue}a.target='_blank';a.rel='noopener noreferrer';a.textContent=' 查看来源';p.append(a);const small=document.createElement('small');small.textContent=` · 查阅 ${String(f.accessed_at||'').slice(0,10)} · 披露日期 ${f.event_date||'未标注'}`;p.append(small);panel.append(p)}
+  for(const f of facts){const p=document.createElement('p');p.textContent=f.fact;const a=document.createElement('a');try{const u=new URL(f.source_url);if(u.protocol!=='https:')continue;a.href=u.href}catch{continue}a.target='_blank';a.rel='noopener noreferrer';a.textContent=' 查看来源';p.append(a);const small=document.createElement('small');small.textContent=` · 查阅 ${String(f.accessed_at||'').slice(0,10)} · 网页发布 ${f.publication_date||'未标注'} · 事件日期 ${f.event_date||'未标注'}`;p.append(small);panel.append(p)}
  }
  if(report.gaps?.length){const h=document.createElement('h4');h.textContent='下一步补充';panel.append(h);for(const gap of report.gaps){const p=document.createElement('p');p.textContent=gap.reason+'；'+gap.next_action;panel.append(p)}}
  const detail=document.createElement('details'),summary=document.createElement('summary');summary.textContent='检索记录';detail.append(summary);

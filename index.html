@@ -1841,11 +1841,26 @@
   <link rel="stylesheet" href="assets/mail-pictures.css?v=20261221a">
   <link rel="stylesheet" href="assets/mail-preview.css?v=20261216-links1">
   <link rel="stylesheet" href="assets/dashboard-action-charts.css?v=owner-dates-20261216">
+  <link rel="stylesheet" href="assets/research-desk.css?v=20261228-3">
   <link rel="stylesheet" href="assets/inquiry-mail-conversation.css?v=20261216-insights1">
   <link rel="stylesheet" href="./assets/mail-files.css?v=20261221b">
     <link rel="stylesheet" href="./assets/outreach-board.css?v=20261226-2" />
+    <link rel="stylesheet" href="./assets/sales-control.css?v=20261228-2" />
+    <link rel="stylesheet" href="./assets/review-workflows.css?v=20261228-4" />
     <link rel="stylesheet" href="./assets/sales-usage.css?v=20261221-behavior" />
     <link rel="stylesheet" href="./assets/contact-phone.css?v=20261222-2" />
+  <style>
+      .origin-review,.brief-check,.origin-choice{min-width:0;color:#191919;font-size:14px;overflow-wrap:anywhere}
+      .origin-review,.brief-check{background:#fafafa;border:1px solid #ddd;border-radius:12px;padding:14px;margin:10px 0;display:grid;gap:10px}
+      .origin-review[hidden],.origin-choice[hidden],.brief-check [hidden]{display:none!important}
+      .origin-review button,.brief-check .report-btn{justify-self:start;display:inline-flex;padding:10px 15px;border-radius:9px;background:#181818;color:#fff;font-weight:600;border:1px solid #181818;cursor:pointer;position:relative}
+      .brief-check .report-btn input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+      .origin-review button:hover,.brief-check .report-btn:hover{background:#444}
+      .origin-review button:disabled{opacity:.5;cursor:wait}
+      .origin-review button:focus-visible,.brief-check .report-btn:focus-within,.origin-choice select:focus-visible{outline:2px solid #222;outline-offset:3px}
+      .origin-review .input,.origin-choice select.input{box-sizing:border-box;width:100%;min-width:0;border:1px solid #bbb;border-radius:9px;background-color:white;color:#171717}
+      .origin-review small,.brief-check small,.origin-choice small{display:block;margin-top:4px;color:#494949;line-height:1.55}
+    </style>
   </head>
   <body>
     <section id="boot" class="boot-shell">
@@ -1886,6 +1901,7 @@
             /><button class="password-visibility" type="button" data-password-target="login-password" aria-label="显示密码" title="显示密码"><i data-lucide="eye-off"></i></button></div>
         </div>
         <button class="primary" type="submit">登录</button>
+        <p class="login-guide">请用公司邮箱地址和 CRM 密码登录。阿里邮箱网页登录密码用于阿里邮箱，第三方客户端密码仅用于连接邮箱。忘记 CRM 密码可在下方重置。</p>
         <button id="forgot-password" class="ghost" type="button" style="width:100%;margin-top:10px">忘记密码</button>
         <button id="session-retry" class="primary hidden" type="button" style="width:100%;margin-top:10px">重新加载账号</button>
         <div id="login-error" class="error"></div>
@@ -1945,6 +1961,7 @@
         ><button class="nav" data-view="risk-review">
           <i data-lucide="shield-alert"></i><span>风险审查中心</span></button
         ><button class="nav hidden" data-view="outreach-board" type="button"><i data-lucide="mail-open"></i><span>开发信看板</span></button
+        ><button class="nav hidden" data-view="operations-review" type="button"><i data-lucide="list-checks"></i><span>运营督办</span></button
         ><button class="nav hidden" data-view="sales-usage" type="button" aria-label="业务员使用分析" title="业务员使用分析">
           <i data-lucide="chart-no-axes-column"></i><span>业务员使用分析</span>
         </button><button class="nav" data-view="settings">
@@ -1985,6 +2002,7 @@
         </details>
         <section id="agent-world-page" class="hidden"></section>
         <section id="outreach-board-page" class="outreach-board page hidden" aria-label="开发信看板"></section>
+        <section id="operations-review-page" class="outreach-board page hidden" aria-label="运营督办"></section>
         <section id="sales-usage-page" class="page hidden" aria-labelledby="usage-heading">
           <div class="heading"><div>
             <h1 id="usage-heading" tabindex="-1">业务员使用分析</h1>
@@ -2420,7 +2438,14 @@
               <label>来源渠道 *</label><select name="source" class="input" required><option value="whatsapp">WhatsApp</option><option value="wechat">微信</option><option value="phone">电话</option><option value="exhibition">展会</option><option value="website">官网表单</option><option value="email">企业邮箱</option><option value="social_media">社媒</option><option value="offline_visit">线下拜访</option><option value="dealer_referral">经销商转介绍</option><option value="customer_referral">客户转介绍</option><option value="internal_referral">其他部门 / 国内外团队转介绍</option><option value="outbound">销售自主开发</option><option value="other">其他</option></select>
             </div>
             <div class="field">
-              <label>渠道明细 / 活动名称</label><input name="source_detail" class="input" placeholder="例如：2026 Madrid 展会 / LinkedIn 私信" />
+              <label>渠道明细 / 活动名称</label><input name="source_detail" class="input" placeholder="例如 Instagram 或 Madrid 展会" />
+            </div>
+            <div class="field origin-choice" hidden>
+              <label for="origin-choice">登记归类</label>
+              <select name="registration" id="origin-choice" class="input" disabled aria-describedby="registration-hint">
+                <option value="personal">个人登记</option><option value="official">官方询盘</option>
+              </select>
+              <small data-registration-hint id="registration-hint"></small>
             </div>
           </div>
           <div class="field">
@@ -2702,6 +2727,11 @@
             </div>
           </div>
           <details id="detail-source-material"><summary>展开询盘原文与资料</summary>
+          <form id="origin-review" class="origin-review" hidden>
+            <label for="origin-reason">更正登记归类 · 填写依据</label>
+            <input id="origin-reason" class="input" required minlength="8" maxlength="300" placeholder="请说明获客平台和核实依据，至少 8 字">
+            <small role="status"></small><button type="submit">更正归类</button>
+          </form>
           <h4>客户原文</h4>
           <section id="inquiry-merge-panel" class="quality-panel" aria-label="重复询盘合并" hidden></section>
           <textarea id="detail-original-message" class="input" rows="9" readonly></textarea>
@@ -2736,6 +2766,7 @@
           </div>
           <p class="hint">先核验当前公开来源。动态官网可能只返回页面标题，此时需人工补充事实与来源；未经审核不会公开存入 Business。</p>
           <div id="research-loading" class="hint hidden" role="status" aria-live="polite"><progress aria-label="背调正在处理" style="width:100%"></progress><span id="research-loading-step">正在准备背调…</span><small>处理时间取决于官网响应；不会自动公开入库。请勿重复点击。</small></div>
+          <section id="research-desk" class="research-desk" aria-label="企业背调核对"></section>
           <section id="research-attempt-history" class="hint" aria-live="polite"></section>
           <p id="detail-research-status" class="hint" aria-live="polite">背调状态：尚未执行</p>
           <section class="quality-panel" id="business-public-evidence-editor">
@@ -2811,6 +2842,10 @@
           <h4>市场、新闻与线上信号</h4>
           <div class="form-actions"><a id="open-company-map" class="table-action" target="_blank" rel="noopener noreferrer">Google Maps 查看 ↗</a><a id="open-company-osm" class="table-action" target="_blank" rel="noopener noreferrer">OpenStreetMap 查看 ↗</a></div>
           <div class="field"><label>中文智能总结</label><textarea id="detail-research-chinese-summary" class="input" rows="4" readonly placeholder="智能体正在生成中文总结…"></textarea></div>
+          <section id="brief-check" class="brief-check" aria-label="总结与报告同步">
+           <small data-sync-status role="status"></small><span data-report-status role="status"></span>
+           <label class="report-btn" hidden>归档同版 PDF<input type="file" data-report-file accept="application/pdf"></label>
+          </section>
           <div class="field"><label>相关新闻与项目线索（标题｜日期｜项目/品类判断｜来源网址）</label><textarea id="detail-research-news" class="input" rows="6" readonly placeholder="智能体正在自动检索…"></textarea></div>
           <div class="field"><label>官网主营业务 · 英文摘要</label><textarea id="detail-research-seo-focus" class="input" rows="4" readonly placeholder="English product-category summaries will appear here…"></textarea></div>
           <div class="field"><label>项目与应用场景 · 英文摘要</label><textarea id="detail-research-project-categories" class="input" rows="4" readonly placeholder="English project/application signals will appear here…"></textarea></div>
@@ -3115,9 +3150,11 @@
       })();
     </script>
     <script type="module">
-      import {mountBoard} from "./assets/outreach-board.mjs?v=20261226-2";
+      import {initRegistration,mountReview,syncBrief,showBrief,verifyBrief} from "./assets/inquiry-review.mjs?v=20261228-1";
+      import {mountOperations} from "./assets/operations-review.mjs?v=20261228-2";
+      import {mountBoard} from "./assets/outreach-board.mjs?v=20261228-2";
       let unmountOutreach;
-      import {canReview,mountUsage,report,trackEntry,usageHelp} from "./assets/sales-usage.mjs?v=20261221-behavior2";
+      import {canReview,mountUsage,report,trackEntry,usageHelp} from "./assets/sales-usage.mjs?v=20261228-4";
       import {inquiryOwnerName} from "./assets/inquiry-external-owner.mjs?v=20261207-external1";
       import {mountContactPhones} from './assets/contact-phone.mjs?v=20261222-2';
       import {mountEstimate} from './assets/estimate-fill.mjs?v=20261218-correction';
@@ -3125,7 +3162,8 @@
       import {systemHeaders,signingTerms} from './assets/customer-template.mjs?v=20261217-terms';
       import {customerTemplateXlsx} from './assets/company-export-workbook.mjs?v=20261217-terms';
       import {projectNode,normalizeProjectColumns,bindProjectSelector} from './assets/project-nodes.mjs?v=20261216-nodes17';
-      import {mountCustomerTableImport,customerImportRequestAllowed} from "./assets/customer-table-import.mjs?v=20261217-terms";
+      import {handover} from "./assets/review-workflows.mjs?v=20261228-4";
+      import {mountCustomerTableImport,customerImportRequestAllowed} from "./assets/customer-table-import.mjs?v=20261228-4";
       import {emptyMemberWorkspace,allowedMemberRoles,memberCreateRequestAllowed,configureMemberRoles} from "./assets/member-account-access.mjs?v=20261203-members1";
 import {readAnswerStream} from './assets/grace-answer-stream.mjs';
 import {recoveryIntent,recoveryRedirect,cleanRecoveryUrl,observePasswordRecovery} from "./assets/password-recovery.mjs?v=20261116-recovery1";
@@ -3134,7 +3172,8 @@ import {recoveryIntent,recoveryRedirect,cleanRecoveryUrl,observePasswordRecovery
       import {loadBrowserScript} from "./assets/browser-dependency.mjs?v=20261105-local1";
       import {trendPointText,bindTrendTooltips} from "./assets/trend-tooltip.mjs?v=20261125-2";
       import {paintManualNotes} from "./assets/inquiry-note-history.mjs?v=20261202-notes1";
-      import {mountInquiryConversation,historyBackfillQueue} from "./assets/inquiry-mail-conversation.mjs?v=20261216-insights1";
+      import {paintResearch} from "./assets/research-desk.mjs?v=20261228-3";
+      import {mountInquiryConversation,historyBackfillQueue} from "./assets/inquiry-mail-conversation.mjs?v=20261228-3";
       import {signalCustomerEmails} from "./assets/mail-pipeline-signals.mjs?v=20261202-concise1";
       import {loadInquiryMailReplies,mailReplyText} from "./assets/inquiry-mail-replies.mjs?v=20261207-history3-external1";
       import {countryView,countryChoices,compareCountries} from "./assets/country-view.mjs?v=20261130-2";
@@ -3228,7 +3267,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
       function readOnlyRequestAllowed(input, method, init = {}) {
         const url = new URL(typeof input === "string" ? input : input.url, location.href);
         if (url.pathname.startsWith("/auth/v1/")) return true;
-        if(method==="POST"&&url.pathname==="/rest/v1/rpc/outreach_board"){
+        if(method==="POST"&&["/rest/v1/rpc/outreach_board","/rest/v1/rpc/outreach_conversion"].includes(url.pathname)){
           try{return profile?.role==="marketing"&&["read","xlsx"].includes(JSON.parse(init.body).operation)}catch{return false}
         }
         if (memberCreateRequestAllowed(url.pathname,method,init,memberAccountWorkspace)) return true;
@@ -3370,7 +3409,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         {key:"customers",label:"客户与商机",icon:"briefcase-business",views:["customers","visits","inquiries","public-pool"]},
         {key:"communication",label:"沟通协作",icon:"messages-square",views:["mailbox","whatsapp","communications"]},
         {key:"sales-support",label:"产品与成交支持",icon:"library-big",views:["knowledge","templates","ai-advisor","quotes","fulfillment","legacy-projects"]},
-        {key:"management",label:"数据与管理",icon:"chart-no-axes-combined",views:["dashboard","sales-leads","outreach-board","sales-usage","performance-360","risk-review","settings"]},
+        {key:"management",label:"数据与管理",icon:"chart-no-axes-combined",views:["dashboard","sales-leads","outreach-board","operations-review","sales-usage","performance-360","risk-review","settings"]},
       ];
       function sidebarGroupStorageKey(){return `wonly_sidebar_groups_v2_${profile?.id||"anonymous"}`}
       function syncSidebarGroupBadges(){
@@ -3392,6 +3431,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
       }
       const roleGuideViewNames = {
         "outreach-board":"开发信看板",
+        "operations-review":"运营督办",
         "sales-usage":"业务员使用分析",
         "company-candidates":"待开发线索池","sales-leads":"线索看板","sales-lead-entry":"线索录入","sales-lead-details":"我的客户线索","weekly-customers":"每周客户核对",dashboard:"经营看板","ai-advisor":"AI 智能体","sales-today":"今日工作台","follow-calendar":"跟进日历","exhibition-calendar":"国际日历","marketing-center":"市场任务中心",inquiries:"官方询盘",customers:"客户管理",visits:"客户来访",mailbox:"我的邮箱",whatsapp:"WhatsApp Business",templates:"我的模板",knowledge:"销售知识库",quotes:"报价管理",fulfillment:"履约跟踪",email:"邮件分拣",communications:"客户沟通记录",assignment:"待分配池",nurture:"市场培育池","public-pool":"客户公海",research:"客户背调","legacy-projects":"历史工程",daily:"销售日报","performance-360":"360 评分中心","risk-review":"风险审查中心",settings:"系统设置",sop:"角色操作指南"
       };
@@ -3409,6 +3449,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
       ];
       function canAccessView(view, role = profile?.role) {
         if(view==="outreach-board")return !isGraceApp() && (role==="marketing"||(!crmReadOnly&&["owner","sales_manager"].includes(role)));
+        if(view==="operations-review")return role==="owner" && !crmReadOnly && canReview(profile) && !isGraceApp();
         if(view==="sales-usage")return role==="owner" && !crmReadOnly && canReview(profile) && !isGraceApp();
         if(view==="agent-world")return canUseAgentWorld(profile,currentAuthUser);
         if(view==="settings"&&memberAccountWorkspace.can_create)return true;
@@ -3419,7 +3460,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
       function renderRoleGuideLive(){
         const role=profile?.role,box=$("#role-guide-live");
         if(!role||!box)return;
-        const modules=[...(roleViewAccess[role]||[]),...["sales-lead-entry","sales-lead-details","weekly-customers","outreach-board","sales-usage"].filter(view=>canAccessView(view,role))].filter(view=>view!=="sop").map(view=>roleGuideViewNames[view]||view);
+        const modules=[...(roleViewAccess[role]||[]),...["sales-lead-entry","sales-lead-details","weekly-customers","outreach-board","operations-review","sales-usage"].filter(view=>canAccessView(view,role))].filter(view=>view!=="sop").map(view=>roleGuideViewNames[view]||view);
         const updates=roleGuideUpdates.filter(item=>item.roles.includes(role));
         box.innerHTML=`<article class="role-guide-card"><h3>${esc(roleNames[role]||role)}·当前权限指南</h3><p>与当前生产角色权限矩阵实时同步；角色或菜单改变后，重新打开本页即会更新。</p><div class="role-guide-status">已同步当前生产权限 · ${esc(new Date().toLocaleString("zh-CN",{hour12:false}))}</div><div class="role-guide-modules">${modules.map(name=>`<span class="role-guide-module">${esc(name)}</span>`).join("")}</div></article><article class="role-guide-card"><h3>最近更新</h3><p>按生产发布和权限验收时间倒序排列。</p><div class="role-guide-update-list">${updates.map(item=>`<div class="role-guide-update"><time>${esc(item.at)}</time><div><b>${esc(item.title)}</b><span>${esc(item.detail)}</span></div></div>`).join("")}</div></article>`;
       }
@@ -3614,6 +3655,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
       }
       async function loadProfile(user) {
         clearOutreachBoard();
+        clearOperations();
         clearUsagePage();
         graceMemberAccountId = null;
         memberAccountWorkspace=emptyMemberWorkspace();
@@ -5434,7 +5476,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         syncReason();
         const query=form.elements.namedItem("number"),match=form.elements.namedItem("match");
         const clearMatches=()=>{match.replaceChildren();match.parentElement.hidden=true;status.textContent=""};
-        query.oninput=clearMatches;
+        query.oninput=()=>{delete form.dataset?.reviewBatch;clearMatches()};
         form.onsubmit=async event=>{
           event.preventDefault();
           if(button.disabled)return;
@@ -5489,6 +5531,12 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
                 status.textContent="商机或权限已变化，请重新核对";return;
               }
             }
+            if(form.dataset?.reviewBatch){
+              const impact=await supabase.rpc("review_import_impact",{target_batch:form.dataset.reviewBatch});
+              if(impact.error||!impact.data?.some(x=>x.number===String(number)&&x.state==="review")){
+                status.textContent="回收影响已变化或无法核对，未归档。请重新评估。";return;
+              }
+            }
             const result=owner
               ? await supabase.rpc("archive_inquiry",{target_inquiry_id:item.id,archive_reason:reason})
               : await supabase.rpc("archive_imported_opportunity",{target_id:item.id,expected_number:number,expected_update:item.updated_at,reason});
@@ -5505,7 +5553,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         openDashboardModal(historyOnly?"导入导出历史":"客户表格导入",'<div id="customer-import-workbench"></div>');
         const root=$("#customer-import-workbench");
         if(historyOnly){const tabs=document.createElement("div");tabs.className="customer-import-tabs";tabs.innerHTML='<button type="button" class="detail-tab active" id="customer-import-history-tab" aria-pressed="true">导入记录</button><button type="button" class="detail-tab" id="customer-export-history-tab" aria-pressed="false">导出记录</button>';root.before(tabs);$("#customer-import-history-tab").onclick=()=>openCustomerTableImporter(true);$("#customer-export-history-tab").onclick=()=>{const button=$("#company-export-open");if(button)button.click();else toast("当前账号无导出记录授权");};}
-        await mountCustomerTableImport(root,{client:supabase,workspace:customerImportWorkspace,loadXlsx:loadCustomerImportXlsx,historyOnly,onOpen:id=>{$("#dashboard-modal").classList.add("hidden");openInquiryDetail(id)},afterImport:async()=>{await loadCustomerImportWorkspace();if(activeModuleView==="customers")await loadModule("customers");}});
+        await mountCustomerTableImport(root,{client:supabase,workspace:customerImportWorkspace,loadXlsx:loadCustomerImportXlsx,historyOnly,ownerReview:profile.role==="owner"&&!crmReadOnly,onOpen:id=>{$("#dashboard-modal").classList.add("hidden");openInquiryDetail(id)},afterImport:async()=>{await loadCustomerImportWorkspace();if(activeModuleView==="customers")await loadModule("customers");}});
         if(historyOnly)addImportRecycleForm(root);
         if(!historyOnly&&customerImportWorkspace.can_return_project_status===true){
           const button=document.createElement("button");
@@ -6126,7 +6174,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
                 ...(x.role === "sales" ? [{ label: "业务主页", onClick: () => openSalesProfilePage(x.id) }] : []),
                 { label: connected ? "管理邮箱 / 新增" : mailboxStateHidden ? "连接 / 更新" : "连接", onClick: () => openMailboxBinding(x.id) },
                 ...(profile.role === "owner" ? [{ label: "禁用", onClick: () => openDisableMember(x) }] : []),
-              ] : profile.role === "owner" ? [{ label: "恢复", onClick: () => enableMember(x) }] : [],
+              ] : profile.role === "owner" ? [...(x.role==="sales"&&!crmReadOnly?[{label:"交接核对",onClick:()=>openHandover(x)}]:[]),{ label: "恢复", onClick: () => enableMember(x) }] : [],
             };
           };
         }
@@ -6209,7 +6257,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         const onRowClick = view === "sales-today" ? (row)=>openSalesTask(row.salesTask) : view === "knowledge" ? (row)=>row.materialAsset?openMaterialAsset(row.materialAsset):row.knowledgeArticle&&openKnowledgeArticle(row.knowledgeArticle) : view === "fulfillment" ? (row)=>row.fulfillmentInquiry&&openFulfillmentManager(row.fulfillmentInquiry) : view === "customers" ? (row)=>row.customerCompanyId&&openCustomerRecord(row.customerCompanyId) : view === "research" ? (row) => row.id && openCompanyResearch(row.id) : view === "email" ? (row) => row.emailIntakeId && openEmailIntakeDetail(row.emailIntakeId) : view === "communications" ? (row)=>row.message&&openCommunicationRecord(row.message) : view === "mailbox" ? (row)=>row.scheduledId?viewScheduledMail(row.scheduledId):row.message?.trackingOnly?showEngagement():row.message&&openMailboxMessage(row.message) : clickable ? (row) => row.id && openInquiryDetail(row.id) : null;
         renderModuleTable(columns, mappedRows, onRowClick);
         if(view==="research"&&!crmReadOnly&&['owner','marketing','sales'].includes(profile.role)){
-          const {needsResearch,runResearchBatch}=await import("./assets/partial-company-research-ui.mjs?v=20261204-candidate1");
+          const {needsResearch,runResearchBatch}=await import("./assets/partial-company-research-ui.mjs?v=20261228-3");
           const pending=mappedRows.map(r=>r.companyResearch).filter(c=>c&&needsResearch(c));
           modulePrimary.classList.remove("hidden");modulePrimary.disabled=partialResearchBatchRunning||!pending.length;
           modulePrimary.textContent=partialResearchBatchRunning?"正在补齐背调…":`补齐空白背调（${pending.length}）`;
@@ -6581,6 +6629,14 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         unmountOutreach=null;
         $("#outreach-board-page").classList.add("hidden");
       }
+      let unmountOperations;
+      function clearOperations(){
+        if(!unmountOperations)return;
+        unmountOperations?.();
+        unmountOperations=null;
+        $("#operations-review-page").classList.add("hidden");
+        if(location.hash==="#view=operations-review")history.replaceState(null,"",location.pathname+location.search);
+      }
       function clearUsagePage(){
         const page=$("#sales-usage-page");
         if(page.classList.contains("hidden"))return;
@@ -6590,6 +6646,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
       }
       function setActiveNavigation(view) {
         if(view!=="outreach-board")clearOutreachBoard();
+        if(view!=="operations-review")clearOperations();
         if(view!=="sales-usage")clearUsagePage();
         refreshSidebarBadges();
         $$(".nav[data-view]").forEach((nav) => {
@@ -6876,7 +6933,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         setActiveNavigation(view);
         const workspaceRoute=leadWorkspaceRoute(view,profile?.role),leadWorkspace=Boolean(workspaceRoute);
         $("#lead-workspace-page").classList.toggle("hidden",!leadWorkspace);
-        if(leadWorkspace||view==="sales-usage"||view==="outreach-board"){
+        if(leadWorkspace||view==="sales-usage"||view==="outreach-board"||view==="operations-review"){
           for(const id of ["dashboard-page","exhibition-calendar-page","marketing-center-page","ai-advisor-page","module-page","daily-modal"])$("#"+id).classList.add("hidden");
         }
         if(view==="outreach-board"){
@@ -6884,6 +6941,14 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
           page.classList.remove("hidden");
           unmountOutreach ??= mountBoard(page,supabase,loadCustomerImportXlsx);
           history.replaceState(null,"",location.pathname+location.search+"#view=outreach-board");
+          page.scrollIntoView({block:"start"});
+          return;
+        }
+        if(view==="operations-review"){
+          const page=$("#operations-review-page");
+          page.classList.remove("hidden");
+          unmountOperations ??= mountOperations(page,supabase,openInquiryDetail,switchView);
+          history.replaceState(null,"",location.pathname+location.search+"#view=operations-review");
           page.scrollIntoView({block:"start"});
           return;
         }
@@ -7793,6 +7858,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         const member=dashboardState.profiles.find(x=>x.id===userId);if(!member)return toast("未找到该成员数据");
         const allowed=profile.id===userId||["owner","marketing","sales_manager"].includes(profile.role);if(!allowed)return toast("当前账号无权查看该业务员主页");
         clearOutreachBoard();
+        clearOperations();
         clearUsagePage();
         const {start,end}=dashboardRange(),allInquiries=dashboardState.rows.filter(x=>x.owner_id===userId),commercial=allInquiries.filter(x=>x.validity==="valid"),commercialIds=new Set(commercial.map(x=>x.id)),periodInquiries=allInquiries.filter(x=>inRange(x.created_at,start,end)),valid=periodInquiries.filter(x=>x.validity==="valid"),closed=valid.filter(x=>["won","lost"].includes(x.status)),won=valid.filter(x=>x.status==="won"&&inRange(x.won_at||x.created_at,start,end)),assigned=valid.filter(x=>x.assigned_at),responded=assigned.filter(x=>x.first_valid_contact_at),fast=responded.filter(x=>new Date(x.first_valid_contact_at)-new Date(x.assigned_at)<=1800000),overdue=commercial.filter(x=>x.assigned_at&&!x.first_valid_contact_at&&Date.now()-new Date(x.assigned_at)>1800000),quotedStages=new Set(["quoted","sample_sent","negotiating","won","lost"]),amount=sumWonCny(won),usd=fxToCny("USD")||0,memberFollowups=(dashboardState.followups||[]).filter(x=>x.author_id===userId&&commercialIds.has(x.inquiry_id)),lateTasks=memberFollowups.filter(x=>x.next_follow_up_at&&!x.completed_at&&new Date(x.next_follow_up_at)<new Date());
         $("#dashboard-page").classList.add("hidden");$("#exhibition-calendar-page").classList.add("hidden");$("#marketing-center-page").classList.add("hidden");$("#ai-advisor-page").classList.add("hidden");$("#module-page").classList.add("hidden");$("#sales-profile-page").classList.remove("hidden");
@@ -8222,6 +8288,12 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         currentInquiry.lostRequest = lostRequest || null;
         currentInquiry.wonRequest = wonRequest || null;
         $("#detail-title").textContent = customerRecordTitle(inquiry,recordOrigins.get(id));
+        mountReview($("#origin-review"),inquiry,recordOrigins.get(id),profile.role==="owner"&&!crmReadOnly,supabase,async()=>{
+          customerDirectoryRefreshPending=true;
+          for(const key of ["customers","inquiries","sales-today"])moduleMemoryCache.delete(key);
+          await openInquiryDetail(id);
+          toast("归类已更新，重新查询看板可查看最新统计");
+        });
         $("#detail-status").querySelector('option[value="received"]').textContent=registrationLabel(recordOrigins.get(id));
         $("#detail-status").value = inquiry.status;
         const owner = $("#detail-owner");
@@ -8354,6 +8426,8 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         $("#detail-research-sources").value = [...new Set([lineText(company.research_evidence_sources, ["url", "source_url", "text"]),...(brief.public_research?.facts||[]).filter(f=>f.verification==="official_self_report").map(f=>f.source_url)].filter(Boolean))].join("\n");
         $("#detail-research-news").value = lineText(company.news_signals, ["display", "title", "text"]);
         $("#detail-research-chinese-summary").value = brief.public_research?.summary || brief.decision_summary || "";
+        showBrief(company,$("#brief-check"),supabase,crmReadOnly?null:profile);
+        refreshResearchDesk(company);
         currentInquiry.websiteEnglishSignals=savedWebsiteSignals(company);
         renderEnglishWebsiteSignals(currentInquiry.websiteEnglishSignals,{legacy:[lineText(company.seo_focus_categories,["name","text"]),lineText(company.project_category_signals,["display","signal","text"])].filter(Boolean)});
         $("#detail-research-map-address").value = company.map_address || "";
@@ -8371,7 +8445,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         if(currentInquiry?.id!==inquiry.id)return;
         loadAttemptHistory({client:supabase,inquiryId:inquiry.id,panel:$("#research-attempt-history"),isCurrent:()=>currentInquiry?.id===inquiry.id});
         {
-          const {renderPartialReport,fillWorkingResearchFields}=await import("./assets/partial-company-research-ui.mjs?v=20261204-candidate1");
+          const {renderPartialReport,fillWorkingResearchFields}=await import("./assets/partial-company-research-ui.mjs?v=20261228-3");
           if(currentInquiry?.id!==inquiry.id)return;
           let panel=$("#partial-company-research");if(!panel){panel=document.createElement("section");panel.id="partial-company-research";$("#detail-research-status").after(panel)}
           renderPartialReport(panel,company.research_sales_brief?.public_research);
@@ -8941,6 +9015,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
       });
       $("#password-logout").addEventListener("click", async () => {
         clearOutreachBoard();
+        clearOperations();
         clearUsagePage();
         const button = $("#password-logout");
         button.disabled = true;
@@ -8958,6 +9033,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
       });
       $("#logout").addEventListener("click", async () => {
         clearOutreachBoard();
+        clearOperations();
         clearUsagePage();
         await supabase.auth.signOut();
         location.reload();
@@ -9082,6 +9158,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         const receivedAt = $('#email-form [name="received_at"]');
         if (!receivedAt.value) receivedAt.value = localDateTimeValue();
         const selfOwned=profile.role==="sales";
+        initRegistration($("#manual-form"),profile,crmReadOnly);
         $("#manual-assignment-notify").classList.toggle("hidden",selfOwned);
         $("#email-assignment-notify").classList.toggle("hidden",selfOwned);
         $("#manual-self-owner-hint").classList.toggle("hidden",!selfOwned);
@@ -9110,6 +9187,16 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
           );
         }),
       );
+      function refreshResearchDesk(company){
+        const item=currentInquiry;
+        const goMail=!crmReadOnly&&["owner","sales_manager","sales"].includes(profile?.role)&&
+          (profile.role!=="sales"||item?.owner_id===profile.id)?()=>{
+            if(!item||currentInquiry!==item)return;
+            setDetailTab("summary");
+            $("#inquiry-mail-conversation").scrollIntoView({block:"start"});
+          }:null;
+        paintResearch($("#research-desk"),company,item,goMail);
+      }
       function setDetailTab(name = "research") {
         if(name==="mail-conversation")name="summary";
         const requested=$(`.detail-tab[data-detail-tab="${name}"]`);
@@ -9223,6 +9310,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         expectedPurchaseDate,
         projectStatus,
         signingTerm,
+        official=false,
       }) {
         const args={
           company_name:company||null,contact_name:contact||null,contact_email:email||null,
@@ -9232,7 +9320,9 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
           estimated_value:estimatedValue??null,estimated_currency:estimatedValue!=null?estimatedCurrency||"USD":null,
           expected_purchase_date:expectedPurchaseDate||null,notify_manager:notify!==false,
         };
-        const {data,error}=signingTerm
+        const {data,error}=official
+          ? await supabase.rpc("register_official_inquiry",{payload:{...args,selected_node:projectStatus||null,selected_term:signingTerm||null}})
+          : signingTerm
           ? await supabase.rpc("create_project_with_term",{...args,selected_node:projectStatus||null,selected_term:signingTerm})
           : projectStatus
           ? await supabase.rpc("create_project_opportunity",{...args,selected_node:projectStatus})
@@ -9253,6 +9343,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
           if(email&&!await ensureDuplicateConfirmed(form,email,company)){btn.disabled=false;return}
           const notifyManager=profile.role!=="sales"&&fd.get("notify")==="on";
           const created=await createInquiry({
+            official:fd.get("registration")==="official",
             projectStatus:fd.get("project_status"),
             signingTerm:fd.get("signing_term"),
             email,phone,whatsapp,contact,company,
@@ -9399,6 +9490,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
           return;
         }
         const activeView = detailOriginView&&detailOriginView!=="sales-profile"?detailOriginView:($(".nav[data-view].active")?.dataset.view||"dashboard");
+        if(activeView==="operations-review")return void switchView(activeView);
         if(activeView==="sales-usage")return void switchView(activeView);
         setActiveNavigation(activeView);
         $("#dashboard-page").classList.toggle("hidden", activeView !== "dashboard");
@@ -10030,7 +10122,8 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
               $("#detail-research-sources").value = [...new Set([...existingSources, officialAddressSource])].join("\n");
             }
           }
-          $("#detail-research-chinese-summary").value = data?.chinese_summary || "暂未生成中文总结";
+          if(!currentInquiry.companies?.research_sales_brief?.public_research?.summary&&!currentInquiry.companies?.research_sales_brief?.decision_summary)
+            $("#detail-research-chinese-summary").value = data?.chinese_summary || "";
           $("#detail-research-news").value = news.join("\n") || "未检索到与该公司唯一匹配的近期公开新闻";
           await applyEnglishWebsiteSignals(data);
           const profile = data?.website_profile || {};
@@ -10168,16 +10261,21 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
           autonomousResearchInquiryId=id;button.disabled=true;button.setAttribute("aria-busy","true");
           $("#detail-research-status").textContent="正在重查并保存有依据的分项资料…";
           try{
-            const {researchOne,renderPartialReport,fillWorkingResearchFields}=await import("./assets/partial-company-research-ui.mjs?v=20261204-candidate1");
+            const {researchOne,renderPartialReport,fillWorkingResearchFields}=await import("./assets/partial-company-research-ui.mjs?v=20261228-3");
             const result=await researchOne(supabase,currentInquiry.company_id);
             if(currentInquiry?.id!==id)return;
             let panel=$("#partial-company-research");if(!panel){panel=document.createElement("section");panel.id="partial-company-research";$("#detail-research-status").after(panel)}
-            renderPartialReport(panel,result.report);
+
             const {data:company,error}=await supabase.from("companies").select("*").eq("id",currentInquiry.company_id).single();
-            if(currentInquiry?.id!==id)return;if(error)throw Error("公司字段回读失败");currentInquiry.companies=company;
+            if(currentInquiry?.id!==id)return;if(error)throw Error("公司字段回读失败");
+            if(!company?.research_sales_brief?.public_research?.request_id||company.research_sales_brief.public_research.request_id!==result.request_id)throw Error("背调版本已变化，请重新打开查看");
+            currentInquiry.companies=company;
+            renderPartialReport(panel,company.research_sales_brief.public_research);
             $("#detail-research-confirmed-facts").value=(company.confirmed_facts||[]).map(f=>f.raw||[f.fact,f.source_url?`来源：${f.source_url}`:"",f.date?`日期：${f.date}`:"",`可信度：${f.confidence||"中"}`].filter(Boolean).join("｜")).join("\n");
             $("#detail-research-business").value=company.main_business||"";$("#detail-research-summary").value=company.ai_summary||"";
-            $("#detail-research-chinese-summary").value=result.report.summary||"";
+            $("#detail-research-chinese-summary").value=company.research_sales_brief?.public_research?.summary||result.report.summary||"";
+            showBrief(company,$("#brief-check"),supabase,crmReadOnly?null:profile);
+            refreshResearchDesk(company);
             $("#detail-research-sources").value=[...new Set([...(company.research_evidence_sources||[]).map(x=>x.url||x.source_url),...result.report.facts.filter(f=>f.verification==='official_self_report').map(f=>f.source_url)].filter(Boolean))].join("\n");
             fillWorkingResearchFields($,result.report);
             if($("#detail-research-domain").value.trim())await refreshEnglishWebsiteSummary();
@@ -10847,8 +10945,11 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         const photoUrls = $("#detail-research-photo-sources").value.split(/\n+/).map((url) => safeExternalUrl(url.trim())).filter(Boolean);
         const button = $("#save-detail-research");
         button.disabled = true;
+        const editing=currentInquiry;
+        try{
         const before = currentInquiry.companies || null;
         const {researchAddressPatch}=await import("./assets/research-address-patch.mjs?v=20261022-1");
+        if(currentInquiry!==editing)return;
         const companyUpdate = {
           name,
           domain: $("#detail-research-domain").value.trim().replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/\/$/, "") || null,
@@ -10870,7 +10971,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
           likely_needs: $("#detail-research-likely-needs").value.split(/\n+/).map((need) => need.trim()).filter(Boolean).map((need) => ({ need })),
           risks_counterevidence: $("#detail-research-risks-counter").value.split(/\n+/).map((risk) => risk.trim()).filter(Boolean).map((risk) => ({ risk })),
           research_contacts: $("#detail-research-contacts").value.split(/\n+/).map((display) => display.trim()).filter(Boolean).map((display) => ({ display })),
-          research_sales_brief: { ...(before?.research_sales_brief || {}), domain_aliases: $("#detail-research-domain-aliases").value.split(/\n+/).map((domain) => domain.trim().toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/\/$/, "")).filter(Boolean), why_now: $("#detail-research-why-now").value.trim(), decision_summary: $("#detail-research-chinese-summary").value.trim(), recommended_angle: $("#detail-recommended-strategy").value.trim(), questions_to_ask: $("#detail-research-questions").value.split(/\n+/).map((text) => text.trim()).filter(Boolean), materials_to_prepare: $("#detail-research-materials").value.split(/\n+/).map((text) => text.trim()).filter(Boolean), next_best_action: $("#detail-research-next-action").value.trim(), company_events: currentCompanyEvents.filter((event) => event.origin !== "system") },
+          research_sales_brief: { ...(before?.research_sales_brief || {}), domain_aliases: $("#detail-research-domain-aliases").value.split(/\n+/).map((domain) => domain.trim().toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/\/$/, "")).filter(Boolean), why_now: $("#detail-research-why-now").value.trim(), decision_summary: $("#detail-research-chinese-summary").value.trim().replace(/^(?:暂未生成中文总结|中文总结暂时生成失败.*)$/,""), recommended_angle: $("#detail-recommended-strategy").value.trim(), questions_to_ask: $("#detail-research-questions").value.split(/\n+/).map((text) => text.trim()).filter(Boolean), materials_to_prepare: $("#detail-research-materials").value.split(/\n+/).map((text) => text.trim()).filter(Boolean), next_best_action: $("#detail-research-next-action").value.trim(), company_events: currentCompanyEvents.filter((event) => event.origin !== "system") },
           research_evidence_sources: $("#detail-research-sources").value.split(/\n+/).map((url) => safeExternalUrl(url.trim())).filter(Boolean).map((url) => ({ url, captured_at: new Date().toISOString() })),
           news_signals: $("#detail-research-news").value.split(/\n+/).map((display) => display.trim()).filter(Boolean).map((display) => ({ display })),
           ...signalSaveFields(currentInquiry.websiteEnglishSignals,before,$("#detail-research-domain").value.trim()),
@@ -10886,29 +10987,40 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
           source_updated_at: currentInquiry.businessResearch?.addedDate || currentInquiry.businessResearch?.dataUpdatedAt || null,
           updated_at: new Date().toISOString(),
         };
-        let companyId = currentInquiry.company_id;
+        syncBrief(companyUpdate,before);
+        let companyId = editing.company_id;
         let saved, error;
         if (companyId) {
-          ({ data: saved, error } = await supabase.from("companies").update(companyUpdate).eq("id", companyId).select().single());
+          if(!before?.updated_at)throw Error("缺少公司版本，请重新打开。");
+          ({ data: saved, error } = await supabase.from("companies").update(companyUpdate).eq("id", companyId).eq("updated_at",before.updated_at).select().single());
         } else {
           ({ data: saved, error } = await supabase.from("companies").insert({ ...companyUpdate, created_by: profile.id }).select().single());
           if (!error) {
             companyId = saved.id;
-            const linked = await supabase.from("inquiries").update({ company_id: companyId, updated_by: profile.id, last_change_reason: reason }).eq("id", currentInquiry.id);
+            const linked = await supabase.from("inquiries").update({ company_id: companyId, updated_by: profile.id, last_change_reason: reason }).eq("id", editing.id).is("company_id",null).select("company_id").single();
             error = linked.error;
           }
         }
         if (!error) {
           const audit = await supabase.from("audit_logs").insert({ actor_id: profile.id, entity_type: "company", entity_id: companyId, action: "research_update", before_data: before, after_data: saved, reason });
-          error = audit.error;
+          if(audit.error)throw Error("资料已保存，审计未确认，请联系管理员。");
+          const checked=await supabase.from("companies").select("*").eq("id",companyId).single();
+          if(checked.error||checked.data.updated_at!==saved.updated_at)throw Error("保存后版本已变动，请重新打开核对。");
+          verifyBrief(checked.data,companyUpdate);
+          saved=checked.data;
         }
-        button.disabled = false;
-        if (error) {recordUsage("research_save_failed");return toast("背调保存失败：" + error.message)}
+        if(currentInquiry!==editing)return;
+        if (error) {recordUsage("research_save_failed");return toast(error.code==="PGRST116"?"背调资料已变动或无权限，请重新打开核对。":"背调保存失败：" + error.message)}
         currentInquiry.company_id = companyId;
         currentInquiry.companies = saved;
+        $("#detail-research-chinese-summary").value=saved.research_sales_brief?.public_research?.summary||saved.research_sales_brief?.decision_summary||"";
+        showBrief(saved,$("#brief-check"),supabase,crmReadOnly?null:profile);
+        refreshResearchDesk(saved);
         $("#detail-research-reason").value = "";
         assessResearchQuality();
-        toast("背调信息已保存，修改记录已留痕");
+        toast("背调资料已保存并回读，修改记录已留痕");
+        }catch(error){recordUsage("research_save_failed");if(currentInquiry===editing)toast(error.message)}
+        finally{button.disabled=false}
       });
       $("#complete-detail-research").addEventListener("click", async () => {
         if (!currentInquiry) return;
@@ -11362,7 +11474,19 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         configureMemberRoles($("#member-role"),memberAccountWorkspace);
         $("#member-modal").classList.remove("hidden");
       });
+      let disablingMember=null;
+      function openHandover(member){
+        const actor=profile?.id;
+        const current=()=>profile?.role==="owner"&&profile.id===actor&&!crmReadOnly&&activeModuleView==="settings"&&!$("#dashboard-modal").classList.contains("hidden");
+        if(profile?.role!=="owner"||crmReadOnly||member.role!=="sales")return;
+        openDashboardModal("离职交接核对",'<div class="handover-panel" id="handover-review"></div>');
+        return handover($("#handover-review"),supabase,member,{current,
+          confirm:message=>appConfirm(message,{title:"确认交接商机",confirmText:"确认交接"}),
+          open:id=>{$("#dashboard-modal").classList.add("hidden");openInquiryDetail(id)}
+        });
+      }
       function openDisableMember(member) {
+        disablingMember=member;
         if (member.id === profile.id) return toast("不能禁用当前登录账号");
         $("#disable-member-id").value = member.id;
         $("#disable-member-name").textContent = `成员：${member.full_name} · ${member.email}`;
@@ -11382,6 +11506,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
       ["#close-disable-member", "#cancel-disable-member"].forEach((selector) => $(selector).addEventListener("click", () => $("#disable-member-modal").classList.add("hidden")));
       $("#disable-member-form").addEventListener("submit", async (event) => {
         event.preventDefault();
+        const member=disablingMember;
         const reasonType = $("#disable-reason-type").value;
         const reason = $("#disable-reason").value.trim();
         if (reasonType === "other" && !reason) return toast("选择其他原因时必须填写说明");
@@ -11396,6 +11521,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         if (message) return toast("成员禁用失败：" + message);
         $("#disable-member-modal").classList.add("hidden");
         toast("成员已禁用，历史数据已保留");
+        if(member?.id===data?.member?.id&&member.role==="sales"&&activeModuleView==="settings")void openHandover(member);
         await loadModule("settings");
       });
       ["#close-member", "#cancel-member"].forEach((selector) => $(selector).addEventListener("click", () => $("#member-modal").classList.add("hidden")));
@@ -11547,6 +11673,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
       bindMetricHelp();
       const openRecoveryPassword = () => {
         clearOutreachBoard();
+        clearOperations();
         clearUsagePage();
         passwordChangeMode = "recovery";
         $("#password-modal-title").textContent = "设置新的登录密码";

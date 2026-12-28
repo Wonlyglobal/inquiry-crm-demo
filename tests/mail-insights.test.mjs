@@ -61,3 +61,31 @@ test('lead outreach counts distinct messages and highlights a late reply without
  assert.match(html,/&lt;img&gt;/);
  assert.match(leadMailHtml([]),/暂无可明确关联/);
 });
+
+test('Spanish buyer questions, objections, commitments, quoted history and negation',()=>{
+ const topics=t=>insights([mail(1,t)],ctx).map(x=>x.title);
+ for(const [text,expected] of [
+  ['Por favor, envíen una cotización y muestras.',['报价','样品']],
+  ['¿Podrían enviarme los precios y el plazo de entrega?',['报价','交期']],
+  ['El precio es demasiado alto.',['价格异议']],
+  ['Estamos listos para hacer un pedido.',['采购意向']],
+  ['¿Cuánto cuesta el flete? ¿Tienen certificados?',['运费','认证']],
+  ['No estamos listos para hacer un pedido.',[]],['No necesitamos muestras.',[]],
+  ['Gracias.\nEl lunes, Pedro escribió:\n¿Podrían enviar una cotización?',[]]
+ ])assert.deepEqual(topics(text).sort(),expected.sort());
+ assert.deepEqual(insights([{...mail(1,'Necesitamos muestras.'),subject:'Respuesta automática: Vacaciones'}],ctx),[]);
+ const items=insights([mail(1,'¿Pueden enviar muestras?'),mail(2,'Enviaremos las muestras mañana.',true),mail(3,'Muestras enviadas.',true)],ctx);
+ assert.equal(items[0].commitment.id,2);assert.equal(items[0].reply.id,3);
+});
+
+test('French and Portuguese intent and negated phrases',()=>{
+ const topics=t=>insights([mail(1,t)],ctx).map(x=>x.title);
+ for(const [text,expected] of [
+  ['Pouvez-vous envoyer un devis et des échantillons ?',['报价','样品']],
+  ['Precisamos de preços e prazo de entrega.',['报价','交期']],
+  ['Le prix est trop élevé.',['价格异议']],
+  ['Estamos prontos para fazer um pedido.',['采购意向']],
+  ['Nous ne sommes pas prêts à passer commande.',[]],
+  ['Não precisamos de amostras.',[]]
+ ])assert.deepEqual(topics(text).sort(),expected.sort());
+});

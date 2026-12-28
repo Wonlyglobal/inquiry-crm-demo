@@ -1817,6 +1817,32 @@
         }
       }
 
+      @media(max-width:600px){
+        #dashboard-inquiry-ledger .compact-inquiry-ledger table th:nth-child(1){width:21%}
+        #dashboard-inquiry-ledger .compact-inquiry-ledger table th:nth-child(2){width:41%}
+        #dashboard-inquiry-ledger .compact-inquiry-ledger table th:nth-child(3){width:21%}
+        #dashboard-inquiry-ledger .compact-inquiry-ledger table th:nth-child(4){width:17%}
+      }
+      #dashboard-inquiry-ledger,#official-inquiry-detail-root,#dashboard-inquiry-overview .dashboard-chart-utilities{background:#fff;color:#222}
+      #dashboard-inquiry-overview .dashboard-chart-utilities{padding:8px 12px;border-radius:12px}
+      #dashboard-inquiry-ledger :is(td,h2,strong,span),#official-inquiry-detail-root :is(td,p:not(.official-detail-error),small,pre,b){color:#222}
+      #official-inquiry-detail-root .ghost{color:#222;background:#fff;border:1px solid #ccc}
+      #official-inquiry-detail-root .ghost:disabled{color:#666;background:#eee}
+      #official-inquiry-detail-root .ghost:not(:disabled):hover{background:#eee}
+      #screened-pending-count:not(:empty){padding:3px 8px;background:#f3f3f3;color:#303030;border-radius:6px;font-size:12px}
+      #dashboard-inquiry-ledger .compact-inquiry-ledger :is(td,th){overflow-wrap:anywhere;white-space:normal}
+      :is(#dashboard-inquiry-ledger,.official-detail-toolbar,#official-inquiry-detail-root,.dashboard-chart-utilities) :is(summary,button):focus-visible{outline:2px solid #222;outline-offset:2px}
+      .official-detail-row summary,.dashboard-chart-utilities summary{padding:4px 2px}
+      .official-detail-row summary:hover,.dashboard-chart-utilities summary:hover{text-decoration:underline}
+      @media(max-width:960px){
+        #official-inquiry-detail-root .official-detail-table{min-width:0;display:block}
+        .official-detail-table :is(tbody,tr,caption){display:block}
+        .official-detail-table colgroup{display:none}
+        .official-detail-table thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+        .official-detail-table tr.official-detail-row td{display:block;width:100%;min-width:0;white-space:normal}
+        .official-detail-table td[data-label]::before{content:attr(data-label);display:block;font-weight:600;color:#585858}
+        .official-detail-table .official-detail-row{margin-bottom:16px;border:1px solid #ddd;border-radius:12px}
+      }
       .official-count-button{display:block;border:0;background:transparent;color:inherit;padding:0;min-width:2ch;text-align:left;cursor:pointer;box-shadow:none;border-radius:8px}
       .official-count-button:hover:not(:disabled){color:#a44b00;text-decoration:underline;text-underline-offset:6px}
       .official-count-button:focus-visible{outline:3px solid #c99e48;outline-offset:5px}
@@ -2039,7 +2065,7 @@
           <div id="dashboard-load-state" class="dashboard-load-state hidden" role="status" aria-live="polite"><span id="dashboard-load-state-text"></span><button id="dashboard-retry" class="ghost" type="button">重新加载</button></div>
           <section id="dashboard-inquiry-ledger" class="card current-dashboard-block" aria-label="询盘跟进总表"><h2>询盘跟进总表</h2><p>正在按当前筛选读取询盘…</p></section>
           <section id="dashboard-inquiry-overview" class="current-dashboard-block" aria-label="询盘与跟进概况">
-            <div class="dashboard-chart-utilities"><details><summary>统计口径</summary><p id="dashboard-inquiry-period" class="hint">正在读取统计周期…</p></details><div class="dashboard-inquiry-detail-shortcut"><span>官方询盘明细</span><button type="button" class="kpi-value official-count-button" id="kpi-total" disabled aria-haspopup="dialog" aria-label="查看新增官方询盘明细">—</button><small id="dashboard-merge-summary" class="hint" role="status">合并数量待核对</small></div></div>
+            <div class="dashboard-chart-utilities"><details><summary>统计口径</summary><p id="dashboard-inquiry-period" class="hint">正在读取统计周期…</p></details><div class="dashboard-inquiry-detail-shortcut"><span>官方询盘明细</span><button type="button" class="kpi-value official-count-button" id="kpi-total" disabled aria-haspopup="dialog" aria-label="查看新增官方询盘明细">—</button><small class="hint" role="status" id="screened-pending-count"></small><small id="dashboard-merge-summary" class="hint" role="status">合并数量待核对</small></div></div>
           <div class="kpis dashboard-kpis current-dashboard-block dashboard-kpis-retired" hidden aria-hidden="true">
             <div class="card">
               <div class="kpi-label">新增官方询盘 <button class="metric-help" data-metric="new_inquiries">?</button></div>
@@ -3205,9 +3231,9 @@ import {recoveryIntent,recoveryRedirect,cleanRecoveryUrl,observePasswordRecovery
       import {publicPoolReleaseReview} from "./assets/public-pool-release-review.mjs?v=20261208-1";
       import {inactivityReminder} from './assets/inquiry-inactivity.mjs?v=20261202-1';
       import {followupSource,followupSummaryZh} from './assets/followup-summary-zh.mjs?v=20261201-recorded5';
-      import {receiptIndex,ledgerItems} from './assets/dashboard-inquiry-ledger.mjs?v=20261202-coverage1-20261202-compact1';
-      import {mountActionCharts,buildActionCharts} from "./assets/dashboard-action-charts.mjs?v=20261216-nodes";
-      import {officialInquiryRows,inquiryOrigins} from './assets/official-inquiries.mjs?v=20261104-directory1';
+      import {receiptIndex,ledgerItems} from './assets/dashboard-inquiry-ledger.mjs?v=20261228-screen1';
+      import {mountActionCharts,buildActionCharts} from "./assets/dashboard-action-charts.mjs?v=20261228-screen1";
+      import {officialInquiryRows,inquiryOrigins,dashboardChannelRows} from './assets/official-inquiries.mjs?v=20261228-screen1';
       import {mountCustomerVisits} from "./assets/customer-visits.mjs?v=20261211-2";
       import {buildCustomerDirectory,mountCustomerDirectory,customerRecordTitle,registrationLabel} from './assets/customer-directory.mjs?v=20261216-nodes17';
       import {createRealtimeClient} from './assets/agent-realtime-client.mjs?v=20261019-connect3';
@@ -3272,7 +3298,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         if (url.pathname.startsWith("/functions/v1/")) return false;
         if (method === "POST" && /^\/storage\/v1\/object\/(sign|list)\//.test(url.pathname)) return true;
         if (["GET", "HEAD", "OPTIONS"].includes(method)) return true;
-        return method === "POST" && ["/rest/v1/rpc/member_account_creation_workspace", "/rest/v1/rpc/get_inquiry_channel_origins", "/rest/v1/rpc/customer_visit_workspace", "/rest/v1/rpc/customer_visit_details", "/rest/v1/rpc/company_export_workspace", "/rest/v1/rpc/get_shared_inquiry_mailbox_status", "/rest/v1/rpc/finish_initial_password_change", "/rest/v1/rpc/finish_readonly_initial_password_change", "/rest/v1/rpc/get_my_sales_360_workspace", "/rest/v1/rpc/submit_sales_360_evaluation"].includes(url.pathname);
+        return method === "POST" && ["/rest/v1/rpc/member_account_creation_workspace", "/rest/v1/rpc/get_inquiry_channel_origins", "/rest/v1/rpc/get_dashboard_inquiry_origins", "/rest/v1/rpc/customer_visit_workspace", "/rest/v1/rpc/customer_visit_details", "/rest/v1/rpc/company_export_workspace", "/rest/v1/rpc/get_shared_inquiry_mailbox_status", "/rest/v1/rpc/finish_initial_password_change", "/rest/v1/rpc/finish_readonly_initial_password_change", "/rest/v1/rpc/get_my_sales_360_workspace", "/rest/v1/rpc/submit_sales_360_evaluation"].includes(url.pathname);
       }
       function readOnlyMutationControl(button) {
         if(customerImportWorkspace.can_import===true&&customerImportWorkspace.can_supplement_imported===true&&button.closest("#detail-estimate,#quick-estimate"))return false;
@@ -7083,10 +7109,10 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         });
       }
       const dashboardMetricDefinitions = {
-        new_inquiries:["新增官方询盘","统计期内创建的官方渠道询盘数，不含业务员导入、自主登记及来源待确认记录。","按系统创建时间；按实际进入方式核对，导入时标注官网来源不会被当成官网自然询盘。"],
+        new_inquiries:["新增官方询盘","仅统计人工转询盘、人工确认有效或明确登记为官方询盘的记录。已关闭无效的记录不计入。","按创建时间统计。自动接收、转发、关联或分配本身均不计入。"],
         pending_assignment:["待分配","当前仍处于待分配阶段的询盘数。","这是当前存量，不受统计期起止限制。"],
         overdue_response:["超时未响应","分配后超过 30 分钟仍未完成首次有效联系。","首次有效联系必须由业务员明确记录；旧数据不推断。"],
-        valid_rate:["有效询盘率","有效询盘数 ÷ 已完成有效性判断的询盘数。","分母为有效+无效，不含待确认。"],
+        valid_rate:["有效询盘率","官方渠道有效记录数 ÷ 已完成有效性判断的渠道记录数。","衡量来件质量，包含已判无效记录，排除待确认，分母与新增官方询盘不同。"],
         response_rate:["首次响应率","分配后 30 分钟内完成首次有效联系的询盘数 ÷ 已分配询盘数。","转交后仍归属首位完成有效联系者。"],
         avg_response:["平均首次响应时长","首次有效联系时间减分配时间的平均值。","仅统计两个时间均有记录的询盘，越低越好。"],
         conversion_rate:["成交率","统计期内成交商机数 ÷ 统计期内已关闭商机数（成交＋丢单）。","今日/周/月/季/年正式排名最低关闭样本分别为 1/3/5/10/20。"],
@@ -7140,7 +7166,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
       }
       function renderDashboardUnavailable() {
         if (dashboardHasSuccessfulLoad) return;
-        $("#kpi-total").disabled=true; $("#kpi-total").onclick=null;dashboardMergeSequence++;$("#dashboard-merge-summary").textContent="合并数量待核对";
+        $("#screened-pending-count").textContent=""; $("#kpi-total").disabled=true; $("#kpi-total").onclick=null;dashboardMergeSequence++;$("#dashboard-merge-summary").textContent="合并数量待核对";
         $("#hero-sales-cny").textContent = "—";
         $("#hero-sales-usd").textContent = "数据未加载";
         $("#hero-sales-period").textContent = "等待重新加载";
@@ -7191,7 +7217,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
       function renderTrendCharts(rows){
         const {grain,buckets,keyFor}=trendPeriod(dashboardRange(),dashboardState.trendGrain||"day");
         const map=new Map(buckets.map(x=>[x.key,x]));
-        rows.forEach(x=>{const created=map.get(keyFor(x.created_at));if(created)created.inquiries++;const assigned=map.get(keyFor(x.assigned_at));if(x.validity==="valid"&&assigned&&x.assigned_at){assigned.assigned++;if(x.first_valid_contact_at&&new Date(x.first_valid_contact_at)-new Date(x.assigned_at)<=1800000)assigned.fast++}const won=map.get(keyFor(x.won_at||x.created_at));if(won&&x.status==="won")won.sales+=amountCny(x,true)||0});
+        rows.forEach(x=>{const created=map.get(keyFor(x.created_at));if(created&&x.screenedInquiry)created.inquiries++;const assigned=map.get(keyFor(x.assigned_at));if(x.validity==="valid"&&assigned&&x.assigned_at){assigned.assigned++;if(x.first_valid_contact_at&&new Date(x.first_valid_contact_at)-new Date(x.assigned_at)<=1800000)assigned.fast++}const won=map.get(keyFor(x.won_at||x.created_at));if(won&&x.status==="won")won.sales+=amountCny(x,true)||0});
         if($("#dashboard-data-scope")?.value!=="legacy") historicalOrdersForFilters().forEach(order=>{const bucket=order.ordered_at&&map.get(keyFor(order.ordered_at));if(bucket)bucket.sales+=Number(order.amount_wan||0)*10000});
         const charts=[{title:"新增询盘",unit:"条",values:buckets.map(x=>x.inquiries),format:v=>`${Math.round(v)} 条`},{title:"首次响应率",unit:"%",values:buckets.map(x=>x.assigned?x.fast/x.assigned*100:0),format:v=>`${v.toFixed(1)}%`},{title:"成交额",unit:"CNY",values:buckets.map(x=>x.sales),format:v=>money(v,"CNY")}];
         const chartHtml=chart=>{const w=420,h=150,p=12,max=Math.max(...chart.values,1),points=chart.values.map((v,i)=>({x:p+(w-p*2)*(chart.values.length===1?0:i/(chart.values.length-1)),y:h-p-(h-p*2)*v/max,v})),line=points.map(q=>`${q.x},${q.y}`).join(" "),area=`${p},${h-p} ${line} ${w-p},${h-p}`,latest=chart.values.at(-1)||0,labels=[buckets[0]?.label,buckets[Math.floor((buckets.length-1)/2)]?.label,buckets.at(-1)?.label];return `<div class="trend-chart"><div class="trend-chart-head"><b>${chart.title}</b><span>最新 ${chart.format(latest)}</span></div><svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" role="img" aria-label="${chart.title}趋势"><line class="trend-axis" x1="${p}" y1="${h-p}" x2="${w-p}" y2="${h-p}"/><polygon class="trend-area" points="${area}"/><polyline class="trend-line" points="${line}"/>${points.map((q,i)=>`<line class="trend-guide" x1="${q.x}" y1="0" x2="${q.x}" y2="${h-p}"/><circle class="trend-dot" cx="${q.x}" cy="${q.y}" r="3"/><rect data-trend-index="${i}" class="trend-hit" x="${i===0?0:(points[i-1].x+q.x)/2}" y="0" width="${(i===points.length-1?w:(q.x+points[i+1].x)/2)-(i===0?0:(points[i-1].x+q.x)/2)}" height="${h}" tabindex="0" role="img" aria-label="${esc(trendPointText(chart,buckets[i],q.v))}" data-trend-tip="${esc(trendPointText(chart,buckets[i],q.v))}"/>`).join("")}</svg><div class="trend-tooltip" role="status" hidden></div><div class="trend-labels"><span>${labels[0]||""}</span><span>${labels[1]||""}</span><span>${labels[2]||""}</span></div></div>`};
@@ -7426,12 +7452,15 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         const selectedTeam=$("#dashboard-team")?.value||"", selectedSales=$("#dashboard-sales")?.value||"", selectedSource=$("#dashboard-source")?.value||"",selectedCountry=$("#dashboard-country")?.value||"",selectedProduct=$("#dashboard-product")?.value||"",selectedDealType=$("#dashboard-deal-type")?.value||"";
         const allowedProfiles=profiles.filter(p=>(!selectedTeam||p.team===selectedTeam)&&(!selectedSales||p.id===selectedSales));
         const allowedIds=new Set(allowedProfiles.map(p=>p.id));
-        const scoped=rows.filter(x=>(!x.owner_id||allowedIds.has(x.owner_id))&&(!selectedSource||(x.primary_source||x.source)===selectedSource)&&(!selectedCountry||x.target_country===selectedCountry)&&(!selectedProduct||x.product_category===selectedProduct)&&(!selectedDealType||(x.deal_type||"first_order")===selectedDealType)&&!x.excluded_from_dashboard);
-        const periodRows=scoped.filter(x=>inRange(x.created_at,start,end));
+        const scoped=rows.filter(x=>((!selectedTeam&&!selectedSales&&!x.owner_id)||allowedIds.has(x.owner_id))&&(!selectedSource||(x.primary_source||x.source)===selectedSource)&&(!selectedCountry||x.target_country===selectedCountry)&&(!selectedProduct||x.product_category===selectedProduct)&&(!selectedDealType||(x.deal_type||"first_order")===selectedDealType)&&!x.excluded_from_dashboard);
+        const channelPeriod=scoped.filter(x=>inRange(x.created_at,start,end));
+        const periodRows=channelPeriod.filter(x=>x.screenedInquiry===true);
         const activeScoped=scoped.filter(x=>x.validity!=="invalid"),commercialScoped=scoped.filter(x=>x.validity==="valid");
-        const decided=periodRows.filter(x=>x.validity!=="pending"), closed=periodRows.filter(x=>x.validity==="valid"&&["won","lost"].includes(x.status)), won=scoped.filter(x=>x.validity==="valid"&&x.status==="won"&&inRange(x.won_at||x.created_at,start,end));
-        $("#dashboard-inquiry-period").textContent="统计周期："+(type==="all"?"全部历史":fmtDate(start)+" — "+fmtDate(end))+"（北京时间）；新增按创建时间统计，合并原记录不重复计数。历史月度按现有记录重算，当前跟进状态不代表当月月底快照。";
+        const decided=channelPeriod.filter(x=>x.validity!=="pending"), closed=periodRows.filter(x=>x.validity==="valid"&&["won","lost"].includes(x.status)), won=scoped.filter(x=>x.validity==="valid"&&x.status==="won"&&inRange(x.won_at||x.created_at,start,end));
+        $("#dashboard-inquiry-period").textContent="统计周期："+(type==="all"?"全部历史":fmtDate(start)+" — "+fmtDate(end))+"（北京时间）；新增按创建时间统计，仅计人工确认的官方询盘，已分拣待确认有效性也计入，排除已关闭无效记录。合并原记录不重复计数。历史月度按现有记录重算，当前跟进状态不代表当月月底快照。";
         $("#kpi-total").textContent=periodRows.length;
+        const awaiting=periodRows.filter(x=>x.validity==="pending").length;
+        $("#screened-pending-count").textContent=awaiting?"其中 "+awaiting+" 条待确认有效性":"";
         $("#kpi-total").disabled=false;
         const detailSnapshot=periodRows.map(row=>({id:row.id,inquiry_no:row.inquiry_no}));
         const detailScope={type,start,end,selectedTeam,selectedSales,selectedSource,sourceLabel:$("#dashboard-source")?.selectedOptions?.[0]?.textContent||selectedSource,selectedCountry,selectedProduct,selectedDealType};
@@ -7446,7 +7475,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         $("#kpi-avg-response").textContent=mins(responded.length?responded.reduce((s,x)=>s+new Date(x.first_valid_contact_at)-new Date(x.assigned_at),0)/responded.length:NaN);
         $("#kpi-conversion").textContent=pct(won.length,closed.length);
         const validPeriod=periodRows.filter(x=>x.validity==="valid"),quotedStages=new Set(["quoted","sample_sent","negotiating","won","lost"]);$("#kpi-quote-rate").textContent=pct(validPeriod.filter(x=>quotedStages.has(x.status)).length,validPeriod.length);
-        return {type,start,end,previousStart,previousEnd,selectedTeam,selectedSales,selectedSource,selectedCountry,selectedProduct,selectedDealType,allowedProfiles,allowedIds,scoped,periodRows,activeScoped,commercialScoped,decided,closed,won,assigned,responded,fast,overdue,validPeriod,quotedStages};
+        return {type,start,end,previousStart,previousEnd,selectedTeam,selectedSales,selectedSource,selectedCountry,selectedProduct,selectedDealType,allowedProfiles,allowedIds,scoped,periodRows,channelPeriod,activeScoped,commercialScoped,decided,closed,won,assigned,responded,fast,overdue,validPeriod,quotedStages};
       }
       let actionChartsController=null,actionChartsRevision=0;
       function actionChartsScope(){const r=dashboardRange();return {from:r.start.getTime(),to:r.end.getTime(),team:$("#dashboard-team").value,sales:$("#dashboard-sales").value,country:$("#dashboard-country").value,source:$("#dashboard-source").value,product:$("#dashboard-product").value,deal:$("#dashboard-deal-type").value,revision:actionChartsRevision}}
@@ -7458,7 +7487,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         ]);
         if(records.error||fields.error||times.error||evidence.error)throw Error("chart_read_failed");
         const byId=new Map((fields.data||[]).map(r=>[r.id,r])),evidenceById=new Map((evidence.data||[]).map(r=>[r.id,r]));const inquiries=(records.data||[]).map(r=>({...r,...byId.get(r.id),...evidenceById.get(r.id)}));
-        const origins=await inquiryOrigins(inquiries,(name,args)=>supabase.rpc(name,args));
+        const origins=await inquiryOrigins(inquiries,(name,args)=>supabase.rpc(name,args),{dashboard:true});
         const receiptRows=[];let receiptError=false;const officialIds=inquiries.filter(r=>origins.get(r.id)==="official").map(r=>r.id);
         for(let offset=0;offset<officialIds.length;offset+=200){const ids=officialIds.slice(offset,offset+200);const result=await loadModuleRowsPaged((from,to)=>supabase.from("email_intake").select("id,inquiry_id,received_at").in("inquiry_id",ids).order("id").range(from,to));if(result.error){receiptError=true;break}receiptRows.push(...(result.data||[]));}const receiptTimes=receiptIndex(receiptRows);inquiries.forEach(r=>r.receipt_at=receiptTimes.get(r.id)||null);
         const ledgerTargets=ledgerItems(buildActionCharts({inquiries,origins,profiles:dashboardState.profiles||[],scope}));
@@ -7479,7 +7508,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         renderDashboardEmailObservationPanel(profiles);
         const observationMonth=$("#dashboard-email-observation-month")?.value||chinaDate().slice(0,7);
         if(["owner","sales_manager","sales"].includes(profile?.role)&&!dashboardState.emailObservationSummary.month&&!dashboardState.emailObservationSummary.loading)loadDashboardEmailObservationSummary(observationMonth);
-        const {type,start,end,previousStart,previousEnd,selectedTeam,selectedSales,selectedSource,selectedCountry,selectedProduct,selectedDealType,allowedProfiles,allowedIds,scoped,periodRows,activeScoped,commercialScoped,decided,closed,won,assigned,responded,fast,overdue,validPeriod,quotedStages}=renderDashboardInquiryMetrics(rows,profiles);
+        const {type,start,end,previousStart,previousEnd,selectedTeam,selectedSales,selectedSource,selectedCountry,selectedProduct,selectedDealType,allowedProfiles,allowedIds,scoped,periodRows,channelPeriod,activeScoped,commercialScoped,decided,closed,won,assigned,responded,fast,overdue,validPeriod,quotedStages}=renderDashboardInquiryMetrics(rows,profiles);
         const includeImportedOrders=$("#dashboard-data-scope")?.value!=="legacy",historicalCny=includeImportedOrders?historicalOrdersForFilters().filter(x=>x.ordered_at&&inRange(x.ordered_at,start,end)).reduce((sum,x)=>sum+Number(x.amount_wan||0)*10000,0):0,wonCny=sumWonCny(won)+historicalCny,usdCny=fxToCny("USD")||0;
         $("#hero-sales-label").textContent=includeImportedOrders?"销售额（CRM成交＋导入订单）":"团队总销售额";
         $("#kpi-won-cny").textContent=money(wonCny,"CNY"); $("#kpi-won-usd").textContent=usdCny?money(wonCny/usdCny,"USD"):"汇率待更新";
@@ -7491,7 +7520,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         if(!selectedSales)targetDirectory.forEach(p=>{if(!statsProfiles.some(x=>x.id&&x.id===p.id||!x.id&&x.full_name===p.full_name))statsProfiles.push(p)});
         if(!statsProfiles.length&&!selectedSales)directoryProfiles.forEach(p=>statsProfiles.push(p));
         const stats=statsProfiles.map(p=>{
-          const own=periodRows.filter(x=>x.owner_id===p.id&&x.validity==="valid"), ownAssigned=own.filter(x=>x.assigned_at), ownResponded=ownAssigned.filter(x=>x.first_valid_contact_at), ownClosed=own.filter(x=>["won","lost"].includes(x.status));
+          const own=channelPeriod.filter(x=>x.owner_id===p.id&&x.validity==="valid"), ownAssigned=own.filter(x=>x.assigned_at), ownResponded=ownAssigned.filter(x=>x.first_valid_contact_at), ownClosed=own.filter(x=>["won","lost"].includes(x.status));
           const previous=scoped.filter(x=>x.owner_id===p.id&&x.validity==="valid"&&inRange(x.created_at,previousStart,previousEnd)), previousAssigned=previous.filter(x=>x.assigned_at), previousResponded=previousAssigned.filter(x=>x.first_valid_contact_at), previousClosed=previous.filter(x=>["won","lost"].includes(x.status));
           const processing=own.filter(x=>x.first_valid_contact_at).length;
           const response=ownResponded.length?ownResponded.reduce((s,x)=>s+new Date(x.first_valid_contact_at)-new Date(x.assigned_at),0)/ownResponded.length:Number.MAX_SAFE_INTEGER;
@@ -7531,8 +7560,8 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         const channels=["website","organic_search","email","google_ads","meta_ads","linkedin","exhibition","self_developed","referral","other"];
         const channelLabels={website:"官网表单",organic_search:"SEO自然搜索",email:"企业邮箱",google_ads:"Google Ads",meta_ads:"Meta Ads",linkedin:"LinkedIn",exhibition:"展会",self_developed:"销售自主开发",referral:"经销商/客户转介绍",other:"其他"};
         const attributionChannel=x=>x.primary_marketing_touch?.channel||x.primary_source||x.source,attributedCount=periodRows.filter(x=>x.primary_marketing_touch).length;
-        $("#dashboard-channels").innerHTML=`<div class="dashboard-scope-note" style="padding:12px 14px;border-bottom:1px solid var(--line)">主触点覆盖 ${pct(attributedCount,periodRows.length)} · ${periodRows.length-attributedCount} 条尚未补充可核验主触点。仅列有询盘或同期投入的渠道；未录入成本不记为0，ROI不可计算。补齐方案：点击“录入月度成本”，按渠道和月份记录投入并核对成交归因；补齐前可衡量询盘量和已核验有效率。</div><table><thead><tr><th>渠道</th><th>询盘量</th><th>有效率</th><th>销售接受率</th><th>退回培育率</th><th>平均成熟度</th><th>成交额（人民币）</th><th>成本</th><th>ROI</th></tr></thead><tbody>${channels.filter(c=>periodRows.some(x=>attributionChannel(x)===c)||costs.some(x=>x.channel===c&&inRange(x.month,start,end))).map(c=>{const cr=periodRows.filter(x=>attributionChannel(x)===c),cw=sumWonCny(cr.filter(x=>x.status==="won")),costEntries=costs.filter(x=>x.channel===c&&inRange(x.month,start,end)&&[x.amount_cny,x.amount].some(v=>v!==null&&v!==undefined&&String(v).trim()!==""&&Number.isFinite(Number(v))&&Number(v)>=0)),cost=costEntries.reduce((s,x)=>s+(Number(x.amount_cny)||Number(x.amount)||0),0),handled=cr.filter(x=>["accepted","recycled"].includes(x.sales_disposition)),scores=cr.filter(x=>x.qualification_score!==null&&x.qualification_score!==undefined&&String(x.qualification_score).trim()!=="").map(x=>Number(x.qualification_score)).filter(Number.isFinite),avgScore=scores.length?Math.round(scores.reduce((s,v)=>s+v,0)/scores.length):null;return `<tr><td>${channelLabels[c]}</td><td>${cr.length}</td><td>${pct(cr.filter(x=>x.validity==="valid").length,cr.filter(x=>x.validity!=="pending").length)}</td><td>${pct(handled.filter(x=>x.sales_disposition==="accepted").length,handled.length)}</td><td>${pct(handled.filter(x=>x.sales_disposition==="recycled").length,handled.length)}</td><td>${avgScore===null?"—":avgScore+" 分"}</td><td>${money(cw,"CNY")}</td><td>${costEntries.length?money(cost,"CNY"):"成本未录入"}</td><td>${cost>0?(cw/cost).toFixed(2):"不可计算"}</td></tr>`}).join('')}</tbody></table>`;
-        const outcomeRows=periodRows.filter(x=>x.validity==="invalid"||x.status==="lost"),reasonGroups=new Map();
+        $("#dashboard-channels").innerHTML=`<div class="dashboard-scope-note" style="padding:12px 14px;border-bottom:1px solid var(--line)">主触点覆盖 ${pct(attributedCount,periodRows.length)} · ${periodRows.length-attributedCount} 条尚未补充可核验主触点。仅列有询盘或同期投入的渠道；未录入成本不记为0，ROI不可计算。补齐方案：点击“录入月度成本”，按渠道和月份记录投入并核对成交归因；补齐前可衡量询盘量和已核验有效率。</div><table><thead><tr><th>渠道</th><th>询盘量</th><th>来件有效率</th><th>销售接受率</th><th>退回培育率</th><th>平均成熟度</th><th>成交额（人民币）</th><th>成本</th><th>ROI</th></tr></thead><tbody>${channels.filter(c=>channelPeriod.some(x=>attributionChannel(x)===c)||costs.some(x=>x.channel===c&&inRange(x.month,start,end))).map(c=>{const cr=channelPeriod.filter(x=>attributionChannel(x)===c),cw=sumWonCny(cr.filter(x=>x.status==="won")),costEntries=costs.filter(x=>x.channel===c&&inRange(x.month,start,end)&&[x.amount_cny,x.amount].some(v=>v!==null&&v!==undefined&&String(v).trim()!==""&&Number.isFinite(Number(v))&&Number(v)>=0)),cost=costEntries.reduce((s,x)=>s+(Number(x.amount_cny)||Number(x.amount)||0),0),handled=cr.filter(x=>["accepted","recycled"].includes(x.sales_disposition)),scores=cr.filter(x=>x.qualification_score!==null&&x.qualification_score!==undefined&&String(x.qualification_score).trim()!=="").map(x=>Number(x.qualification_score)).filter(Number.isFinite),avgScore=scores.length?Math.round(scores.reduce((s,v)=>s+v,0)/scores.length):null;return `<tr><td>${channelLabels[c]}</td><td>${cr.filter(x=>x.screenedInquiry).length}</td><td>${pct(cr.filter(x=>x.validity==="valid").length,cr.filter(x=>x.validity!=="pending").length)}</td><td>${pct(handled.filter(x=>x.sales_disposition==="accepted").length,handled.length)}</td><td>${pct(handled.filter(x=>x.sales_disposition==="recycled").length,handled.length)}</td><td>${avgScore===null?"—":avgScore+" 分"}</td><td>${money(cw,"CNY")}</td><td>${costEntries.length?money(cost,"CNY"):"成本未录入"}</td><td>${cost>0?(cw/cost).toFixed(2):"不可计算"}</td></tr>`}).join('')}</tbody></table>`;
+        const outcomeRows=channelPeriod.filter(x=>x.validity==="invalid"||x.status==="lost"),reasonGroups=new Map();
         outcomeRows.forEach(x=>{const category=x.status==="lost"?"丢单":"无效",raw=x.status==="lost"?x.lost_reason:x.invalid_reason,parsed=parseOutcomeReason(raw||""),type=parsed.type||"other",key=`${category}:${type}`,group=reasonGroups.get(key)||{category,type,label:outcomeReasonNames[type]||"其他/历史原因",rows:[]};group.rows.push(x);reasonGroups.set(key,group)});
         const reasonEntries=[...reasonGroups.values()].sort((a,b)=>b.rows.length-a.rows.length);
         $("#dashboard-outcome-reasons").innerHTML=reasonEntries.length?`<table><thead><tr><th>类别</th><th>原因</th><th>数量</th><th>占比</th><th>查看</th></tr></thead><tbody>${reasonEntries.map((g,i)=>`<tr><td><span class="tag">${g.category}</span></td><td>${esc(g.label)}</td><td>${g.rows.length} 条</td><td>${pct(g.rows.length,outcomeRows.length)}</td><td><button class="table-action" data-outcome-group="${i}">查看询盘</button></td></tr>`).join("")}</tbody></table>`:`<div class="empty">当前筛选周期暂无无效或丢单记录</div>`;
@@ -7541,7 +7570,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         $("#dashboard-followups").innerHTML=`<div class="mini-metric"><span>到期任务</span><b>${due.length}</b></div><div class="mini-metric"><span>完成率</span><b>${pct(completed.length,due.length)}</b></div><div class="mini-metric"><span>逾期完成</span><b>${late.length}</b></div><div class="mini-metric"><span>仍未完成</span><b>${due.length-completed.length}</b></div>`;
         const activeTargets=targets.filter(t=>new Date(t.period_start)<=end&&new Date(t.period_end)>=start);
         const targetLabels={inquiries:"询盘处理量",response_rate:"首次响应率",won_amount:"成交额",conversion_rate:"成交率"};
-        $("#dashboard-target-progress").innerHTML=activeTargets.length?`<table><thead><tr><th>范围</th><th>对象</th><th>指标</th><th>目标值</th><th>实际值</th><th>完成率</th></tr></thead><tbody>${activeTargets.length?activeTargets.map(t=>{let related=periodRows;if(t.target_scope==="member")related=periodRows.filter(x=>x.owner_id===t.target_key);else if(t.target_scope==="team"){const ids=new Set(profiles.filter(p=>p.team===t.target_key).map(p=>p.id));related=periodRows.filter(x=>ids.has(x.owner_id));}const ra=related.filter(x=>x.assigned_at),rr=ra.filter(x=>x.first_valid_contact_at),rc=related.filter(x=>["won","lost"].includes(x.status));let actual=t.metric==="inquiries"?related.filter(x=>x.first_valid_contact_at).length:t.metric==="response_rate"?(ra.length?rr.filter(x=>new Date(x.first_valid_contact_at)-new Date(x.assigned_at)<=1800000).length/ra.length*100:0):t.metric==="won_amount"?sumWonCny(related.filter(x=>x.status==="won")):(rc.length?rc.filter(x=>x.status==="won").length/rc.length*100:0);const target=Number(t.target_value)||0,ratio=target?actual/target*100:0,object=t.target_scope==="company"?"全公司":t.target_scope==="team"?t.target_key:(profiles.find(p=>p.id===t.target_key)?.full_name||"未知成员");return `<tr><td>${{company:"公司",team:"团队",member:"个人"}[t.target_scope]}</td><td>${esc(object)}</td><td>${targetLabels[t.metric]||t.metric}</td><td>${t.metric==="won_amount"?money(target,"CNY"):target.toFixed(t.metric==="inquiries"?0:1)+(t.metric.includes("rate")?"%":"")}</td><td>${t.metric==="won_amount"?money(actual,"CNY"):actual.toFixed(t.metric==="inquiries"?0:1)+(t.metric.includes("rate")?"%":"")}</td><td><span class="tag">${target>0?ratio.toFixed(1)+"%":"未设目标"}</span></td></tr>`}).join(''):'<tr><td colspan="6">当前周期尚未设置目标</td></tr>'}</tbody></table>`:'<p class="hint" style="padding:14px">当前周期未设置目标，暂不计算完成率。补齐方案：在目标管理中设置负责人、周期、指标及目标值。设置前可看实际询盘处理量、成交额和逾期数，不评价达标率。</p>';
+        $("#dashboard-target-progress").innerHTML=activeTargets.length?`<table><thead><tr><th>范围</th><th>对象</th><th>指标</th><th>目标值</th><th>实际值</th><th>完成率</th></tr></thead><tbody>${activeTargets.length?activeTargets.map(t=>{const population=t.metric==="inquiries"?periodRows:channelPeriod;let related=population;if(t.target_scope==="member")related=population.filter(x=>x.owner_id===t.target_key);else if(t.target_scope==="team"){const ids=new Set(profiles.filter(p=>p.team===t.target_key).map(p=>p.id));related=population.filter(x=>ids.has(x.owner_id));}const ra=related.filter(x=>x.assigned_at),rr=ra.filter(x=>x.first_valid_contact_at),rc=related.filter(x=>["won","lost"].includes(x.status));let actual=t.metric==="inquiries"?related.filter(x=>x.first_valid_contact_at).length:t.metric==="response_rate"?(ra.length?rr.filter(x=>new Date(x.first_valid_contact_at)-new Date(x.assigned_at)<=1800000).length/ra.length*100:0):t.metric==="won_amount"?sumWonCny(related.filter(x=>x.status==="won")):(rc.length?rc.filter(x=>x.status==="won").length/rc.length*100:0);const target=Number(t.target_value)||0,ratio=target?actual/target*100:0,object=t.target_scope==="company"?"全公司":t.target_scope==="team"?t.target_key:(profiles.find(p=>p.id===t.target_key)?.full_name||"未知成员");return `<tr><td>${{company:"公司",team:"团队",member:"个人"}[t.target_scope]}</td><td>${esc(object)}</td><td>${targetLabels[t.metric]||t.metric}</td><td>${t.metric==="won_amount"?money(target,"CNY"):target.toFixed(t.metric==="inquiries"?0:1)+(t.metric.includes("rate")?"%":"")}</td><td>${t.metric==="won_amount"?money(actual,"CNY"):actual.toFixed(t.metric==="inquiries"?0:1)+(t.metric.includes("rate")?"%":"")}</td><td><span class="tag">${target>0?ratio.toFixed(1)+"%":"未设目标"}</span></td></tr>`}).join(''):'<tr><td colspan="6">当前周期尚未设置目标</td></tr>'}</tbody></table>`:'<p class="hint" style="padding:14px">当前周期未设置目标，暂不计算完成率。补齐方案：在目标管理中设置负责人、周期、指标及目标值。设置前可看实际询盘处理量、成交额和逾期数，不评价达标率。</p>';
         bindMetricHelp();
         $$("[data-sales-detail]").forEach(row=>row.addEventListener("click",()=>openSalesDashboardDetail(row.dataset.salesDetail)));
         renderLegacyDashboard();
@@ -7573,8 +7602,8 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         // Owner 2026-10-03: a country named in the question narrows the numbers ("墨西哥这个月有多少询盘").
         const askCountry=!country?[...new Set(rows.map(x=>x.target_country).filter(Boolean).map(displayCountry))].find(d=>d!=="—"&&String(d).split(/\s\/\s/).some(part=>part.trim().length>=2&&q.includes(part.trim().toLowerCase())))||"":"";
         const people=profiles.filter(p=>(!team||p.team===team)&&(!sales||p.id===sales)),ids=new Set(people.map(p=>p.id));
-        const scoped=rows.filter(x=>(sales?x.owner_id===sales:(!x.owner_id||ids.has(x.owner_id)))&&(!source||(x.primary_source||x.source)===source)&&(!country||x.target_country===country)&&(!askCountry||displayInquiryCountry(x)===askCountry)&&(!product||x.product_category===product)&&(!dealType||(x.deal_type||"first_order")===dealType)&&!x.excluded_from_dashboard);
-        const created=scoped.filter(x=>inRange(x.created_at,start,end)),won=scoped.filter(x=>x.status==="won"&&x.won_at&&inRange(x.won_at,start,end)),closed=created.filter(x=>["won","lost"].includes(x.status));
+        const scoped=rows.filter(x=>(sales?x.owner_id===sales:((!team&&!x.owner_id)||ids.has(x.owner_id)))&&(!source||(x.primary_source||x.source)===source)&&(!country||x.target_country===country)&&(!askCountry||displayInquiryCountry(x)===askCountry)&&(!product||x.product_category===product)&&(!dealType||(x.deal_type||"first_order")===dealType)&&!x.excluded_from_dashboard);
+        const created=scoped.filter(x=>x.screenedInquiry&&inRange(x.created_at,start,end)),won=scoped.filter(x=>x.status==="won"&&x.won_at&&inRange(x.won_at,start,end)),closed=created.filter(x=>["won","lost"].includes(x.status));
         const commercial=scoped.filter(x=>x.validity==="valid"),assigned=commercial.filter(x=>x.assigned_at&&inRange(x.assigned_at,start,end)),responded=assigned.filter(x=>x.first_valid_contact_at),fast=responded.filter(x=>new Date(x.first_valid_contact_at)>=new Date(x.assigned_at)&&new Date(x.first_valid_contact_at)-new Date(x.assigned_at)<=1800000),overdue=assigned.filter(x=>!x.first_valid_contact_at&&Date.now()-new Date(x.assigned_at)>1800000);
         const knownWon=x=>x.won_amount!==null&&x.won_amount!==undefined&&x.won_amount!==""&&Number.isFinite(Number(x.won_amount))&&x.won_currency?amountCny(x,true):null;
         const sumKnown=rs=>rs.reduce((sum,x)=>sum+(knownWon(x)??0),0),usd=fxToCny("USD")||0,totalCny=sumKnown(won),amountMissing=won.filter(x=>knownWon(x)===null).length,cohortWon=closed.filter(x=>x.status==="won");
@@ -7582,7 +7611,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         const stages=Object.keys(statusNames).map(key=>({name:statusNames[key],count:commercial.filter(x=>x.status===key).length})).filter(x=>x.count);
         const risky=commercial.filter(x=>!["won","lost"].includes(x.status)&&(x.risk_flag||x.expected_close_date&&new Date(x.expected_close_date)<new Date()||x.next_follow_up_at&&new Date(x.next_follow_up_at)<new Date()));
         const sources=[...new Set(created.map(x=>x.primary_source||x.source))].map(key=>({name:sourceNames[key]||key,count:created.filter(x=>(x.primary_source||x.source)===key).length})).sort((a,b)=>b.count-a.count);
-        const previousCreated=scoped.filter(x=>inRange(x.created_at,previousStart,previousEnd)),previousWon=scoped.filter(x=>x.status==="won"&&x.won_at&&inRange(x.won_at,previousStart,previousEnd)),previousClosed=previousCreated.filter(x=>["won","lost"].includes(x.status)),previousAssigned=commercial.filter(x=>x.assigned_at&&inRange(x.assigned_at,previousStart,previousEnd)),previousFast=previousAssigned.filter(x=>x.first_valid_contact_at&&new Date(x.first_valid_contact_at)>=new Date(x.assigned_at)&&new Date(x.first_valid_contact_at)-new Date(x.assigned_at)<=1800000),previousTotalCny=sumKnown(previousWon);
+        const previousCreated=scoped.filter(x=>x.screenedInquiry&&inRange(x.created_at,previousStart,previousEnd)),previousWon=scoped.filter(x=>x.status==="won"&&x.won_at&&inRange(x.won_at,previousStart,previousEnd)),previousClosed=previousCreated.filter(x=>["won","lost"].includes(x.status)),previousAssigned=commercial.filter(x=>x.assigned_at&&inRange(x.assigned_at,previousStart,previousEnd)),previousFast=previousAssigned.filter(x=>x.first_valid_contact_at&&new Date(x.first_valid_contact_at)>=new Date(x.assigned_at)&&new Date(x.first_valid_contact_at)-new Date(x.assigned_at)<=1800000),previousTotalCny=sumKnown(previousWon);
         const active=commercial.filter(x=>!["won","lost"].includes(x.status));
         return {type,start,end,previousStart,previousEnd,created,active,won,closed,cohortWon,amountMissing,wonDateMissing:scoped.filter(x=>x.status==="won"&&!x.won_at).length,assigned,responded,fast,overdue,totalCny,usd,salesStats,stages,risky,sources,followups,history,previous:{created:previousCreated,won:previousWon,assigned:previousAssigned,fast:previousFast},comparison:{created:previousCreated.length,won:previousWon.length,closed:previousClosed.length,cohortWon:previousClosed.filter(x=>x.status==="won").length,amountMissing:previousWon.filter(x=>knownWon(x)===null).length,assigned:previousAssigned.length,fast:previousFast.length,totalCny:previousTotalCny},scope:[team&&`团队:${team}`,askCountry&&`国家:${askCountry}`,sales&&`成员:${people.find(p=>p.id===sales)?.full_name||namedMember?.full_name}`,source&&`来源:${sourceNames[source]||source}`,country&&`国家:${country}`,product&&`品类:${product}`].filter(Boolean).join("；")||"当前权限内全部数据"};
       }
@@ -7701,14 +7730,14 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         $("#dashboard-modal").classList.add("official-detail-backdrop");
         const root=$("#official-inquiry-detail-root"); root.focus();
         try{
-        const {mountOfficialInquiryDetails}=await import("./assets/official-inquiry-details.mjs?v=20261117-table1");
+        const {mountOfficialInquiryDetails}=await import("./assets/official-inquiry-details.mjs?v=20261228-screen1");
         if(!root.isConnected)return;
         await mountOfficialInquiryDetails(root,{rows,scope,
           loadPage:async ids=>{
-            const result=await supabase.from("inquiries").select("id,inquiry_no,title,contact_name,demand_summary,original_message,created_at,archived_at,merged_into_id,excluded_from_dashboard,companies(name)").in("id",ids);
+            const result=await supabase.from("inquiries").select("id,inquiry_no,title,contact_name,demand_summary,original_message,validity,created_at,archived_at,merged_into_id,excluded_from_dashboard,companies(name)").in("id",ids);
             if(result.error)throw new Error("询盘读取失败，请重试");
             const active=(result.data||[]).filter(row=>!row.archived_at&&!row.merged_into_id&&!row.excluded_from_dashboard);
-            const visible=await officialInquiryRows(active,(name,args)=>supabase.rpc(name,args));
+            const visible=(await dashboardChannelRows(active,(name,args)=>supabase.rpc(name,args))).filter(row=>row.screenedInquiry);
             const receipt=visible.length?await supabase.from("email_intake").select("inquiry_id,received_at").in("inquiry_id",visible.map(row=>row.id)):{data:[],error:null};
             return {rows:visible,receipts:receipt.data||[],receiptError:!!receipt.error};
           },
@@ -8027,7 +8056,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         ]);
         if (error) throw new Error("询盘数据加载失败：" + error.message);
         if (profilesResult.error) throw new Error("成员数据加载失败："+profilesResult.error.message);
-        const rows = await officialInquiryRows(data || [],(name,args)=>supabase.rpc(name,args));
+        const rows = await dashboardChannelRows(data || [],(name,args)=>supabase.rpc(name,args));
         // Optional dashboard fields retain the existing graceful fallback.
         if (dashboardFields) {
           const byId = new Map(dashboardFields.map(x => [x.id, x]));

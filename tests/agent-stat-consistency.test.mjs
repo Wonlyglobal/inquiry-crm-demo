@@ -6,7 +6,7 @@ const html=readFileSync(new URL('../index.html',import.meta.url),'utf8'),code=ht
 const now=Date.parse('2026-10-23T04:00:00Z');class Clock extends Date{constructor(...args){super(...(args.length?args:[now]))}static now(){return now}}
 const names={received:'已接收',quoted:'已报价',won:'成交',lost:'丢单'};
 function local(rows){const state={rows,profiles:[{id:'a',full_name:'A',role:'sales'},{id:'b',full_name:'B',role:'sales'}],history:[],followups:[]};return new Function('Date','dashboardState','$','displayCountry','fxToCny','amountCny','statusNames','sourceNames','inRange','dashboardRange','lastWeekRange','pct','money','fmtDate','dashboardHasSuccessfulLoad',code+';return {context:aiDataContext,answer:aiAnswer,chart:aiChart,metric:aiChartMetric,range:aiRangeFromQuestion};')(Clock,state,()=>({value:''}),x=>x||'—',()=>1,x=>x.won_currency==='CNY'?Number(x.won_amount):null,names,{website:'官网'},(v,a,b)=>Date.parse(v)>=+a&&Date.parse(v)<=+b,()=>{throw Error('unexpected fallback period')},()=>{throw Error('unexpected week')},(n,d)=>d?(n/d*100).toFixed(1)+'%':'—',n=>'¥'+n,x=>x,true)}
-const row=(id,change={})=>({id,owner_id:'a',source:'website',created_at:'2026-10-10T00:00:00Z',validity:'valid',status:'received',...change});
+const row=(id,change={})=>({id,screenedInquiry:true,owner_id:'a',source:'website',created_at:'2026-10-10T00:00:00Z',validity:'valid',status:'received',...change});
 const rows=[...Array.from({length:3},(_,i)=>row('old'+i,{created_at:'2026-08-01T00:00:00Z',status:'won',won_at:'2026-10-15T00:00:00Z',won_amount:100,won_currency:'CNY',risk_flag:true})),row('new-won',{status:'won',won_at:'2026-10-15T00:00:00Z',won_amount:200,won_currency:'CNY'}),row('new-lost',{status:'lost',risk_flag:true}),row('unknown',{owner_id:'b',status:'won',won_at:'2026-10-15T00:00:00Z',won_amount:null}),row('open',{status:'quoted',updated_at:'2026-10-10T00:00:00Z',next_follow_up_at:'2026-10-01T00:00:00Z'}),row('bad-time',{assigned_at:'2026-10-20T00:00:00Z',first_valid_contact_at:'2026-10-19T00:00:00Z'})];
 test('actual CRM text and charts share metrics, cohort conversion and open-only risk',()=>{
  const api=local(rows),c=api.context('本月询盘');assert.equal(c.won.length,5);assert.equal(c.cohortWon.length,2);assert.equal(c.closed.length,3);assert.equal(c.risky.length,1);assert.equal(c.fast.length,0);assert.equal(c.amountMissing,1);assert.equal(c.totalCny,500);
@@ -56,4 +56,9 @@ test('CRM explicit month uses Beijing calendar bounds and rejects a rolling aggr
  const reply=crmStatisticReply(question,{...rolling,period:intent.period});
  assert.ok(reply.answer.includes(year+'-'+String(month+1).padStart(2,'0')+'-01'));
  assert.ok(reply.actions[0].chart.title.includes(intent.period.label));
+});
+
+test('local inquiry totals require explicit screening and include pending validity',()=>{
+ const c=local([row('pending',{validity:'pending',owner_id:null}),row('auto',{screenedInquiry:false}),row('missing',{screenedInquiry:undefined})]).context('本月询盘');
+ assert.deepEqual(c.created.map(r=>r.id),['pending']);
 });

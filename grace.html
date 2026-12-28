@@ -6660,7 +6660,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         page.innerHTML='<p class="hint" role="status">正在加载竞品库…</p>';
         page.scrollIntoView({block:"start"});
         try{
-          const {mountCompetitors}=await import("./assets/competitor-library.mjs?v=20261228-1");
+          const {mountCompetitors}=await import("./assets/competitor-library.mjs?v=20261228-2");
           if(!signal.aborted)await mountCompetitors(page,supabase,signal);
         }catch(error){
           if(signal.aborted)return;

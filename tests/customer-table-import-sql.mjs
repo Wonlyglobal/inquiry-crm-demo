@@ -497,6 +497,7 @@ console.log('Fresh 27-column export and re-import of all five additional fields 
 
 {
  await db.exec(migration('20261217150000_customer_signing_terms'));
+ await db.exec(migration('20261228103000_review_workflows'));
  const terms=['3个月','6个月','9个月','1年','2年'];
  const samples=terms.map((signing_term,i)=>({...row('Term '+i),row_number:i+2,email:'',project_status:'分包中标',signing_term}));
  const testRow=items=>JSON.stringify(items);
@@ -523,6 +524,7 @@ console.log('Fresh 27-column export and re-import of all five additional fields 
  assert.equal(conflict.bucket,'conflict');
  assert.deepEqual(conflict.changes,{});
  const p=await supplement([addition]);
+ assert.equal(p.rows[0].before,undefined);
  assert.equal(p.rows[0].changes.signing_term,'9个月',JSON.stringify(p.rows[0]));
  await assert.rejects(supplement([{...addition,signing_term:'1年'}],p.plan_hash));
  const result=await supplement([addition],p.plan_hash);
@@ -649,5 +651,82 @@ console.log('Fresh 27-column export and re-import of all five additional fields 
  assert.deepEqual(await read(imported.id),corrected);
  assert.equal((await db.query('select * from private.estimate_correction_permits')).rows.length,0);
  console.log('Estimate correction permissions, evidence, stale writes, isolated delta and audit rollback passed');
+}
+{
+ await writer(1);
+ const before=await peek({...fill,signing_term:'2年'});
+ assert.equal(before.before.signing_term,'9个月');
+ assert.ok(!('email' in before.before)&&!('contact' in before.before));
+ assert.equal((await peek({...fill,title:'incorrect'})).before,undefined);
+ await db.exec(`alter table public.inquiries add column if not exists quoted_at timestamptz;
+ alter table public.follow_ups add column if not exists source text;
+ create table public.quotation_versions(inquiry_id uuid);
+ create table public.email_messages(inquiry_id uuid);
+ create table public.mail_outbox(inquiry_id uuid,sender_user_id uuid,delivery_mode text,status text);
+ create table public.mailbox_connections(user_id uuid,status text);
+ create table public.email_reply_reminders(owner_id uuid,status text);
+ create table private.sales_leads(sales_id uuid,inquiry_id uuid);
+ create table auth.sessions(user_id uuid);
+ create table auth.users(id uuid,banned_until timestamptz);
+ alter table public.inquiries add column if not exists public_pool_entered_at timestamptz,add column if not exists retained_until timestamptz;
+ create table public.inquiry_assignment_history(inquiry_id uuid,previous_owner_id uuid,new_owner_id uuid,assigned_by uuid,reason text,stage_at_assignment text,is_reassignment boolean,assigned_at timestamptz);
+ create table public.notifications(recipient_id uuid,inquiry_id uuid,type text,title text,body text);
+ create table public.email_intake(id uuid,inquiry_id uuid);
+ create table public.integration_events(inquiry_id uuid,email_intake_id uuid,event_type text,recipient_profile_id uuid,payload jsonb);
+ create function private.assert_crm_manager_inquiry(uuid) returns void language plpgsql as $$begin
+  if private.current_crm_role() is distinct from 'owner' then raise exception 'owner only';end if;
+ end$$;`);
+ // The fixture stores status as text. Use matching casts for the original assignment service.
+ await db.exec(migration('20260921200000_unified_manager_scope')
+  .match(/CREATE OR REPLACE FUNCTION public\.assign_inquiry_to_sales\([\s\S]*?\$function\$;/)[0]
+  .replaceAll('::public.inquiry_status','::text'));
+ const fixture=(await db.query(`select b.id batch,i.id,i.updated_at,b.actor_id from private.customer_table_import_batches b
+  cross join lateral jsonb_array_elements(b.result_rows) x join public.inquiries i on i.id::text=x->>'inquiry_id'
+  where i.inquiry_no=$1 and x->>'status'='created' limit 1`,[ref.no])).rows[0];
+ const impact=async()=> (await db.query('select public.review_import_impact($1) r',[fixture.batch])).rows[0].r;
+ const review=async()=> (await db.query('select public.review_disabled_member($1) r',[target])).rows[0].r;
+ await assert.rejects(review());
+ await db.query("update public.profiles set active=false where id=$1",[target]);
+ await db.query('insert into auth.sessions values($1)',[target]);
+ await db.query("insert into public.mail_outbox values(null,$1,'scheduled','pending')",[target]);
+ await db.query("insert into public.email_reply_reminders values($1,'open')",[target]);
+ await db.query('insert into public.quotation_versions values($1)',[fixture.id]);
+ await db.query('select set_config($1,$2,false)',['test.uid',fixture.actor_id]);
+ await db.query('update private.customer_table_import_grants set active=true,can_archive_imported=true where profile_id=$1',[fixture.actor_id]);
+ const reviewed=await impact();
+ assert.equal(reviewed.find(r=>r.number===ref.no)?.state,'quote');
+ assert.equal((await db.query("select count(*)::int n from public.audit_logs where action='import_impact_checked' and entity_type='customer_import'")).rows[0].n,1);
+ await writer(3);await assert.rejects(impact());await assert.rejects(review());
+ await writer(1);
+ const next='eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
+ await db.query("insert into public.profiles(id,role) values($1,'sales')",[next]);
+ const info=await review();
+ assert.equal(info.sessions,true);assert.equal(info.scheduled,1);assert.equal(info.pending,1);
+ assert.ok(!JSON.stringify(info).includes('example.test'));
+ const task=info.items.find(x=>x.id===fixture.id);
+ assert.ok(task);
+ const move=stamp=>db.query('select public.confirm_member_handover($1,$2,$3,$4,$5) id',[target,fixture.id,stamp,next,'synthetic handover']);
+ await assert.rejects(move('2022-01-01'),/归属/);
+ await actor(1);await assert.rejects(review());await assert.rejects(move(task.version));
+ await writer(1);
+
+ if(!task.ready)await assert.rejects(move(task.version));
+
+ await db.exec("select set_config('app.inquiry_workflow_rpc','on',false)");
+ await db.query("update public.inquiries set validity='valid',updated_at=now() where id=$1",[task.id]);
+ const refreshed=(await review()).items.find(x=>x.id===fixture.id);
+ await db.exec(`create function private.test_failed_handover() returns trigger language plpgsql as $$begin
+  if new.action='disabled_member_handover' then raise exception 'handover audit failure';end if;return new;end$$;
+ create trigger fail_handover before insert on public.audit_logs for each row execute function private.test_failed_handover();`);
+ await assert.rejects(move(refreshed.version),/handover audit failure/);
+ assert.equal((await db.query('select count(*)::int n from public.inquiry_assignment_history')).rows[0].n,0);
+ await db.exec('drop trigger fail_handover on public.audit_logs');
+ assert.equal((await move(refreshed.version)).rows[0].id,task.id);
+ assert.deepEqual((await db.query('select previous_owner_id,new_owner_id from public.inquiry_assignment_history')).rows,[{previous_owner_id:target,new_owner_id:next}]);
+ assert.deepEqual((await db.query('select event_type from public.integration_events')).rows,[{event_type:'notify_sales_assignment'}]);
+ await assert.rejects(move(refreshed.version),/归属/);
+ assert.ok(!(await review()).items.some(x=>x.id===fixture.id));
+ assert.equal((await db.query("select count(*)::int n from audit_logs where action='disabled_member_handover'")).rows[0].n,1);
+ console.log('Owner field comparison, batch protection, disabled member review, stale transfers and assignment audit passed');
 }
 await db.close();

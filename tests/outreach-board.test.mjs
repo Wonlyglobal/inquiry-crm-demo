@@ -60,3 +60,11 @@ test('mail coverage is distinct from sent counts and login state',()=>{
  const rows=aggregate({...data,people:[...data.people,{uid:'z',label:'Z',has_mail:false}]}).rows;
  assert.equal(rows[2].sent,0);assert.equal(rows.length,3);
 });
+
+test('unknown coverage never renders as zero in either sheet',()=>{
+ const lib={};vm.runInNewContext(readFileSync('assets/vendor/xlsx-0.20.3.full.min.js','utf8'),lib);
+ const book=exportBook(lib.XLSX,{...data,people:[{uid:'unlinked',label:'No Mail',has_mail:false}]});
+ assert.equal(book.Sheets['业务员汇总'].B2.v,'—');
+ assert.equal(book.Sheets['邮箱接入'].D2.v,'—');
+ assert.equal(book.Sheets['业务员汇总'].T2.v,'未绑定个人邮箱');
+});

@@ -1,3 +1,4 @@
+import {choosePages,datedFacts,cleanQuote,depthSummary} from './depth.mjs';
 // Public company evidence only. No mail text, contacts, pricing or model calls.
 export const VERSION='partial-research-v1';
 export const text=(v,n=1200)=>String(v||'').replace(/\s+/g,' ').trim().slice(0,n);
@@ -41,7 +42,7 @@ function pageEvidence(page,now){
  const html=page.html.replace(/<script\b[\s\S]*?(?:<\/script>|$)/gi,' ').replace(/<style\b[\s\S]*?<\/style>/gi,' ').replace(/<!--[^]*?-->/g,' ').replace(/<(?:noscript|template)\b[\s\S]*?<\/(?:noscript|template)>/gi,' '),title=plain(/<title[^>]*>([\s\S]*?)<\/title>/i.exec(html)?.[1],200);
  const description=plain(/<meta[^>]+(?:name|property)=["'](?:description|og:description)["'][^>]+content=["']([^"']+)/i.exec(html)?.[1]||/<meta[^>]+content=["']([^"']+)["'][^>]+(?:name|property)=["'](?:description|og:description)/i.exec(html)?.[1],900);
  const paragraphs=[...html.matchAll(/<(?:p|h[1-3])\b[^>]*>([\s\S]*?)<\/(?:p|h[1-3])>/gi)].map(x=>plain(x[1],700)).filter(x=>x.length>=25&&!/@|cookie|privacy policy|all rights reserved|__proto__|=>|\b(?:let|const|var)\s+\w+\s*=/i.test(x));
- return {source_url:page.url,title,description,quotes:[...new Set([description,...paragraphs].filter(x=>x.length>=25))].slice(0,5),accessed_at:now,event_date:null};
+ return {source_url:page.url,title,description,quotes:[...new Set([description,...paragraphs].filter(cleanQuote))].slice(0,36),accessed_at:now,event_date:null};
 }
 // Rank only actual retrieved company pages; selection is a working hypothesis, never identity verification.
 export function preferredCandidate(company,pages=[],candidates=[]){
@@ -57,21 +58,28 @@ export function preferredCandidate(company,pages=[],candidates=[]){
  ranked.sort((a,b)=>b.score-a.score||a.url.localeCompare(b.url));
  if(!ranked.length)return null;const {score,...selected}=ranked[0];return selected;
 }
+function sameSite(url,domain){
+ try{return publicUrl(url).hostname.replace(/^www\./,'')===publicUrl(domain).hostname.replace(/^www\./,'')}catch{return false}
+}
 export function reportFromPages({company,pages=[],checks=[],candidates=[],now=new Date().toISOString(),domainMatched=false}){
- const selected=preferredCandidate(company,pages,candidates);
+ const selected=domainMatched?null:preferredCandidate(company,pages,candidates);
  const selectedHost=selected?new URL(selected.url).hostname:'';
  const activePages=domainMatched?pages:pages.filter(p=>{try{return new URL(p.url).hostname===selectedHost}catch{return false}});
  const facts=[];
- for(const p of activePages){const ev=pageEvidence(p,now);const strict=matchesCompany(company.name,ev.title+' '+ev.description+' '+plain(p.html,30000));if(!strict&&!relatedCompany(company.name,ev.title+' '+ev.description+' '+plain(p.html,30000)))continue;const verifiedSite=domainMatched&&strict;
+ for(const p of activePages){const ev=pageEvidence(p,now);const strict=matchesCompany(company.name,ev.title+' '+ev.description+' '+plain(p.html,30000));if(!strict&&!relatedCompany(company.name,ev.title+' '+ev.description+' '+plain(p.html,30000)))continue;const verifiedSite=domainMatched&&strict&&sameSite(p.url,company.domain);
+  const disclosures=datedFacts(p.html,ev.quotes,now);
   const businessQuote=ev.quotes.find(quote=>/manufacturer|distributor|retailer|contractor|fabricante|fabricaci[oó]n|distribuidor|contratista general|empresa constructora/i.test(quote));
-  for(const quote of [...new Set([businessQuote,...ev.quotes].filter(Boolean))].slice(0,2))facts.push({field:'profile',fact:quote,source_url:ev.source_url,accessed_at:now,date:now.slice(0,10),event_date:null,verification:verifiedSite?'official_self_report':'public_candidate',subject:company.name,relation:verifiedSite?'registered_domain_name_match':'candidate_relation_unverified'});
+  for(const quote of [...new Set([businessQuote,...ev.quotes].filter(q=>q&&!disclosures.some(d=>d.fact===q)))].slice(0,2))facts.push({field:'profile',fact:quote,source_url:ev.source_url,accessed_at:now,event_date:null,verification:verifiedSite?'official_self_report':'public_candidate',subject:company.name,relation:verifiedSite?'registered_domain_name_match':'candidate_relation_unverified'});
+  for(const entry of disclosures)facts.push({field:'profile',...entry,source_url:p.url,accessed_at:now,event_date:null,
+   verification:verifiedSite?'official_self_report':'public_candidate',subject:company.name,
+   relation:verifiedSite?'registered_domain_name_match':'candidate_relation_unverified'});
   // Accept only structured employee disclosure, not order quantities or an inferred count.
   for(const match of p.html.matchAll(/<script[^>]+type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi))try{
    const queue=[JSON.parse(match[1])];while(queue.length){const item=queue.shift();if(!item||typeof item!=='object')continue;if(Array.isArray(item)){queue.push(...item);continue}
     if(/Organization|Corporation|LocalBusiness/.test(String(item['@type']))&&matchesCompany(company.name,item.name||'')){
      const n=item.numberOfEmployees,value=typeof n==='number'?n:n?.value,min=n?.minValue,max=n?.maxValue;
-     if(Number.isInteger(value)&&value>0&&value<10000000)facts.push({field:'employee_count',fact:`${verifiedSite?'官网':'候选公开页面'}结构化数据披露员工人数：${value}`,value,subject:item.name,source_url:p.url,accessed_at:now,date:now.slice(0,10),event_date:null,verification:verifiedSite?'official_self_report':'public_candidate',relation:verifiedSite?'registered_domain_name_match':'candidate_relation_unverified'});
-     else if(Number.isInteger(min)&&Number.isInteger(max)&&min>0&&max>=min)facts.push({field:'employee_range',fact:`${verifiedSite?'官网':'候选公开页面'}结构化数据披露员工人数区间：${min}–${max}`,min,max,subject:item.name,source_url:p.url,accessed_at:now,date:now.slice(0,10),event_date:null,verification:verifiedSite?'official_self_report':'public_candidate',relation:verifiedSite?'registered_domain_name_match':'candidate_relation_unverified'});
+     if(Number.isInteger(value)&&value>0&&value<10000000)facts.push({field:'employee_count',fact:`${verifiedSite?'官网':'候选公开页面'}结构化数据披露员工人数：${value}`,value,subject:item.name,source_url:p.url,accessed_at:now,event_date:null,verification:verifiedSite?'official_self_report':'public_candidate',relation:verifiedSite?'registered_domain_name_match':'candidate_relation_unverified'});
+     else if(Number.isInteger(min)&&Number.isInteger(max)&&min>0&&max>=min)facts.push({field:'employee_range',fact:`${verifiedSite?'官网':'候选公开页面'}结构化数据披露员工人数区间：${min}–${max}`,min,max,subject:item.name,source_url:p.url,accessed_at:now,event_date:null,verification:verifiedSite?'official_self_report':'public_candidate',relation:verifiedSite?'registered_domain_name_match':'candidate_relation_unverified'});
     }queue.push(...Object.values(item).filter(x=>x&&typeof x==='object'));
    }
   }catch{}
@@ -84,8 +92,26 @@ export function reportFromPages({company,pages=[],checks=[],candidates=[],now=ne
   const types=[[/\b(?:manufacturer|manufacturing company|manufacture and supply|manufactures|fabricante|fabricaci[oó]n)\b/i,'制造商'],[/\b(?:distributor|distribution company|distribuidor|distribuci[oó]n)\b/i,'分销商'],[/\b(?:retailer|retail store)\b/i,'零售商'],[/\b(?:contractor|contracting company|contratista general|empresa constructora)\b/i,'承包商']].filter(([re])=>re.test(f.fact)).map(([,label])=>label);
   if(types.length&&!facts.some(x=>x.field==='company_type'))facts.push({...f,field:'company_type',value:types.join('、')+(f.verification==='official_self_report'?'（官网披露）':'（候选资料）'),fact:'业务模式披露：'+types.join('、')+'。原文：'+f.fact.slice(0,450)});
  }
- for(const f of facts){if(f.field==='profile'){const words=f.fact.split(/\s+/);f.fact=words.length>1?words.slice(0,10).join(' '):f.fact.slice(0,20)}else if(['products','company_type'].includes(f.field))f.fact=f.fact.split('。原文：')[0]+'。'}
- const unique=[...new Map(facts.map(f=>[JSON.stringify([f.field,f.fact,f.source_url]),f])).values()].sort((a,b)=>Number(b.field!=='profile')-Number(a.field!=='profile')).slice(0,12),official=unique.filter(f=>f.verification==='official_self_report');
+ for(const f of facts){
+  if(f.field==='profile'&&f.fact.length>280)f.fact=f.fact.slice(0,279)+'…';
+  if(['products','company_type'].includes(f.field)){
+   delete f.topic;
+   f.fact=f.fact.split('。原文：')[0]+'。';
+  }
+ }
+ // Preserve a spread of topics within the existing 12-fact persistence contract.
+ const ordered=facts.filter(f=>f.fact.length>=10).sort((a,b)=>
+  Number(b.verification==='official_self_report')-Number(a.verification==='official_self_report')||
+  Number(b.field!=='profile')-Number(a.field!=='profile')||
+  (b.publication_date||'').localeCompare(a.publication_date||''));
+ const typesSeen=new Set(),texts=new Set(),first=[],rest=[];
+ for(const f of ordered){
+  if(texts.has(f.fact))continue;
+  texts.add(f.fact);
+  const key=f.topic||f.field;
+  (typesSeen.has(key)?rest:first).push(f);typesSeen.add(key);
+ }
+ const unique=[...first,...rest].slice(0,12),official=unique.filter(f=>f.verification==='official_self_report');
  const gaps=[];if(!official.length)gaps.push({field:'identity',reason:'尚未对应到可核对的公司官网；候选资料单独保留',next_action:'核对完整公司名称、官网或登记号，再确认候选归属'});
  if(!official.some(f=>/^employee/.test(f.field)))gaps.push({field:'employees',reason:pages.length?'已读取的页面未取得可分档人数披露':'公开页面读取未完成',next_action:'补查公司年报或官方企业主页；仍未披露时向客户确认人数区间'});
  gaps.push({field:'registration',reason:'尚未完成独立工商登记核验',next_action:'用完整法定名及国家查询当地官方登记机构'});
@@ -100,10 +126,17 @@ export function publicSearchName(name){
 export async function collectResearch(company,{fetcher=fetch,resolve,now=new Date().toISOString(),allowSearch=true,discover}={}){
  const pages=[],checks=[],candidates=[];let domainMatched=false;
  if(company.domain)try{
-  const p=await fetchHtml(company.domain,{fetcher,resolve});pages.push(p);domainMatched=matchesCompany(company.name,pageEvidence(p,now).title+' '+plain(p.html,30000));checks.push({url:p.url,status:domainMatched?'checked_found':'identity_conflict'});
-  if(domainMatched){const links=[...p.html.matchAll(/<a[^>]+href=["']([^"'#]+)["']/gi)].map(m=>{try{return publicUrl(new URL(m[1],p.url).href)}catch{return null}}).filter(u=>u&&u.hostname===new URL(p.url).hostname&&/about|company|contact|product|project|service|empresa|nosotros/i.test(u.pathname));
-   const selected=[...new Set(links.map(u=>u.href))].filter(u=>u!==p.url).slice(0,3);
-   const supporting=await Promise.all(selected.map(async u=>{try{const x=await fetchHtml(u,{fetcher,resolve});checks.push({url:x.url,status:'checked_found'});return x}catch{checks.push({url:u,status:'access_failed'});return null}}));pages.push(...supporting.filter(Boolean));
+  const p=await fetchHtml(company.domain,{fetcher,resolve});pages.push(p);domainMatched=sameSite(p.url,company.domain)&&matchesCompany(company.name,pageEvidence(p,now).title+' '+plain(p.html,30000));checks.push({url:p.url,status:domainMatched?'checked_found':'identity_conflict'});
+  if(domainMatched){
+   const links=[...p.html.matchAll(/<a[^>]+href=["']([^"'#]+)["']/gi)].slice(0,300).map(m=>{try{return publicUrl(new URL(m[1],p.url).href)}catch{return null}});
+   const selected=choosePages(links,p.url);
+   const supporting=await Promise.all(selected.map(async u=>{
+    try{
+     const x=await fetchHtml(u,{fetcher,resolve});
+     if(!sameSite(x.url,company.domain)){checks.push({url:u,status:'identity_conflict'});return null}
+     checks.push({url:x.url,status:'checked_found'});return x;
+    }catch{checks.push({url:u,status:'access_failed'});return null}
+   }));pages.push(...supporting.filter(Boolean));
   }
  }catch(e){checks.push({url:String(company.domain),status:'access_failed',reason:String(e.message||'page_unavailable').slice(0,100)})}
  if(!domainMatched&&allowSearch&&publicSearchName(company.name)){
@@ -128,8 +161,8 @@ export async function collectResearch(company,{fetcher=fetch,resolve,now=new Dat
 }
 export function summaryText(report){
  const official=report.facts.filter(f=>f.verification==='official_self_report'),candidate=report.facts.filter(f=>f.verification==='public_candidate'),selected=report.candidates?.find(c=>c.selected),usable=official.length?official:candidate;
- const products=usable.find(f=>f.field==='products'),kind=usable.find(f=>f.field==='company_type'),employees=usable.find(f=>/^employee/.test(f.field));
- return [selected?`优先研究对象（候选）：${selected.title}；${selected.selection_basis.join('；')}。`:'',official.length?`官网披露（未作独立工商核验）：${official[0].fact}`:candidate.length?`候选公司公开资料（与客户关联待确认）：${candidate[0].fact}`:'本次未取得可采用的公开公司画像。',kind?`业务类型：${kind.value}`:'',products?products.fact:'',employees?employees.fact:'规模：人数未披露，暂不估算；可先按已查业务类型与品类判断跟进方向。',products?'合作方向（推测）：围绕上述品类询问供应合作、规格与采购计划；不代表客户已确认采购。':'合作方向：先核实客户询盘的产品、用途和采购计划。',`已保存${official.length}条官网披露、${candidate.length}条候选资料；独立核验${report.independently_verified_facts.length}条。`].filter(Boolean).join('\n');
+ const profile=usable.find(f=>f.field==='profile'),products=usable.find(f=>f.field==='products'),kind=usable.find(f=>f.field==='company_type'),employees=usable.find(f=>/^employee/.test(f.field));
+ return [selected?`优先研究对象（候选）：${selected.title}；${selected.selection_basis.join('；')}。`:'',official.length?`官网披露（未作独立工商核验）：${(profile||official[0]).fact}`:candidate.length?`候选公司公开资料（与客户关联待确认）：${(profile||candidate[0]).fact}`:'本次未取得可采用的公开公司画像。',kind?`业务类型：${kind.value}`:'',products?products.fact:'',employees?employees.fact:'规模方面，本次未取得可核实的员工人数。',products&&!official.length?'合作方向（推测）须在主体确认后另行评估。':products?'合作方向（推测）：围绕上述品类询问供应合作、规格与采购计划；不代表客户已确认采购。':'合作方向：先核实客户询盘的产品、用途和采购计划。',depthSummary(report),`已保存${official.length}条官网披露、${candidate.length}条候选资料；独立核验${report.independently_verified_facts.length}条。`].filter(Boolean).join('\n');
 }
 
 export function privateClaimKind(inquiry){return ['email','website'].includes(inquiry.source)&&!/业务员导入|批量导入|Excel导入|登记记录/i.test(String(inquiry.original_message||''))?'customer_claim':'crm_record_unverified'}

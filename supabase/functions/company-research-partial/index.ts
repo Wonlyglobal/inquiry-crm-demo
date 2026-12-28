@@ -1,3 +1,4 @@
+import {prepareRefresh} from './depth.mjs';
 import {createClient} from 'npm:@supabase/supabase-js@2.57.4';
 import {withReadOnlyGuard} from '../_shared/read-only.ts';
 import {collectResearch,summaryText,privateClaimKind,companyResearchTarget,companyWebsiteCandidate} from './research.mjs';
@@ -41,11 +42,11 @@ Deno.serve(withReadOnlyGuard(async(req:Request)=>{
   report.company_registered={name:company.name,country:company.country||'',domain:company.domain||''};
   if(websiteCandidate)report.candidates.unshift({url:'https://'+websiteCandidate.domain+'/',title:'已提供的候选官网',verification:'search_lead_unverified',source:websiteCandidate.source});
   if(fromClaim||websiteCandidate){report.status='company_match_required';report.facts=report.facts.map((f:any)=>({...f,verification:'public_candidate',relation:'candidate_relation_unverified'}));}
-  report.summary=summaryText(report);
+  prepareRefresh(company,report,summaryText(report));
   const saved=await client.rpc('save_partial_company_research',{target_company:company.id,expected_updated_at:company.updated_at,report,request_id:requestId});
   if(saved.error)throw Error('report_save_failed:'+saved.error.message);
   const check=await client.from('companies').select('id,research_sales_brief,main_business,ai_summary,updated_at').eq('id',company.id).single();
-  if(check.error||check.data?.research_sales_brief?.public_research?.request_id!==requestId)throw Error('report_readback_unconfirmed');
+  if(check.error||check.data?.research_sales_brief?.public_research?.request_id!==requestId||check.data?.research_sales_brief?.public_research?.summary!==report.summary)throw Error('report_readback_unconfirmed');
   return new Response(JSON.stringify({saved:true,readback_verified:true,company_id:company.id,request_id:requestId,claims_saved:claimsSaved,report:check.data.research_sales_brief.public_research,company:check.data}),{headers:cors});
  }catch(e){const message=e instanceof Error?e.message:'research_failed';return new Response(JSON.stringify({error:message}),{status:400,headers:cors})}
 }));

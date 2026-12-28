@@ -1,0 +1,35 @@
+.outreach-board :is([data-panel],[data-retry])[hidden]{display:none}
+.outreach-board :is(.sc-kpis,.sc-progress){display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:16px 0}
+.outreach-board .sc-progress{grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
+.outreach-board .sc-progress progress{appearance:none;width:100%;height:7px;display:block;margin:7px 0;background:#ededed;border:0;border-radius:6px;overflow:hidden}
+.sc-progress progress::-webkit-progress-bar{background:#ededed}
+.sc-progress progress::-webkit-progress-value{background:#191919;border-radius:6px}
+.sc-progress progress::-moz-progress-bar{background:#191919}
+.outreach-board .sc-kpis>*{padding:14px;background:#f6f6f6;border-radius:12px;font-size:14px;text-align:left;font-variant-numeric:tabular-nums}
+.outreach-board .sc-kpis strong{display:block;font-weight:700;font-size:25px;line-height:1.4;margin-top:3px;color:inherit}
+.outreach-board .sc-actions{display:flex;align-items:center;flex-wrap:wrap;gap:8px;max-width:100%}
+.outreach-board .sc-actions select{width:auto}
+.outreach-board .sc-delivery{border-left:3px solid #191919;padding:10px 12px;background:#f7f7f7;font-size:14px;line-height:1.7}
+.outreach-board [data-report] tbody tr:first-child>*{background:#ededed;font-weight:700}
+.outreach-board [data-report] th:first-child{white-space:normal;min-width:105px;max-width:155px;overflow-wrap:anywhere}
+#operations-review-page [data-panel]{margin-top:16px}
+#operations-review-page [data-counts]{grid-template-columns:repeat(5,minmax(0,1fr))}
+#operations-review-page [data-state]{background:white;color:#252525;border-color:#c7c7c7}
+#operations-review-page [data-state]:hover{background:#eee}
+#operations-review-page [data-state][aria-pressed=true]{background:#171717;color:#fff;border-color:#171717}
+#operations-review-page .ops-item{padding:19px 0;border-top:1px solid #ddd;display:grid;grid-template-columns:minmax(0,1fr) minmax(230px,38%);align-items:center;gap:12px}
+#operations-review-page [data-list]{margin-top:16px}
+#operations-review-page .ops-item .sc-actions:last-child{justify-content:flex-end}
+#operations-review-page .ops-item button{font-size:13px;padding:8px 11px}
+#operations-review-page .ops-item p{margin:4px 0 0}
+#operations-review-page .ops-item b{font-size:14px}
+#operations-review-page .ops-tag{padding:2px 8px;font-size:12px;border-radius:8px;background:#eee;color:#242424}
+#operations-review-page .ops-item small{display:block;margin-top:6px}
+#operations-review-page [data-pages]{justify-content:center}
+@container(max-width:760px){
+ .outreach-board .sc-kpis,#operations-review-page [data-counts]{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #operations-review-page [data-state=""]{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between}
+ .outreach-board .sc-progress,#operations-review-page .ops-item{grid-template-columns:1fr;gap:10px}
+ #operations-review-page .ops-item .sc-actions:last-child{justify-content:flex-start}
+ .outreach-board [data-conversion] .sc-actions,.outreach-board [data-conversion] :is(select,button){width:100%}
+}

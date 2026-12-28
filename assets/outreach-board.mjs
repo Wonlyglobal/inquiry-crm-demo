@@ -1,8 +1,9 @@
+import {mountConversion,showLetterResult} from './outreach-conversion.mjs?v=20261228-2';
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const date=d=>new Date(+d+28800000).toISOString().slice(0,10);
 const time=d=>d?new Date(Date.parse(d)+28800000).toISOString().slice(0,16).replace('T',' '):'—';
 const guidance='建议在 CRM 选择已绑定的阿里邮箱，开启互动追踪后即时或定时发送。直接在阿里邮箱发送可同步已发件，通常没有打开和点击数据。';
-const scope='按北京时间统计已同步的个人邮箱外发。零发送仅代表范围内没有已识别记录。优先采用邮件分类和开发信发送记录，未分类时按产品与推介用语识别，可能有漏判或误判。';
+const scope='按北京时间统计已同步的个人邮箱外发。无可核实记录用横线表示，不认定为零发送。仅连主邮箱可能遗漏 Sales 发信。优先采用邮件分类和开发信发送记录，未分类时按产品与推介用语识别，可能有漏判或误判。';
 const keys=['sales_sent','sent','instant','scheduled','synced','inferred','tracked','opened','opens','linked','clicked','clicks'];
 const sum=rows=>Object.fromEntries(keys.map(k=>[k,rows.reduce((n,r)=>n+(r[k]??0),0)]));
 export function aggregate(data,who=null){
@@ -15,7 +16,16 @@ export function aggregate(data,who=null){
 const number=(n,den)=>den?n:'—';
 const ratio=(n,d)=>d?(100*n/d).toFixed(1)+'%':'—';
 const headers=['业务员','开发信','CRM 即时','CRM 定时','CRM 追踪¹','仅邮箱同步','内容识别','可追踪打开','打开封数','打开次数','打开率','有追踪链接','点击封数','点击次数','点击率','Sales 发信'];
-const values=r=>[r.label,r.sent,r.instant,r.scheduled,r.sent-r.instant-r.scheduled-r.synced,r.synced,r.inferred,r.tracked,number(r.opened,r.tracked),number(r.opens,r.tracked),ratio(r.opened,r.tracked),r.linked,number(r.clicked,r.linked),number(r.clicks,r.linked),ratio(r.clicked,r.linked),r.sales_sent??0];
+function statusFor(row,end){
+ if(row.inactive)return '已停用 · 仅历史汇总';
+ if(!row.sales_sync||!row.sales_connected)return connection(row);
+ if(date(Date.parse(row.sales_sync))<end)return 'Sales 同步未到结束日';
+ return '已同步至结束日所在日期，完整性未核实';
+}
+function values(r){
+ if(!r.sent)return [r.label,...Array(headers.length-1).fill('—')];
+ return [r.label,r.sent,r.instant,r.scheduled,r.sent-r.instant-r.scheduled-r.synced,r.synced,r.inferred,r.tracked,number(r.opened,r.tracked),number(r.opens,r.tracked),ratio(r.opened,r.tracked),r.linked,number(r.clicked,r.linked),number(r.clicks,r.linked),ratio(r.clicked,r.linked),r.sales_sent??0];
+}
 const foot='¹ CRM 追踪指有追踪记录但未识别发送方式的邮件。打开率按可追踪打开的封数计算，点击率按含追踪链接的封数计算。横线表示无可用数据。自动预览可能触发打开。';
 export function exportBook(lib,data){
  const {rows,total,daily}=aggregate(data,data.meta.person);
@@ -26,10 +36,10 @@ export function exportBook(lib,data){
   if(table.length>1)sh['!autofilter']={ref:lib.utils.encode_range({r:0,c:0},{r:table.length-1,c:widths.length-1})};
   lib.utils.book_append_sheet(book,sh,name);
  };
- sheet('业务员汇总',[[...headers,'邮箱连接状态','Sales 最近同步','所有邮箱最近同步'],...rows.map(r=>[...values(r),connection(r),time(r.sales_sync),time(r.sync_at)])],[19,...Array(15).fill(16),24,24,24]);
+ sheet('业务员汇总',[[...headers,'邮箱连接状态','Sales 最近同步','所有邮箱最近同步','数据覆盖'],...rows.map(r=>[...values(r),connection(r),time(r.sales_sync),time(r.sync_at),statusFor(r,data.meta.end)])],[19,...Array(15).fill(16),24,24,24,40]);
  sheet('每日明细',[['日期',...headers],...daily.map(r=>[r.day,...values({...r,label:labels.get(r.uid)})])],[15,19,...Array(15).fill(16)]);
- sheet('统计说明',[['统计区间',data.meta.start+' 至 '+data.meta.end],['申请人',data.meta.actor],['导出时间',time(data.meta.at)],['审计编号',data.meta.ref],['开发信合计',total.sent],['发信建议',guidance],['统计范围',scope],['互动口径',foot],['邮箱口径',policy],['未连接 CRM',missing],['接入步骤',steps]],[18,140]);
- sheet('邮箱接入',[['业务员','当前状态','Sales 最近同步','已识别开发信','其中 Sales 发信'],...rows.map(p=>[p.label,connection(p),time(p.sales_sync),p.sent,p.sales_sent])],[20,25,25,20,20]);
+ sheet('统计说明',[['统计区间',data.meta.start+' 至 '+data.meta.end],['申请人',data.meta.actor],['导出时间',time(data.meta.at)],['审计编号',data.meta.ref],['人员范围',data.period_senders?'期间发信人':'当前在岗'],['识别到的开发信',total.sent||'—'],['发信建议',guidance],['统计范围',scope],['互动口径',foot],['邮箱口径',policy],['未连接 CRM',missing],['接入步骤',steps]],[18,140]);
+ sheet('邮箱接入',[['业务员','当前状态','Sales 最近同步','已识别开发信','其中 Sales 发信'],...rows.map(p=>[p.label,connection(p),time(p.sales_sync),p.sent||'—',p.sent?p.sales_sent:'—'])],[20,25,25,20,20]);
  return book;
 }
 const cases=[
@@ -43,17 +53,20 @@ const reference=c=>'<a href="'+c.url+'" target="_blank" rel="noopener noreferrer
 const guide=cases.map(c=>'<p>'+reference(c)+'　<strong>'+c.title+'</strong>　'+c.detail+'</p>').join('');
 const missing='未连接 CRM 指个人发信邮箱尚未接入或已断开，和 CRM 登录账号是否启用无关。直接从阿里发出的邮件可能缺失，未识别到开发信不能认定没有发信。';
 const steps='进入 CRM「沟通协作 → 我的邮箱 → 添加邮箱」，填写本人完整的 @sales.wonlyglobal.com 地址和阿里邮箱第三方客户端密码，点击「测试并连接」。已有主邮箱时选择新增，连接后检查最近同步时间。';
-const policy='按当前在用销售账号去重，含公共销售账号。连接状态为查询时点，发信按所选日期内已同步记录统计。Sales 发信按发件地址后缀识别，其他或未知地址也计入总数。';
+const policy='当前在岗含公共销售账号。期间发信人仅统计有记录的销售，含已停用账号，不提供停用账号原文。连接状态为查询时点，发信按所选日期内已同步记录统计。Sales 发信按发件地址后缀识别，其他或未知地址也计入总数。';
 export function connection(p){
+ if(p.inactive)return '已停用';
  if(p.sales_connected)return p.sales_sync?'Sales 已连接':'Sales 待同步';
  if(p.has_mail===false)return '未绑定个人邮箱';
  return p.sync_at||p.other_connected?'仅连其他邮箱':'未连接或已断开';
 }
 function coverage(rows){
+ const inactive=rows.filter(p=>p.inactive).length;
+ rows=rows.filter(p=>!p.inactive);
  const linked=rows.filter(p=>p.sales_connected),none=rows.filter(p=>!p.sales_connected&&!p.other_connected&&!p.sync_at);
  const other=rows.filter(p=>!p.sales_connected&&(p.other_connected||p.sync_at));
  const names=a=>a.map(p=>esc(p.label)).join('、')||'无';
- return '<h2>Sales 邮箱接入情况</h2><p>当前范围 '+rows.length+' 人　已连接 '+linked.length+' 人　未连接 '+(rows.length-linked.length)+' 人　已识别开发信 '+rows.filter(p=>p.sent).length+' 人</p>'+
+ return '<h2>Sales 邮箱接入情况</h2><p>已停用历史发信人 '+inactive+' 人　在岗 '+rows.length+' 人　已连接 '+linked.length+' 人　未连接 '+(rows.length-linked.length)+' 人　已识别开发信 '+rows.filter(p=>p.sent).length+' 人</p>'+
  '<p><strong>未连接任何个人邮箱（'+none.length+'）</strong>　'+names(none)+'</p><p><strong>仅连其他邮箱（'+other.length+'）</strong>　'+names(other)+'</p>'+
  '<p><strong>已连接 Sales（'+linked.length+'）</strong>　'+names(linked)+'</p><p>'+missing+'</p><p>'+steps+'</p><small>'+policy+'</small>';
 }
@@ -134,7 +147,7 @@ function printLetters(data,root){
   const g=groups.get(k),id=reviewMail(m).id;
   g.n++;if(id)g.counts.set(id,(g.counts.get(id)||0)+1);
  }
- const intro='<small>'+mark+'</small><h1>'+esc(d.title)+'</h1><p>'+guidance+'</p><p>'+scope+'</p><p>'+foot+'</p><h2>人员与案例分布 · '+data.letters.length+' 封</h2>'+
+ const intro=(data.meta.omitted?.length?'<p>本次未包含（未批、已领或过期） · '+esc(data.meta.omitted.join('、'))+'</p>':'')+'<small>'+mark+'</small><h1>'+esc(d.title)+'</h1><p>'+guidance+'</p><p>'+scope+'</p><p>'+foot+'</p><h2>人员与案例分布 · '+data.letters.length+' 封</h2>'+
  [...groups.values()].map(g=>'<p><strong>'+esc(g.name)+'　'+g.n+' 封</strong>　'+[...g.counts].map(([id,n])=>id+' 类 '+n+' 封').join('　')+'</p>').join('')+
  '<h2>案例与研究依据</h2>'+guide+'<p>按人员和时间排序。分析基于本地规则，不代表客户真实想法或成交概率。仅展示已同步文本，链接参数已隐藏。</p>';
  d.body.innerHTML='<style>@page{size:A4;margin:16mm}body{font:10.5pt/1.45 system-ui;color:#151515;overflow-wrap:anywhere}article{break-before:page}pre{white-space:pre-wrap;font:inherit}small{font-size:9pt;color:#555}h3{border-top:1px solid #999;padding-top:10px}a{color:black}.ob-analysis{border-left:2px solid;padding-left:12px;break-inside:avoid}p{margin:7pt 0}</style>'+intro+
@@ -159,6 +172,7 @@ export function mountBoard(root,client,loadXlsx){
  <p class="ob-guide">${guidance}</p>
  <div class="ob-tools"><label>开始日期<input type="date" max="${today}" value="${first}" data-start></label>
  <label>结束日期<input type="date" max="${today}" value="${today}" data-end></label>
+ <label>人员范围<select data-period><option value="active">当前在岗</option><option value="history">期间发信人（含已停用）</option></select></label>
  <label>业务员<select data-person><option value="">全部人员</option></select></label>
  <button data-act="reset">近 30 天</button><button data-act="read" class="ob-main">查询</button></div>
  <p data-status role="status" aria-live="polite"></p><div data-results></div><div data-review></div>
@@ -166,40 +180,46 @@ export function mountBoard(root,client,loadXlsx){
  const get=s=>root.querySelector(s),status=msg=>get('[data-status]').textContent=msg;
  const current=()=>({start_day:get('[data-start]').value,end_day:get('[data-end]').value,person:get('[data-person]').value||null});
  const call=async(operation,params={})=>{
-  const {data:res,error}=await client.rpc('outreach_board',{...filters,operation,...params});
+  const history=filters?.history&&['read','xlsx'].includes(operation);
+  const {start_day,end_day,person}=filters;
+  const {data:res,error}=await client.rpc('outreach_board',{start_day,end_day,person,operation,...(history?{reason_text:'period-senders'}:{}),...params});
+  if(history&&!error&&!res?.period_senders)throw Error('服务尚未支持期间发信人，请先使用当前在岗。');
   if(!alive)throw Error('已离开看板');
   if(error)throw Error(error.message||'请求失败，请重试');
   return res;
  };
  function render(){
-  const {rows,total:r,daily}=aggregate(data,filters.person),detail=data.role!=='marketing';
+  const {rows,total:r,daily}=aggregate(data,filters.person),detail=data.role!=='marketing'&&!filters.history;
   get('[data-role]').textContent=({owner:'全部业务员',marketing:'全员统计',sales_manager:'本团队'})[data.role];
   get('[data-person]').innerHTML='<option value="">全部人员</option>'+data.people.map(p=>'<option value="'+esc(p.uid)+'">'+esc(p.label)+'</option>').join('');
   get('[data-person]').value=filters.person||'';
-  const cards=[['开发信',r.sent,'Sales 发信 '+r.sales_sent+' 封'],['可追踪打开',r.tracked,'覆盖率 '+ratio(r.tracked,r.sent)],['打开次数',number(r.opens,r.tracked),'打开 '+number(r.opened,r.tracked)+' 封，打开率 '+ratio(r.opened,r.tracked)],['点击次数',number(r.clicks,r.linked),'含追踪链接 '+r.linked+' 封，点击率 '+ratio(r.clicked,r.linked)]];
+  const cards=[['已识别开发信',r.sent||'—',r.sent?'Sales 发信 '+r.sales_sent+' 封':'尚无可核实记录'],['可追踪打开',r.tracked,'覆盖率 '+ratio(r.tracked,r.sent)],['打开次数',number(r.opens,r.tracked),'打开 '+number(r.opened,r.tracked)+' 封，打开率 '+ratio(r.opened,r.tracked)],['点击次数',number(r.clicks,r.linked),'含追踪链接 '+r.linked+' 封，点击率 '+ratio(r.clicked,r.linked)]];
   get('[data-results]').innerHTML=`<div class="ob-cards">${cards.map(([k,v,s])=>'<section>'+k+'<b>'+v+'</b><small>'+s+'</small></section>').join('')}</div>
-  <section>${coverage(rows)}</section>
+  <section>${filters.history?'<p>仅列出期间实际识别到的发信人。查看原文和申请 PDF 请切换至当前在岗。</p>':''}${coverage(rows)}</section>
+  <section data-conversion></section>
   <section><div class="ob-between"><h2>发送趋势</h2><span data-bininfo>选择柱形查看该批邮件的互动</span></div>${r.sent?trend(daily,filters.start_day,filters.end_day,root.clientWidth):'<p>所选范围没有已识别的开发信，请核对邮箱同步日期。</p>'}</section>
   <section><div class="ob-between"><h2>业务员明细</h2><button data-act="xlsx" class="ob-main">导出统计 Excel</button></div>
-  <div class="ob-scroll" tabindex="0"><table><thead><tr>${[headers[0],'邮箱接入','Sales 最近同步',...(detail?['原文与复盘']:[]),...headers.slice(1),'最近同步'].map(s=>'<th>'+s+'</th>').join('')}</tr></thead>
-  <tbody>${rows.map(p=>'<tr><th>'+esc(p.label)+'</th><td>'+connection(p)+'</td><td>'+time(p.sales_sync)+'</td>'+(detail?'<td>'+(p.sent?'<button data-act="letter" data-id="'+esc(p.uid)+'">查看 '+p.sent+' 封</button>':'—')+'</td>':'')+values(p).slice(1).map(x=>'<td>'+x+'</td>').join('')+'<td>'+time(p.sync_at)+'</td></tr>').join('')}</tbody></table></div>
+  <div class="ob-scroll" tabindex="0"><table><thead><tr>${[headers[0],'邮箱接入','数据覆盖','Sales 最近同步',...(detail?['原文与复盘']:[]),...headers.slice(1),'最近同步'].map(s=>'<th>'+s+'</th>').join('')}</tr></thead>
+  <tbody>${rows.map(p=>'<tr><th>'+esc(p.label)+'</th><td>'+connection(p)+'</td><td>'+statusFor(p,filters.end_day)+'</td><td>'+time(p.sales_sync)+'</td>'+(detail?'<td>'+(p.sent?'<button data-act="letter" data-id="'+esc(p.uid)+'">查看 '+p.sent+' 封</button>':'—')+'</td>':'')+values(p).slice(1).map(x=>'<td>'+x+'</td>').join('')+'<td>'+time(p.sync_at)+'</td></tr>').join('')}</tbody></table></div>
   <p>${scope}</p><small>${foot} 未连接、尚未同步的邮件可能缺失。</small></section>
-  ${detail?'<section><div class="ob-between"><h2>原文与案例复盘 PDF</h2><button data-act="queue">刷新申请</button></div><details><summary>查看五类分析依据</summary>${guide}</details><p>按当前日期和人员申请。一次限一个团队、500 封及 12 MB。本团队其他主管和另一位老板依次批准后，10 分钟内可打印一次，选择“存储为 PDF”。申请 24 小时内有效。</p><label>申请用途或审批原因<input data-note maxlength="300" placeholder="填写 8 至 300 字，不含客户资料"></label><button data-act="request">申请导出原文与分析</button><div data-jobs></div></section>':''}`;
+  ${detail?'<section><div class="ob-between"><h2>原文与案例复盘 PDF</h2><button data-act="queue">刷新申请</button></div><details><summary>查看五类分析依据</summary>${guide}</details><p>按当前日期和人员申请。每次最多 500 封、12 MB。同一主管覆盖全部团队时合并审批，否则按团队分单。分单打印仅包含已批准且仍有效的团队，未包含的团队会列在报告首页。申请人不能自批，须由主管和老板依次批准，10 分钟内可打印一次，选择“存储为 PDF”。申请 24 小时内有效。</p><label>申请用途或审批原因<input data-note maxlength="300" placeholder="填写 8 至 300 字，不含客户资料"></label><button data-act="request">申请导出原文与分析</button><div data-jobs></div></section>':''}`;
+  const {start_day,end_day,person,history}=filters;
+  mountConversion(get('[data-conversion]'),client,loadXlsx,{start_day,end_day,person,historical:history},data.role,r.sent);
  }
  async function queue(){
   requests=await call('queue');
   get('[data-jobs]').innerHTML=requests.map(j=>'<div class="ob-job"><span>'+[j.by,j.team,j.who,j.start+' 至 '+j.end,j.count+' 封',j.purpose,j.stage].map(esc).join('　')+'</span>'+
-   Object.entries({approve:j.canReview&&'批准',reject:j.canReview&&'驳回',print:j.mine&&j.stage==='可导出'&&'打印 / 保存 PDF',cancel:(j.mine||data.role==='owner')&&'撤销'}).filter(([,l])=>l).map(([k,l])=>'<button data-act="'+k+'" data-id="'+esc(j.id)+'">'+l+'</button>').join('')+'</div>').join('')||'<p>暂无待处理申请</p>';
+   Object.entries({approve:j.canReview&&'批准',reject:j.canReview&&'驳回',print:j.mine&&!j.batch&&j.stage==='可导出'&&'打印 / 保存 PDF',bundle:j.mine&&j.batch&&j.stage==='可导出'&&'合并打印本批已批准部分',cancel:(j.mine||data.role==='owner')&&'撤销'}).filter(([,l])=>l).map(([k,l])=>'<button data-act="'+k+'" data-id="'+esc(k==='bundle'?j.batch:j.id)+'">'+l+'</button>').join('')+'</div>').join('')||'<p>暂无待处理申请</p>';
  }
  async function act(op,id){
   if(busy||!alive)return;
   busy=true;root.setAttribute('aria-busy','true');root.querySelectorAll('.ob-tools input,.ob-tools select').forEach(el=>el.disabled=true);status('处理中…');
   try{
-   if(op==='reset'){get('[data-start]').value=first;get('[data-end]').value=today;get('[data-person]').value='';op='read'}
+   if(op==='reset'){get('[data-start]').value=first;get('[data-end]').value=today;get('[data-person]').value='';get('[data-period]').value='active';op='read'}
    if(op==='read'){
-    filters=current();get('[data-results]').replaceChildren();
+    filters={...current(),history:get('[data-period]').value==='history'};get('[data-results]').replaceChildren();
     if(!filters.start_day||!filters.end_day||filters.end_day<filters.start_day||filters.end_day>today||Date.parse(filters.end_day)-Date.parse(filters.start_day)>365*86400000)throw Error('请选择有效日期，结束日期不能晚于今天，最多 366 天。');
-    data=await call('read');render();if(data.role!=='marketing')await queue();
+    data=await call('read');render();if(data.role!=='marketing'&&!filters.history)await queue();
     status('已查询 '+filters.start_day+' 至 '+filters.end_day+'，按发送日期统计。');return;
    }
    if(op==='xlsx'){
@@ -213,7 +233,9 @@ export function mountBoard(root,client,loadXlsx){
     const m=await call('letter',{person:person.uid,reason_text:String(at)});
     offset=at;const d=get('dialog');if(op!=='letter'&&!d.open)return;
     get('[data-name]').textContent=m.name+'　'+(offset+1)+' / '+person.sent;
-    get('[data-content]').innerHTML=content(m);get('[data-content]').scrollTop=0;
+    get('[data-content]').innerHTML='<p class="ob-guide" data-response role="status"></p>'+content(m);
+    showLetterResult(get('[data-response]'),client,{start_day:filters.start_day,end_day:filters.end_day,person:person.uid,position_in_list:at,letter_id:m.id});
+    get('[data-content]').scrollTop=0;
     get('[data-act=prev]').disabled=!offset;get('[data-act=next]').disabled=offset+1>=person.sent;
     get('[data-act=prev]').title=offset===0?'已是第一封':'';
     get('[data-act=next]').title=offset+1>=person.sent?'已是最后一封':'';
@@ -223,7 +245,7 @@ export function mountBoard(root,client,loadXlsx){
     const note=get('[data-note]').value.trim();
     if(['approve','reject','request'].includes(op)&&note.length<8){get('[data-note]').focus();throw Error('请填写至少 8 字原因。')}
     const result=await call(op,{item:id||null,reason_text:note});
-    if(op==='print')printLetters(result,root);
+    if(op==='print'||op==='bundle')printLetters(result,root);
     get('[data-note]').value='';
    }
    await queue();status('申请列表已更新。');
@@ -231,7 +253,7 @@ export function mountBoard(root,client,loadXlsx){
    if(alive){status(e.message);if(get('dialog').open)get('[data-name]').textContent=e.message}
   }finally{busy=false;if(alive){root.removeAttribute('aria-busy');root.querySelectorAll('.ob-tools input,.ob-tools select').forEach(el=>el.disabled=false)}}
  }
- root.onchange=e=>{if(e.target.matches('[data-start],[data-end],[data-person]')){get('[data-results]').replaceChildren();status('筛选已更改，请点击查询。')}};
+ root.onchange=e=>{if(e.target.matches('[data-period]'))get('[data-person]').innerHTML='<option value="">全部人员</option>';if(e.target.matches('[data-period],[data-start],[data-end],[data-person]')){get('[data-results]').replaceChildren();status('筛选已更改，请点击查询。')}};
  root.onclick=e=>{
   const b=e.target.closest('button');if(!b)return;
   const {act:op,id,bin,sent,open,click}=b.dataset;
@@ -239,7 +261,7 @@ export function mountBoard(root,client,loadXlsx){
   else if(bin)get('[data-bininfo]').textContent=bin+'　发送 '+sent+' 封　打开 '+open+' 次　点击 '+click+' 次';
   else if(op)act(op,id);
  };
- get('dialog').onclose=()=>{get('[data-content]').replaceChildren();get('[data-name]').textContent=''};
+ get('dialog').onclose=()=>{if(!alive||get('dialog').open)return;get('[data-content]').replaceChildren();get('[data-name]').textContent=''};
  get('h1').focus({preventScroll:true});act('read');
  return ()=>{alive=false;root.onclick=root.onchange=null;root.removeAttribute('aria-busy');root.replaceChildren()};
 }

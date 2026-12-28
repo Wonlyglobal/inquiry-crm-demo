@@ -1,3 +1,4 @@
+import {qualityView} from './business-quality.mjs?v=20261228-4';
 import {sections,analyze,renderBehavior} from './sales-behavior.mjs?v=20261221-2';
 // Stable, content-free codes. Never send an input value, URL, customer or message identifier.
 export const modules = {
@@ -184,7 +185,7 @@ export function mountUsage(client,host){
 
  function render(){
   const roster=scorecard(snapshot,from,to);
-  const tabs={...sections,detail:'操作明细'};
+  const tabs={...sections,quality:'业务质量',detail:'操作明细'};
   const cards=roster.filter(p=>!group||(group==='idle'?!p.days:p.state===group));
   const active=roster.filter(p=>p.days).length;
   const features=featureStats(snapshot,person).filter(f=>f.key!=='workspace');
@@ -197,7 +198,8 @@ export function mountUsage(client,host){
    ${missingCoverage?'<small class="usage-notice">所选日期包含未记录页面点击的时段。零分只表示没有查到计分操作。</small>':''}
    <div class="usage-metrics">${[['全部账号',roster.length,''],['有业务操作',active,'有业务操作'],['无计分操作',roster.length-active,'idle'],['从未登录',roster.filter(p=>p.state==='从未登录').length,'从未登录']].map(([name,n,g])=>`<button data-group="${g}" aria-pressed="${pane==='people'&&group===g}">${name}<b>${n}</b></button>`).join('')}</div>
    <div class="usage-tabs">${Object.entries(tabs).map(([k,v])=>`<button data-pane="${k}" aria-pressed="${pane===k}">${v}</button>`).join('')}</div>`];
-  if(!['people','features','detail'].includes(pane)){
+  if(pane==='quality'){html.push(qualityView(roster,snapshot.business.people,person,choices))}
+  else if(!['people','features','detail'].includes(pane)){
    const rows=analyze(snapshot,roster,to,actions);
    html.push(renderBehavior({pane,rows,person,choices,meta:snapshot.business,partial:missingCoverage}));
   }else if(pane==='people'){

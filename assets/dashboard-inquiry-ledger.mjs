@@ -11,6 +11,11 @@ export function ledgerFollowup(item,{followups=[],followupError=false,mailStates
  return {history,latest:history[0]||null,followupError,mail,next,closed:['成交','丢单'].includes(item.status),overdue:stamp(next)!==null&&stamp(next)<now};
 }
 export function compactFollowup(item,context={}){
+ const note=followupText(item,context);
+ if(item.validity!=='pending')return note;
+ return note==='尚未分配'?'已分拣 · 待确认有效性':'待确认有效性 · '+note;
+}
+function followupText(item,context){
  if(context.showCustomerDetails===false){
   if(context.followupError)return '跟进记录读取失败';
   const notes=(context.followups||[]).filter(f=>f.inquiry_id===item.id);

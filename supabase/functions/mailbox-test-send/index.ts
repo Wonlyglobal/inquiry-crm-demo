@@ -1,7 +1,7 @@
 import { selectPersonalMailbox } from "../_shared/mailbox-selection.ts";
 import { withReadOnlyGuard } from "../_shared/read-only.ts";
 import { createClient } from "npm:@supabase/supabase-js@2.57.4";
-import nodemailer from "npm:nodemailer@7.0.6";
+import nodemailer from "npm:nodemailer@11.4.0";
 const cors={"Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"authorization, apikey, content-type, x-client-info","Content-Type":"application/json"};
 function envKey(grouped:string,standard:string){const value=Deno.env.get(grouped);if(value){try{return JSON.parse(value).default||""}catch{}}return Deno.env.get(standard)||""}
 function errorText(error:unknown){return error instanceof Error?error.message:String(error||"未知错误")}

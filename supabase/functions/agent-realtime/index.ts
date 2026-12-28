@@ -1,5 +1,5 @@
 import {createClient} from 'npm:@supabase/supabase-js@2.57.4';
-import WebSocketClient from 'npm:ws@8.21.3';
+import WebSocketClient from 'npm:ws@8.23.4';
 import {eligible,POLICY} from '../agent-conversation/policy.mjs';
 import {voiceprintCall,speakerOf,voiceProof} from '../agent-conversation/voiceprint.mjs';
 import {REALTIME_POLICY,REALTIME_MODEL,LIMITS,realtimeUrl,sessionUpdate,confirmedSession,diagnosticPcm,providerFrameMs,fromBase64,toBase64} from './policy.mjs';

@@ -1,6 +1,6 @@
 import {createClient} from 'npm:@supabase/supabase-js@2.57.4';
 import {ImapFlow} from 'npm:imapflow@1.7.6';
-import {simpleParser} from 'npm:mailparser@3.9.20';
+import {simpleParser} from 'npm:mailparser@3.15.14';
 import {withReadOnlyGuard} from '../_shared/read-only.ts';
 import {processHistoryChunk} from './history.mjs';
 const headers={'Access-Control-Allow-Origin':'https://crm.foreverdoodle.com','Access-Control-Allow-Headers':'authorization,apikey,content-type,x-client-info','Content-Type':'application/json','Cache-Control':'no-store'};

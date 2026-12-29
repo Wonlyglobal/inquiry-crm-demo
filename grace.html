@@ -1881,7 +1881,7 @@
   <style>
       .origin-review,.brief-check,.origin-choice{min-width:0;color:#191919;font-size:14px;overflow-wrap:anywhere}
       .origin-review,.brief-check{background:#fafafa;border:1px solid #ddd;border-radius:12px;padding:14px;margin:10px 0;display:grid;gap:10px}
-      .origin-review[hidden],.origin-choice[hidden],.brief-check [hidden]{display:none!important}
+      .origin-review [hidden],.origin-review[hidden],.origin-choice[hidden],.brief-check [hidden]{display:none!important}
       .origin-review button,.brief-check .report-btn{justify-self:start;display:inline-flex;padding:10px 15px;border-radius:9px;background:#181818;color:#fff;font-weight:600;border:1px solid #181818;cursor:pointer;position:relative}
       .brief-check .report-btn input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
       .origin-review button:hover,.brief-check .report-btn:hover{background:#444}
@@ -2760,6 +2760,7 @@
           </form>
           <h4>客户原文</h4>
           <section id="inquiry-merge-panel" class="quality-panel" aria-label="重复询盘合并" hidden></section>
+          <div hidden class="origin-review" id="mail-report"></div>
           <textarea id="detail-original-message" class="input" rows="9" readonly></textarea>
           <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:22px">
             <h4 style="margin:0">智能整理</h4>
@@ -3240,13 +3241,14 @@ import {recoveryIntent,recoveryRedirect,cleanRecoveryUrl,observePasswordRecovery
       import {receiptIndex,ledgerItems} from './assets/dashboard-inquiry-ledger.mjs?v=20261228-screen1';
       import {mountActionCharts,buildActionCharts} from "./assets/dashboard-action-charts.mjs?v=20261228-screen1";
       import {overview as businessOverview} from "./assets/business-overview.mjs?v=1";
-      const businessRows=new WeakMap();
+      const businessRows=new WeakMap(),communicationRows=new WeakMap();
       function showBusiness(id,rows){
         const root=document.getElementById(id);
         if(!profile?.id||!businessRows.has(rows)||businessRows.get(rows).uid!==profile.id){root.replaceChildren();root.hidden=true;return}
         businessOverview(root,{rpc:(name,args)=>supabase.rpc(name,args),rows:businessRows.get(rows).items,today:chinaDate(),amount:amountCny,role:profile.role,uid:profile.id});
       }
-      import {mountInsights} from "./assets/market-insights.mjs?v=3";
+      import {mountReporting} from "./assets/mail-reporting.mjs";
+      import {mountInsights} from "./assets/market-insights.mjs?v=4";
       import {officialInquiryRows,inquiryOrigins,dashboardChannelRows} from './assets/official-inquiries.mjs?v=20261228-screen1';
       import {mountCustomerVisits} from "./assets/customer-visits.mjs?v=20261211-2";
       import {buildCustomerDirectory,mountCustomerDirectory,customerRecordTitle,registrationLabel} from './assets/customer-directory.mjs?v=20261216-nodes17';
@@ -7321,7 +7323,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         $$('[data-sales-profile-name]').forEach(row=>{const open=()=>{const member=sales.find(x=>x.full_name===row.dataset.salesProfileName);if(member)openSalesProfilePage(member.id)};row.addEventListener("click",open);row.addEventListener("keydown",event=>{if(event.key==="Enter")open()})});
       }
       function showMarketMetrics(rows,profiles,costs){
-        mountInsights($("#mi"),{rows,stage:displayInquiryStage,country:displayCountry,costs,social:canUseOwnerAgentWorld(profile,currentAuthUser)?async()=>{
+        mountInsights($("#mi"),{rows,communications:communicationRows.get(rows)?.uid===profile.id?communicationRows.get(rows).items:[],stage:displayInquiryStage,country:displayCountry,costs,social:canUseOwnerAgentWorld(profile,currentAuthUser)?async()=>{
           const {data,error}=await supabase.functions.invoke("market-summary",{body:{}});
           if(error)throw error;return data;
         }:null,role:profile.role,type:marketingRange().type,profiles,open:id=>openInquiryDetail(id),seo:profile.role==="owner"&&canUseOwnerAgentWorld(profile,currentAuthUser)?async()=>{await refreshSeoDashboard();return seoDashboardState}:null});
@@ -8099,12 +8101,14 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         ]);
         if (error) throw new Error("询盘数据加载失败：" + error.message);
         if (profilesResult.error) throw new Error("成员数据加载失败："+profilesResult.error.message);
-        const businessIds=new Set(),businessUid=profile?.id;
+        const commIds=new Set(),businessIds=new Set(),businessUid=profile?.id;
         const rows = await dashboardChannelRows(data || [],async(name,args)=>{
           const result=await supabase.rpc(name,args);
+          for(const item of result.data||[])if(item.origin==="communication")commIds.add(item.id);
           for(const item of result.data||[])if(["official","personal"].includes(item.origin))businessIds.add(item.id);
           return result;
         });
+        communicationRows.set(rows,{uid:businessUid,items:(data||[]).filter(r=>commIds.has(r.id))});
         businessRows.set(rows,{uid:businessUid,items:(data||[]).filter(x=>businessIds.has(x.id)).map(({id,owner_id,target_country,created_at,validity,status,won_amount,won_currency,won_exchange_rate,won_at})=>({id,owner_id,target_country,created_at,validity,status,won_amount,won_currency,won_exchange_rate,won_at}))});
         // Optional dashboard fields retain the existing graceful fallback.
         if (dashboardFields) {
@@ -8456,6 +8460,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         $("#detail-risk-flag").checked = !!inquiry.risk_flag;
         renderRetentionPanel();
         $("#detail-original-message").value = inquiry.original_message || "";
+        mountReporting($("#mail-report"),inquiry,profile?.role,(name,args)=>supabase.rpc(name,args),loadInquiries);
         const mergeRoot=$("#inquiry-merge-panel");mergeRoot.hidden=true;mergeRoot.replaceChildren();
         import("./assets/inquiry-merge.mjs?v=20261116-owned1").then(async({mountInquiryMerge})=>{if(currentInquiry?.id!==id)return;await mountInquiryMerge(mergeRoot,{inquiry,rpc:async(name,args)=>{const result=await supabase.rpc(name,args);if(result.error)throw Error(result.error.message);return result.data},refresh:async(target)=>{await openInquiryDetail(target);await loadInquiries();toast("重复询盘已合并，原文与历史保留");}})}).catch(error=>{if(currentInquiry?.id===id){mergeRoot.hidden=false;mergeRoot.textContent="合并入口暂不可用："+error.message}});
         const {mountOutreachProducts,renderOutreachProductProfile}=await import("./assets/outreach-product-selection.mjs?v=20261024-4");

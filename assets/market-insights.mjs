@@ -38,7 +38,7 @@ export function breakdown(rows,key,names,stage,country){
  }
  return [...groups.values()].sort((a,b)=>b.items.length-a.items.length||a.title.localeCompare(b.title,'zh'))
 }
-export function mountInsights(root,{rows,role,type,profiles=[],open,seo,costs=[],social,stage=r=>r.status||'阶段未明确',country=v=>v}){
+export function mountInsights(root,{rows,communications=[],role,type,profiles=[],open,seo,costs=[],social,stage=r=>r.status||'阶段未明确',country=v=>v}){
  root.replaceChildren()
  if(!['marketing','owner'].includes(role))return
  function el(parent,tag,text='',cls=''){const x=document.createElement(tag);x.textContent=text;x.className=cls;if(tag==='button')x.type='button';parent.append(x);return x}
@@ -106,7 +106,9 @@ export function mountInsights(root,{rows,role,type,profiles=[],open,seo,costs=[]
   grid.replaceChildren()
   const n=Object.values(filters).filter(Boolean).length;summary.textContent=n?'筛选 · '+n:'筛选询盘'
   const stats=compute(visible,role,type,filters)
-  for(const {title,groups:[a,b,c]} of stats){
+  const existing=communications.map(r=>({...r,progress:marketProgress(r,stage)})).filter(r=>Object.entries(filters).every(([k,v])=>!v||String(r[k]??'')===v))
+  const groups=ranges(type).map(([a,b])=>existing.filter(r=>Date.parse(r.created_at)>=a&&Date.parse(r.created_at)<b))
+  for(const {title,groups:[a,b,c]} of [...stats,{title:'存量客户沟通',groups}]){
    const btn=el(grid,'button')
    el(btn,'span',title);el(btn,'b',String(a.length));el(btn,'small','环比 '+delta(a.length,b.length)+'  ·  同比 '+delta(a.length,c.length))
    btn.onclick=()=>details(title,a,btn)

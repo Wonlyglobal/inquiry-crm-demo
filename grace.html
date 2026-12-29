@@ -3238,7 +3238,7 @@ import {recoveryIntent,recoveryRedirect,cleanRecoveryUrl,observePasswordRecovery
       import {inactivityReminder} from './assets/inquiry-inactivity.mjs?v=20261202-1';
       import {followupSource,followupSummaryZh} from './assets/followup-summary-zh.mjs?v=20261201-recorded5';
       import {receiptIndex,ledgerItems} from './assets/dashboard-inquiry-ledger.mjs?v=20261228-screen1';
-      import {mountActionCharts,buildActionCharts} from "./assets/dashboard-action-charts.mjs?v=20261228-screen1";
+      import {mountActionCharts,buildActionCharts} from "./assets/dashboard-action-charts.mjs?v=20261229-forward1";
       import {overview as businessOverview} from "./assets/business-overview.mjs?v=1";
       const businessRows=new WeakMap();
       function showBusiness(id,rows){
@@ -7142,7 +7142,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         });
       }
       const dashboardMetricDefinitions = {
-        new_inquiries:["新增官方询盘","仅统计人工转询盘、人工确认有效或明确登记为官方询盘的记录。已关闭无效的记录不计入。","按创建时间统计。自动接收、转发、关联或分配本身均不计入。"],
+        new_inquiries:["新增官方询盘","统计已分拣、明确登记或确认有效的官方询盘，包括明确采购自动转入和官方邮箱转发后确认有效的询盘。","按创建时间统计，跨渠道同一需求只计一次。仅转发未确认、已关闭无效和存量沟通不计入。"],
         pending_assignment:["待分配","当前仍处于待分配阶段的询盘数。","这是当前存量，不受统计期起止限制。"],
         overdue_response:["超时未响应","分配后超过 30 分钟仍未完成首次有效联系。","首次有效联系必须由业务员明确记录；旧数据不推断。"],
         valid_rate:["有效询盘率","官方渠道有效记录数 ÷ 已完成有效性判断的渠道记录数。","衡量来件质量，包含已判无效记录，排除待确认，分母与新增官方询盘不同。"],
@@ -7498,7 +7498,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         const periodRows=channelPeriod.filter(x=>x.screenedInquiry===true);
         const activeScoped=scoped.filter(x=>x.validity!=="invalid"),commercialScoped=scoped.filter(x=>x.validity==="valid");
         const decided=channelPeriod.filter(x=>x.validity!=="pending"), closed=periodRows.filter(x=>x.validity==="valid"&&["won","lost"].includes(x.status)), won=scoped.filter(x=>x.validity==="valid"&&x.status==="won"&&inRange(x.won_at||x.created_at,start,end));
-        $("#dashboard-inquiry-period").textContent="统计周期："+(type==="all"?"全部历史":fmtDate(start)+" — "+fmtDate(end))+"（北京时间）；新增按创建时间统计，计入已分拣的官方询盘（含明确采购自动转入），已分拣待确认有效性也计入，排除已关闭无效记录。合并原记录不重复计数。历史月度按现有记录重算，当前跟进状态不代表当月月底快照。";
+        $("#dashboard-inquiry-period").textContent="统计周期："+(type==="all"?"全部历史":fmtDate(start)+" — "+fmtDate(end))+"（北京时间）；新增按创建时间统计，计入已分拣的官方询盘（含明确采购自动转入及官方邮箱转发后确认有效的询盘），待确认单列。跨渠道同一需求只计一次，排除已关闭无效记录和存量沟通。历史月度按现有记录重算，当前跟进状态不代表当月月底快照。";
         $("#kpi-total").textContent=periodRows.length;
         const awaiting=periodRows.filter(x=>x.validity==="pending").length;
         $("#screened-pending-count").textContent=awaiting?"其中 "+awaiting+" 条待确认有效性":"";

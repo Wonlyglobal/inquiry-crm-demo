@@ -1,0 +1,17 @@
+#mi{font:14px/1.5 system-ui;color:#24221e;background:#faf8f2;padding:16px;border-radius:20px;margin:16px 0;min-width:0}
+#mi *{box-sizing:border-box;min-width:0;overflow-wrap:anywhere}
+#mi .mi-top{display:flex;justify-content:space-between;flex-wrap:wrap;align-items:center;gap:8px}
+#mi .mi-top strong{font-size:19px}
+#mi button,#mi select,#mi summary{font:inherit;cursor:pointer;color:#27231c;background:white;border:1px solid #e1ddd4;border-radius:12px;padding:10px 14px;min-height:44px;white-space:normal;height:auto;max-width:100%}
+#mi button:hover,#mi summary:hover{border-color:#a58238}
+#mi :focus-visible{outline:3px solid #926619;outline-offset:2px}
+#mi .mi-grid,#mi .mi-controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:10px;margin-top:12px}
+#mi .mi-controls select{display:block;width:100%}
+#mi .mi-grid button{display:grid;text-align:left;gap:5px;justify-content:stretch}
+#mi .mi-grid b{font-size:28px;line-height:1.2}
+#mi .mi-grid button:first-child{background:#24221e;color:white}
+#mi .mi-grid button:first-child b{color:#edcb86}
+#mi p,#mi small{font-size:12px;line-height:1.6;white-space:normal}
+#mi .mi-list{max-height:310px;overflow:auto;display:grid;gap:6px;margin-top:10px}
+#mi .mi-list button{text-align:left}
+@media(max-width:600px){#mi{padding:10px}#mi .mi-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}#mi .mi-grid button{padding:9px}#mi .mi-top details[open]{width:100%}}

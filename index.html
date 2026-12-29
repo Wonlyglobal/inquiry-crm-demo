@@ -1887,6 +1887,7 @@
       .origin-review .input,.origin-choice select.input{box-sizing:border-box;width:100%;min-width:0;border:1px solid #bbb;border-radius:9px;background-color:white;color:#171717}
       .origin-review small,.brief-check small,.origin-choice small{display:block;margin-top:4px;color:#494949;line-height:1.55}
     </style>
+  <link rel="stylesheet" href="./assets/business-overview.css?v=1">
   <link rel="stylesheet" href="./assets/market-insights.css?v=2"></head>
   <body>
     <section id="boot" class="boot-shell">
@@ -2135,6 +2136,7 @@
             <button type="button" class="dashboard-core-tab" role="tab" data-dashboard-core-tab="leaderboards" aria-selected="false">排行榜</button>
             <button type="button" class="dashboard-core-tab" role="tab" data-dashboard-core-tab="pipeline-risk" aria-selected="false">漏斗与风险</button>
           </nav>
+          <section class="bo" id="sales-business" hidden></section>
           <div class="sales-hero current-dashboard-block" data-dashboard-widget="sales-overview">
             <section class="card sales-total-card">
               <div class="kpi-label"><span id="hero-sales-label">团队总销售额</span> <button class="metric-help" data-metric="won_amount">?</button></div>
@@ -2228,7 +2230,7 @@
           </section>
           <section id="marketing-workbench" class="dashboard-panel manager-workbench hidden">
             <div class="sales-workbench-head"><div><b>官方询盘分拣与分配</b><p>登录账号与公共邮箱相互独立；这里处理 inquiry@wonlyglobal.com 的来信</p></div><div class="sales-workbench-actions"><button id="marketing-connect-inquiry" class="ghost">公共邮箱状态</button><button id="marketing-open-email" class="ghost">进入邮件分拣</button><button id="marketing-open-research" class="ghost">客户背调</button></div></div>
-            <div id="mi"></div>
+            <section class="bo" id="market-business" hidden></section><div id="mi"></div>
             <div id="marketing-workbench-kpis" class="sales-workbench-kpis"></div>
             <div class="manager-workbench-body"><div><div class="panel-title"><b>市场待处理事项</b><span class="dashboard-scope-note">按流程优先级排列</span></div><div id="marketing-priority-list" class="manager-priority-list"></div></div><div id="marketing-source-overview" class="manager-workload"></div></div>
           </section>
@@ -3242,6 +3244,13 @@ import {recoveryIntent,recoveryRedirect,cleanRecoveryUrl,observePasswordRecovery
       import {followupSource,followupSummaryZh} from './assets/followup-summary-zh.mjs?v=20261201-recorded5';
       import {receiptIndex,ledgerItems} from './assets/dashboard-inquiry-ledger.mjs?v=20261228-screen1';
       import {mountActionCharts,buildActionCharts} from "./assets/dashboard-action-charts.mjs?v=20261228-screen1";
+      import {overview as businessOverview} from "./assets/business-overview.mjs?v=1";
+      const businessRows=new WeakMap();
+      function showBusiness(id,rows){
+        const root=document.getElementById(id);
+        if(!profile?.id||!businessRows.has(rows)||businessRows.get(rows).uid!==profile.id){root.replaceChildren();root.hidden=true;return}
+        businessOverview(root,{rpc:(name,args)=>supabase.rpc(name,args),rows:businessRows.get(rows).items,today:chinaDate(),amount:amountCny,role:profile.role,uid:profile.id});
+      }
       import {mountInsights} from "./assets/market-insights.mjs?v=2";
       import {officialInquiryRows,inquiryOrigins,dashboardChannelRows} from './assets/official-inquiries.mjs?v=20261228-screen1';
       import {mountCustomerVisits} from "./assets/customer-visits.mjs?v=20261211-2";
@@ -7298,6 +7307,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         $$('[data-sales-profile-name]').forEach(row=>{const open=()=>{const member=sales.find(x=>x.full_name===row.dataset.salesProfileName);if(member)openSalesProfilePage(member.id)};row.addEventListener("click",open);row.addEventListener("keydown",event=>{if(event.key==="Enter")open()})});
       }
       function renderMarketingWorkbench(rows){
+        showBusiness("market-business",rows);
         if(!["owner","marketing"].includes(profile?.role))return;
         if(!dashboardHasSuccessfulLoad && !rows.length)$("#mi").textContent="正在核对官方询盘…";else mountInsights($("#mi"),{rows,costs:dashboardState.costs,social:canUseOwnerAgentWorld(profile,currentAuthUser)?async()=>{
           const {data,error}=await supabase.functions.invoke("market-summary",{body:{}});
@@ -7518,7 +7528,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
       function renderDashboard(rows, profiles, history, followups) {
         const costs=dashboardState.costs||[], targets=dashboardState.targets||[],audits=dashboardState.audits||[],rates=dashboardState.rates||[];
         dashboardState={...dashboardState,rows,profiles,history,followups,costs,targets,audits,rates};
-        actionChartsRevision++;updateActionCharts();
+        actionChartsRevision++;updateActionCharts();showBusiness("sales-business",rows);
         renderDashboardEmailObservationPanel(profiles);
         const observationMonth=$("#dashboard-email-observation-month")?.value||chinaDate().slice(0,7);
         if(["owner","sales_manager","sales"].includes(profile?.role)&&!dashboardState.emailObservationSummary.month&&!dashboardState.emailObservationSummary.loading)loadDashboardEmailObservationSummary(observationMonth);
@@ -8072,7 +8082,13 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         ]);
         if (error) throw new Error("询盘数据加载失败：" + error.message);
         if (profilesResult.error) throw new Error("成员数据加载失败："+profilesResult.error.message);
-        const rows = await dashboardChannelRows(data || [],(name,args)=>supabase.rpc(name,args));
+        const businessIds=new Set(),businessUid=profile?.id;
+        const rows = await dashboardChannelRows(data || [],async(name,args)=>{
+          const result=await supabase.rpc(name,args);
+          for(const item of result.data||[])if(["official","personal"].includes(item.origin))businessIds.add(item.id);
+          return result;
+        });
+        businessRows.set(rows,{uid:businessUid,items:(data||[]).filter(x=>businessIds.has(x.id)).map(({id,owner_id,target_country,created_at,validity,status,won_amount,won_currency,won_exchange_rate,won_at})=>({id,owner_id,target_country,created_at,validity,status,won_amount,won_currency,won_exchange_rate,won_at}))});
         // Optional dashboard fields retain the existing graceful fallback.
         if (dashboardFields) {
           const byId = new Map(dashboardFields.map(x => [x.id, x]));

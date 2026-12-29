@@ -1,0 +1,16 @@
+.bo{padding:18px;margin:14px 0;border:1px solid #e5ded0;border-radius:18px;background:#fff;color:#29241d;min-width:0;overflow-wrap:anywhere}
+.bo[hidden]{display:none}
+.bo>div:first-child,.bo>div>div:not(.bo-cards){display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.bo>div:first-child{justify-content:space-between}
+.bo button,.bo select,.bo summary{font:inherit;color:inherit;cursor:pointer;border:1px solid #ddd5c6;border-radius:12px;background:#faf8f3;padding:10px;max-width:100%}
+.bo button[aria-pressed=true]{background:#28251e;color:white}
+.bo button:hover,.bo summary:hover{border-color:#95742f}
+.bo :focus-visible{outline:3px solid #95742f;outline-offset:2px}
+.bo button:disabled{cursor:progress;opacity:.6}
+.bo details{width:100%;margin-top:6px}
+.bo small{display:block;color:#635e55;margin-top:10px}
+.bo-cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0}
+.bo-cards>div{background:#faf8f3;padding:12px;border-radius:12px;font-size:13px}
+.bo-cards b{display:block;font-size:19px;font-variant-numeric:tabular-nums}
+@media(max-width:600px){.bo-cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.bo>div>div:not(.bo-cards){margin-top:10px}.bo button{font-size:14px;padding:10px 8px}.bo button:focus-visible{outline-offset:1px}

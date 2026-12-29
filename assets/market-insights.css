@@ -15,3 +15,7 @@
 #mi .mi-list{max-height:310px;overflow:auto;display:grid;gap:6px;margin-top:10px}
 #mi .mi-list button{text-align:left}
 @media(max-width:600px){#mi{padding:10px}#mi .mi-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}#mi .mi-grid button{padding:9px}#mi .mi-top details[open]{width:100%}}
+#mi .mi-platform{padding:14px;margin:8px 0;background:#fff;border-radius:14px}
+#mi .mi-platform>div{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(110px,100%),1fr));gap:8px;margin-top:8px}
+#mi .mi-platform b{display:block;font-size:20px;font-variant-numeric:tabular-nums}
+#mi button:disabled{opacity:.65;cursor:progress}

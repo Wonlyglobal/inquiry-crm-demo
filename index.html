@@ -1887,7 +1887,7 @@
       .origin-review .input,.origin-choice select.input{box-sizing:border-box;width:100%;min-width:0;border:1px solid #bbb;border-radius:9px;background-color:white;color:#171717}
       .origin-review small,.brief-check small,.origin-choice small{display:block;margin-top:4px;color:#494949;line-height:1.55}
     </style>
-  <link rel="stylesheet" href="./assets/market-insights.css?v=1"></head>
+  <link rel="stylesheet" href="./assets/market-insights.css?v=2"></head>
   <body>
     <section id="boot" class="boot-shell">
       <div class="boot-card"><span class="boot-spinner"></span><span>正在进入询盘 CRM…</span></div>
@@ -3242,7 +3242,7 @@ import {recoveryIntent,recoveryRedirect,cleanRecoveryUrl,observePasswordRecovery
       import {followupSource,followupSummaryZh} from './assets/followup-summary-zh.mjs?v=20261201-recorded5';
       import {receiptIndex,ledgerItems} from './assets/dashboard-inquiry-ledger.mjs?v=20261228-screen1';
       import {mountActionCharts,buildActionCharts} from "./assets/dashboard-action-charts.mjs?v=20261228-screen1";
-      import {mountInsights} from "./assets/market-insights.mjs?v=1";
+      import {mountInsights} from "./assets/market-insights.mjs?v=2";
       import {officialInquiryRows,inquiryOrigins,dashboardChannelRows} from './assets/official-inquiries.mjs?v=20261228-screen1';
       import {mountCustomerVisits} from "./assets/customer-visits.mjs?v=20261211-2";
       import {buildCustomerDirectory,mountCustomerDirectory,customerRecordTitle,registrationLabel} from './assets/customer-directory.mjs?v=20261216-nodes17';
@@ -7299,9 +7299,9 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
       }
       function renderMarketingWorkbench(rows){
         if(!["owner","marketing"].includes(profile?.role))return;
-        if(!dashboardHasSuccessfulLoad && !rows.length)$("#mi").textContent="正在核对官方询盘…";else mountInsights($("#mi"),{rows,costs:dashboardState.costs,social:canUseOwnerAgentWorld(profile,currentAuthUser)?async kind=>{
-          const {data,error}=await supabase.rpc("read_agent_private_intelligence",{p_kind:kind,p_from:null,p_to:null,p_key:null,p_limit:1});
-          if(error)throw error;return data?.documents?.[0]?.document;
+        if(!dashboardHasSuccessfulLoad && !rows.length)$("#mi").textContent="正在核对官方询盘…";else mountInsights($("#mi"),{rows,costs:dashboardState.costs,social:canUseOwnerAgentWorld(profile,currentAuthUser)?async()=>{
+          const {data,error}=await supabase.functions.invoke("market-summary",{body:{}});
+          if(error)throw error;return data;
         }:null,role:profile.role,type:marketingRange().type,profiles:dashboardState.profiles,open:id=>openInquiryDetail(id),seo:profile.role==="owner"&&canUseOwnerAgentWorld(profile,currentAuthUser)?async()=>{await refreshSeoDashboard();return seoDashboardState}:null});
         const {type,start,end}=marketingRange(),periodLabel={today:"今日",week:"本周",month:"本月",quarter:"本季度",year:"本年度"}[type]||"所选周期";rows=rows.filter(x=>!x.excluded_from_dashboard&&inRange(x.created_at,start,end));const visibleInquiryIds=new Set(rows.map(x=>x.id)),visibleCompanyIds=new Set(rows.map(x=>x.company_id).filter(Boolean)),intakes=(dashboardState.emailIntakes||[]).filter(x=>(!x.inquiry_id||visibleInquiryIds.has(x.inquiry_id))&&inRange(x.received_at||x.created_at,start,end)),companies=(dashboardState.researchCompanies||[]).filter(x=>visibleCompanyIds.has(x.id)),periodEmails=intakes,unprocessed=intakes.filter(x=>["pending","processing","pending_review","failed"].includes(String(x.processing_status||"").toLowerCase())),validityPending=rows.filter(x=>x.validity==="pending"),researchPending=companies.filter(x=>!["completed","confirmed","done","ready"].includes(String(x.research_status||"").toLowerCase())),assignmentPending=rows.filter(x=>x.validity==="valid"&&x.status==="pending_assignment"),validDecided=rows.filter(x=>x.validity!=="pending"),validCount=validDecided.filter(x=>x.validity==="valid").length;
         $("#marketing-workbench-kpis").innerHTML=[[`${periodLabel}新邮件`,periodEmails.length],["待分拣邮件",unprocessed.length],["有效性待确认",validityPending.length],["背调待完成",researchPending.length],["待主管分配",assignmentPending.length]].map(([label,value],i)=>`<div class="sales-workbench-kpi"><span>${label}</span><b class="${i>0&&Number(value)>0?"danger-text":""}">${value}</b></div>`).join("");

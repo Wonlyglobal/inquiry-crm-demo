@@ -69,29 +69,45 @@ export function mountInsights(root,{rows,role,type,profiles=[],open,seo,costs=[]
  el(box,'p',label+' · '+(r?.amount_cny!=null&&Number.isFinite(Number(r.amount_cny))?Number(r.amount_cny).toLocaleString('zh-CN')+' 元':'暂无可见记录'))
  }
  if(role==='owner'&&social){
- const btn=el(box,'button','查看社媒快照'),area=el(box,'div')
+ const btn=el(box,'button','读取社媒与 GEO'),area=el(box,'div')
+ area.setAttribute('aria-live','polite')
  btn.onclick=async()=>{
- btn.disabled=true;area.textContent='正在读取…'
- const lines=await Promise.all(['instagram','facebook','youtube','tiktok'].map(async kind=>{
- try{return socialLine(kind,await social(kind))}catch{return kind+' · 读取失败'}
- }))
- area.textContent='已保存帖子的累计值，非当期增量。括号内为有数据的帖子数。'
- lines.forEach(line=>el(area,'p',line));btn.disabled=false
+ btn.disabled=true;area.textContent='正在读取社媒平台汇总…'
+ try{
+ const data=await social()
+ area.replaceChildren()
+ if(data?.status==='pending'){area.textContent='平台尚未提供市场汇总。';return}
+ const groups=metricGroups(data)
+ el(area,'p',data.period.from+' 至 '+data.period.to+' · 平台更新于 '+new Date(data.generated_at).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai'})+' 北京时间')
+ for(const {title,items} of groups){
+ el(area,'h4',title)
+ if(!items.length)el(area,'p','平台未返回该项')
+ for(const {name,values} of items){
+ const card=el(area,'section','','mi-platform')
+ el(card,'strong',name)
+ const metrics=el(card,'div')
+ for(const [label,value] of values){
+ const item=el(metrics,'span');el(item,'small',label);el(item,'b',value)
+ }
+ }
+ }
+ el(area,'p','按社媒平台统计周期展示，不随询盘筛选变化。— 表示平台未提供。')
+ }catch{area.textContent='社媒汇总暂不可用，请稍后重试。'}finally{btn.disabled=false}
  }
  }
  el(box,'p','Google 首页关键词数量及广告平台实时花费待接入')
 }
 
-export function socialLine(kind,doc){
- const missing=kind+' · 暂无可用快照'
- if(!doc||doc.kind!==kind||!Array.isArray(doc.sections))return missing
- const meta=JSON.parse(doc.sections.find(x=>x.title==='来源日期与覆盖')?.body||'null')
- if(meta?.platform!==kind||meta.status==='unavailable')return missing
- const posts=doc.sections.filter(s=>s.title.startsWith('已发布逐帖明细')).flatMap(s=>s.body.split('\n').filter(line=>line.startsWith('发布：')))
- if(!posts.length||posts.length!==meta.saved_posts)return missing
- function sum(key){
- const values=posts.flatMap(line=>line.split('；').filter(x=>x.startsWith(key+'=')&&/^\d+$/.test(x.slice(key.length+1))).map(x=>Number(x.slice(key.length+1))))
- return values.length?values.reduce((a,b)=>a+b,0)+'（'+values.length+'/'+posts.length+'）':'未返回'
+export function metricGroups(data){
+ if(data?.status!=='available'||!data.period?.from||!data.period?.to)throw Error('missing')
+ function rows(items,key,fields){
+ return (items||[]).map(r=>({name:r[key],values:Object.entries(fields).map(([field,label])=>{
+ const n=r[field]
+ return [label,Number.isSafeInteger(n)&&n>=0?n.toLocaleString('zh-CN'):'—']
+ })}))
  }
- return kind+' · '+String(doc.generated_at||doc.period?.to||'日期未知').slice(0,10)+' · 曝光 '+sum('impressions')+' · 观看 '+sum('views')
+ return [
+ {title:'社媒平台',items:rows(data.platforms,'platform',{posts:'发布帖子',impressions:'曝光',followers:'粉丝',interactions:'互动'})},
+ {title:'GEO · 生成式搜索',items:rows(data.geo,'engine',{samples:'样本',brand_mentions:'品牌提及',citations:'引用'})}
+ ]
 }

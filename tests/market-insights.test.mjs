@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {compute,socialLine} from '../assets/market-insights.mjs'
+import {compute,metricGroups} from '../assets/market-insights.mjs'
 test('market: screened, Shanghai boundary, matching periods and role',()=>{
  const now=Date.parse('2026-12-02T01:00:00Z')
  const a=['2026-11-30T16:00:00Z','2026-11-30T15:59:59Z','2025-12-01T00:00:00Z','2026-11-01T00:00:00Z'].map((created_at,i)=>({created_at,id:String(i),screenedInquiry:true,source:'website',primary_source:'linkedin'}))
@@ -10,9 +10,9 @@ test('market: screened, Shanghai boundary, matching periods and role',()=>{
  assert.deepEqual(result('sales'),[])
  assert.equal(compute(a,'owner','month',{source:'email'},now)[0].groups[0].length,0)
 })
-test('social: measured zero, missing and historical snapshot',()=>{
- const doc={kind:'instagram',sections:[{title:'来源日期与覆盖',body:'{"platform":"instagram","saved_posts":1}'},{title:'已发布逐帖明细 1/1',body:'发布：日期；views=0'}]}
- assert.match(socialLine('instagram',doc),/曝光 未返回 · 观看 0/)
- doc.sections[1].title='历史逐帖明细'
- assert.match(socialLine('instagram',doc),/暂无/)
+test('source-only counts keep missing separate from measured zero',()=>{
+ const [social,geo]=metricGroups({status:'available',period:{from:'2026-01-01',to:'2026-01-31'},platforms:[{platform:'Example',posts:1,followers:2,impressions:null,interactions:0}],geo:[{engine:'Test',brand_mentions:4,citations:0}]})
+ assert.deepEqual(social.items[0].values.map(x=>x[1]),['1','—','2','0'])
+ assert.deepEqual(geo.items[0].values.map(x=>x[1]),['—','4','0'])
+ assert.throws(()=>metricGroups({status:'pending'}))
 })

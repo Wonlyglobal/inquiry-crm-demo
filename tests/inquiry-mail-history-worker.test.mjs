@@ -120,3 +120,49 @@ test('a failed Sent scan resumes without searching the Inbox again',async()=>{
  assert.equal((await processHistoryChunk(h.args)).progress.status,'completed');
  assert.deepEqual(h.calls.filter(c=>c[0]==='lock').map(c=>c[1]),['INBOX','Sent','Sent']);
 });
+
+test('IMAP false on compound search retries individual fields without requiring extra access',async()=>{
+ const h=harness();
+ h.args.ImapFlow=class extends h.args.ImapFlow{
+  async search(q){return q.or?false:q.header.references?[1]:[]}
+ };
+ const r=await processHistoryChunk(h.args);
+ assert.equal(r.progress.counts.stored,1);
+});
+test('only approved jobs can compare three headers in memory when server refuses header searches',async()=>{
+ for(const allowed of [false,true]){
+  const h=harness();let comparisons=0;
+  h.job.cursor={allow_header_fallback:allowed};
+  h.args.ImapFlow=class extends h.args.ImapFlow{
+   async search(q){return q.header||q.or?false:[1,2,3]}
+   async fetchAll(ids,fields,opts){
+    assert.equal(opts.uid,true);
+    if(fields.internalDate){
+     assert.deepEqual(fields,{uid:true,internalDate:true});
+     return [1,2,3].map(uid=>({uid,internalDate:new Date(uid===3?'2026-11-27T01:00Z':'2026-11-10T00:00Z')}));
+    }
+    comparisons++;
+    assert.equal(ids,'1,2');
+    assert.deepEqual(fields,{uid:true,headers:['Message-ID','In-Reply-To','References']});
+    return [{uid:1,headers:Buffer.from('References: <a>\r\n <root>\r\n')},
+     {uid:2,headers:Buffer.from('In-Reply-To: <root-extra>\r\nMessage-ID: <private-other>\r\n')}];
+   }
+  };
+  await processHistoryChunk(h.args);
+  assert.equal(comparisons,allowed?1:0);
+  assert.deepEqual(h.calls.filter(x=>x[0]==='fetchOne').map(x=>x[1]),allowed?[1]:[]);
+  assert.equal(h.writes.length,allowed?1:0);
+  assert.doesNotMatch(JSON.stringify(h.finishes),/private-other|root-extra/);
+ }
+});
+test('missing results in an approved page stay incomplete and cannot trigger a download',async()=>{
+ const h=harness();h.job.cursor={allow_header_fallback:true};
+ h.args.ImapFlow=class extends h.args.ImapFlow{
+  async search(q){return q.header||q.or?false:[1]}
+  async fetchAll(ids,fields){return fields.internalDate?[{uid:1,internalDate:new Date('2026-10-01')}]:[]}
+ };
+ const r=await processHistoryChunk(h.args);
+ assert.equal(r.progress.error_code,'read_failed');
+ assert.equal(h.finishes[0].new_cursor.last_failure.phase,'thread_headers');
+ assert.equal(h.writes.length,0);
+});

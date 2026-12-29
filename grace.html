@@ -1471,6 +1471,9 @@
       }
       .email-class-tabs { display:flex; gap:12px; flex-wrap:wrap; padding:8px 18px 20px; }
       .email-class-tab { border:1px solid var(--line); border-radius:999px; background:#fff; color:var(--muted); padding:8px 13px; font-size:12px; font-weight:700; cursor:pointer; }
+      .mail-intent { margin:12px 0; padding:14px; border:1px solid var(--line); border-radius:14px; line-height:1.7; overflow-wrap:anywhere; }
+      .email-class-tab:hover { border-color:currentColor; }
+      .email-class-tab:focus-visible { outline:2px solid #222; outline-offset:3px; }
       .email-class-tab b { margin-left:5px; color:inherit; }
       .email-class-tab.active { border-color:var(--brand); background:var(--brand); color:#fff; }
       .email-detail-meta { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px 18px; margin-bottom:16px; }
@@ -1888,7 +1891,7 @@
       .origin-review small,.brief-check small,.origin-choice small{display:block;margin-top:4px;color:#494949;line-height:1.55}
     </style>
   <link rel="stylesheet" href="./assets/business-overview.css?v=1">
-  <link rel="stylesheet" href="./assets/market-insights.css?v=2"></head>
+  <link rel="stylesheet" href="./assets/market-insights.css?v=3"></head>
   <body>
     <section id="boot" class="boot-shell">
       <div class="boot-card"><span class="boot-spinner"></span><span>Grace 正在准备…</span></div>
@@ -3175,7 +3178,7 @@
     <script type="module">
       import {initRegistration,mountReview,syncBrief,showBrief,verifyBrief} from "./assets/inquiry-review.mjs?v=20261228-1";
       import {mountOperations} from "./assets/operations-review.mjs?v=20261228-2";
-      import {mountBoard} from "./assets/outreach-board.mjs?v=20261228-2";
+      import {mountBoard} from "./assets/outreach-board.mjs?v=20261229-mail";
       let unmountOutreach;
       import {canReview,mountUsage,report,trackEntry,usageHelp} from "./assets/sales-usage.mjs?v=20261228-4";
       import {inquiryOwnerName} from "./assets/inquiry-external-owner.mjs?v=20261207-external1";
@@ -3207,7 +3210,7 @@ import {recoveryIntent,recoveryRedirect,cleanRecoveryUrl,observePasswordRecovery
       import {mountUnifiedCalendar,calendarToday} from "./assets/unified-followup-calendar.mjs?v=20261208-1";
       let unifiedCalendar=null;
       import {mountProspectReminders,mountDailyFollowupReminder} from "./assets/prospect-reminders.mjs?v=20261208-daily1";
-      import {leadWorkspaceRoute} from "./assets/lead-workspace-route.mjs?v=20261202-simple1";
+      import {leadWorkspaceRoute} from "./assets/lead-workspace-route.mjs?v=20261229-local";
       import {openLeadWorkspaceFrame} from "./assets/lead-workspace-frame.mjs?v=20261029-1";
       import {mailboxState} from './assets/mailbox-multi.mjs?v=20261028';
       import {createDailyReportController} from './assets/daily-report-ui.mjs?v=20261028-flow1';
@@ -3243,7 +3246,7 @@ import {recoveryIntent,recoveryRedirect,cleanRecoveryUrl,observePasswordRecovery
         if(!profile?.id||!businessRows.has(rows)||businessRows.get(rows).uid!==profile.id){root.replaceChildren();root.hidden=true;return}
         businessOverview(root,{rpc:(name,args)=>supabase.rpc(name,args),rows:businessRows.get(rows).items,today:chinaDate(),amount:amountCny,role:profile.role,uid:profile.id});
       }
-      import {mountInsights} from "./assets/market-insights.mjs?v=2";
+      import {mountInsights} from "./assets/market-insights.mjs?v=3";
       import {officialInquiryRows,inquiryOrigins,dashboardChannelRows} from './assets/official-inquiries.mjs?v=20261228-screen1';
       import {mountCustomerVisits} from "./assets/customer-visits.mjs?v=20261211-2";
       import {buildCustomerDirectory,mountCustomerDirectory,customerRecordTitle,registrationLabel} from './assets/customer-directory.mjs?v=20261216-nodes17';
@@ -3922,7 +3925,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         button.setAttribute("aria-disabled","false");
       }
       let partialResearchBatchRunning=false, partialResearchStop=false;
-      let activeModuleView = "", activeInquiryScope = "", activeInquiryArchive = false, activeTodayCategory = "all", emailTriageFilter = "pending", mailboxFolder = "inbox", followCalendarRange = "week", moduleLoadVersion = 0, moduleRows = [], moduleColumns = [], moduleRowClick = null, knowledgeCountState = null, mailTemplateItems = new Map(), mailComposerMessage = null, selectedMaterialAttachments = [], mailAiDraftId = null, mailResponsePlan = null, mailFactCheckState = null, mailFactCheckRunning = false;
+      let activeModuleView = "", activeInquiryScope = "", activeInquiryArchive = false, activeTodayCategory = "all", emailTriageFilter = "all", mailboxFolder = "inbox", followCalendarRange = "week", moduleLoadVersion = 0, moduleRows = [], moduleColumns = [], moduleRowClick = null, knowledgeCountState = null, mailTemplateItems = new Map(), mailComposerMessage = null, selectedMaterialAttachments = [], mailAiDraftId = null, mailResponsePlan = null, mailFactCheckState = null, mailFactCheckRunning = false;
       $$("[data-international-tab]").forEach(button=>button.addEventListener("click",()=>setInternationalCalendarTab(button.dataset.internationalTab)));
       $("#festival-prev").addEventListener("click",()=>changeFestivalMonth(-1));
       $("#festival-next").addEventListener("click",()=>changeFestivalMonth(1));
@@ -5675,7 +5678,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
             : ["客户管理", "按业务员查看权限范围内的客户，区分自主开发、官方分配和转介绍", "可见客户"],
           "sales-today": ["今日工作台", "查看潜客跟进提醒、主管分配询盘及已关联询盘的客户新回复", "销售任务"],
           "follow-calendar": ["跟进日历", "按天查看每位业务员的开发信、客户来信和邮件回复情况", "每日邮件跟进"],
-          email: ["邮件分拣", "公共询盘邮箱自动接收（通常 60 秒内同步）；确认真实邮件后可一键转为官方询盘", "待分拣邮件"],
+          email: ["邮件分拣", "公共收件箱自动分拣新来信。明确采购自动转为官方询盘，待确认有效性。其余分类保留，可查看判断依据并纠正。", "收件列表"],
           communications: ["客户沟通记录", "汇总业务员发信、客户来信及 inquiry 公共邮箱同步结果；点击记录可查看所属询盘的完整沟通时间线", "全部收发信"],
           mailbox: ["我的邮箱", "与个人阿里邮箱双向同步；可直接收件、写信、查看已发送并回复客户", "邮件列表"],
           whatsapp: ["WhatsApp Business", "在 CRM 内实时接收客户消息、查看会话并通过官方 Cloud API 直接回复", "客户会话"],
@@ -6074,9 +6077,9 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
           if(activeInquiryArchive){columns=["编号","询盘主题","原负责人","归档时间","归档原因","操作"];mapper=x=>({id:x.id,meta:{searchText:`${x.inquiry_no} ${x.title} ${x.archive_reason||""}`},cells:[String(x.inquiry_no||"").padStart(6,"0"),x.title,x.owner_name||"—",fmtDate(x.archived_at),x.archive_reason||"—"],actions:[{label:"恢复询盘",onClick:()=>restoreArchivedInquiry(x)}]});}
           clickable = !activeInquiryArchive;
         } else if (view === "email") {
-          query = loadModuleRowsPaged((from,to)=>supabase.from("email_intake").select("id,sender_email,subject,processing_status,triage_label,received_at,created_at,inquiry_id,trashed_at,trashed_by").order("created_at", { ascending: false }).range(from,to));
-          columns = ["选择","发件人", "邮件主题", "标记", "处理状态", "收件时间", "进入系统时间", "操作"];
-          mapper = (x) => ({ id: x.inquiry_id,emailIntakeId:x.id,selectionId:x.id,cells:["",x.sender_email,x.subject,{linked:"已关联询盘",real:"真实邮件",warmup:"养号邮件",excluded:"已排除",pending:"待分拣",trash:"垃圾箱"}[emailIntakeCategory(x)],{pending_review:"待人工分拣",converted:"已转询盘",rejected:"已排除",researching:"背调中",researched:"已完成背调",registered:"已提交分配",forwarded:"已转发业务员"}[x.processing_status]||x.processing_status,fmtDate(x.received_at||x.created_at),fmtDate(x.created_at)],actions:[{label:"查看详情",onClick:()=>openEmailIntakeDetail(x.id)}] });
+          query = loadModuleRowsPaged((from,to)=>supabase.from("email_intake").select("id,sender_email,subject,processing_status,triage_label,auto_intent,received_at,created_at,inquiry_id,trashed_at,trashed_by").order("created_at", { ascending: false }).range(from,to));
+          columns = ["选择","发件人", "邮件主题", "邮件意图", "标记", "处理状态", "收件时间", "进入系统时间", "操作"];
+          mapper = (x) => ({ id: x.inquiry_id,emailIntakeId:x.id,selectionId:x.id,cells:["",x.sender_email,x.subject,x.auto_intent?.label||"—",{classified:"已分类",linked:"已关联询盘",real:"真实邮件",warmup:"养号邮件",excluded:"已排除",pending:"待分拣",trash:"垃圾箱"}[emailIntakeCategory(x)],x.triage_label==="classified"?"分类保留":{pending_review:"待人工分拣",converted:"已转询盘",rejected:"已排除",researching:"背调中",researched:"已完成背调",registered:"已提交分配",forwarded:"已转发业务员"}[x.processing_status]||x.processing_status,fmtDate(x.received_at||x.created_at),fmtDate(x.created_at)],actions:[{label:"查看详情",onClick:()=>openEmailIntakeDetail(x.id)}] });
           clickable = true;
         } else if (view === "communications") {
           const [messagesResult,mailboxResult,whatsappMessagesResult]=await Promise.all([
@@ -6259,12 +6262,20 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         if (view === "public-pool") renderPublicPoolInsights(data || [],publicPoolRequests);
         let sourceRows=view==="public-pool"?[...(data||[])].sort((a,b)=>new Date(b.public_pool_entered_at||b.updated_at)-new Date(a.public_pool_entered_at||a.updated_at)):(data||[]);
         if(view==="email"){
-          const counts={all:0,pending:0,linked:0,real:0,warmup:0,excluded:0,trash:0};
+          const counts={all:0,classified:0,pending:0,linked:0,real:0,warmup:0,excluded:0,trash:0};
           sourceRows.forEach(item=>{const category=emailIntakeCategory(item);counts[category]++;if(category!=="trash")counts.all++});
-          const tabs=[["pending","待分拣"],["linked","已关联询盘"],["real","真实邮件"],["warmup","养号邮件"],["excluded","已排除"],["all","全部"],["trash","垃圾箱"]];
-          $("#email-class-tabs").innerHTML=tabs.map(([key,label])=>`<button class="email-class-tab ${emailTriageFilter===key?"active":""}" type="button" data-email-class="${key}">${label}<b>${counts[key]}</b></button>`).join("");
+          const tabs=[["all","全部"],["classified","分类保留"],["pending","待分拣"],["linked","已关联询盘"],["real","真实邮件"],["warmup","养号邮件"],["excluded","已排除"],["trash","垃圾箱"]];
+          const intentLabels=["明确采购","渠道合作","产品咨询","往来跟进","售后服务","供应推广","系统通知","风险提示","测试或退订","其他来信"];
+          const intentKey=item=>item.trashed_at||!item.auto_intent?.label?null:"intent-"+intentLabels.indexOf(item.auto_intent.label);
+          for(const item of sourceRows){
+            const key=intentKey(item);
+            if(key)counts[key]=(counts[key]||0)+1;
+          }
+          intentLabels.forEach((label,i)=>{const key="intent-"+i;if(counts[key])tabs.push([key,label])});
+          if(!tabs.some(([key])=>key===emailTriageFilter))emailTriageFilter="all";
+          $("#email-class-tabs").innerHTML=tabs.map(([key,label])=>`<button class="email-class-tab ${emailTriageFilter===key?"active":""}" type="button" aria-pressed="${emailTriageFilter===key}" data-email-class="${key}">${label}<b>${counts[key]}</b></button>`).join("");
           $$("#email-class-tabs button").forEach(button=>button.addEventListener("click",()=>{emailTriageFilter=button.dataset.emailClass;loadModule("email")}));
-          sourceRows=sourceRows.filter(item=>emailTriageFilter==="all"?!item.trashed_at:emailIntakeCategory(item)===emailTriageFilter);
+          sourceRows=sourceRows.filter(item=>emailTriageFilter==="all"?!item.trashed_at:emailTriageFilter.startsWith("intent-")?intentKey(item)===emailTriageFilter:emailIntakeCategory(item)===emailTriageFilter);
           $("#email-trash-selected").classList.toggle("hidden",emailTriageFilter==="trash");
           $("#email-restore-selected").classList.toggle("hidden",emailTriageFilter!=="trash");
           $("#email-delete-selected").classList.toggle("hidden",emailTriageFilter!=="trash"||profile.role!=="owner");
@@ -6438,11 +6449,17 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
       $("#email-restore-selected").addEventListener("click",()=>manageSelectedEmails("restore"));
       $("#email-delete-selected").addEventListener("click",()=>manageSelectedEmails("delete"));
       const aiTriageClassificationNames={real_inquiry:"真实询盘",warmup:"养号邮件",spam:"垃圾邮件",supplier_promotion:"供应商推销",job_application:"求职邮件",other:"其他"};
+      function mailIntentSummary(email){
+        const intent=email.auto_intent;
+        if(!intent?.label)return "";
+        const outcome=intent.converted?"初筛时已转为官方询盘，初始状态为待确认":intent.hold||"初筛时已分类保留";
+        return '<div class="hint mail-intent"><b>自动分拣 · '+esc(intent.label)+'</b><br>'+esc(intent.reason||"")+"<br>"+esc(outcome)+"</div>";
+      }
       function emailIntakeCategory(email){
         if(email.trashed_at)return "trash";
         if(email.inquiry_id)return "linked";
         if(email.processing_status==="rejected")return "excluded";
-        return ["real","warmup"].includes(email.triage_label)?email.triage_label:"pending";
+        return ["real","warmup","classified"].includes(email.triage_label)?email.triage_label:"pending";
       }
       function emailLocalFields(body){
         const fields={};
@@ -6505,16 +6522,16 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
       }
       async function openEmailIntakeDetail(emailIntakeId){
         openDashboardModal("邮件详情",'<p class="hint">正在读取完整邮件内容…</p>');
-        const [{data:email,error},{data:suggestion}]=await Promise.all([supabase.from("email_intake").select("id,sender_email,sender_name,recipient_email,subject,body_text,processing_status,triage_label,received_at,created_at,inquiry_id,trashed_at").eq("id",emailIntakeId).single(),supabase.from("ai_suggestions").select("*").eq("suggestion_type","email_intake_triage").eq("target_type","email_intake").eq("target_id",emailIntakeId).order("created_at",{ascending:false}).limit(1).maybeSingle()]);
+        const [{data:email,error},{data:suggestion}]=await Promise.all([supabase.from("email_intake").select("id,sender_email,sender_name,recipient_email,subject,body_text,processing_status,triage_label,auto_intent,received_at,created_at,inquiry_id,trashed_at").eq("id",emailIntakeId).single(),supabase.from("ai_suggestions").select("*").eq("suggestion_type","email_intake_triage").eq("target_type","email_intake").eq("target_id",emailIntakeId).order("created_at",{ascending:false}).limit(1).maybeSingle()]);
         if(error||!email){$("#dashboard-modal").classList.add("hidden");return toast("邮件详情加载失败："+(error?.message||"记录不存在"))}
-        const triageName={linked:"已关联询盘",real:"真实邮件",warmup:"养号邮件",excluded:"已排除",trash:"垃圾箱",pending:"待分拣"}[emailIntakeCategory(email)];
-        const processingName={pending_review:"待人工分拣",converted:"已转询盘",rejected:"已排除",researching:"背调中",researched:"已完成背调",registered:"已提交分配",forwarded:"已转发业务员"}[email.processing_status]||email.processing_status||"—";
+        const triageName={classified:"已分类",linked:"已关联询盘",real:"真实邮件",warmup:"养号邮件",excluded:"已排除",trash:"垃圾箱",pending:"待分拣"}[emailIntakeCategory(email)];
+        const processingName=email.triage_label==="classified"?"分类保留":{pending_review:"待人工分拣",converted:"已转询盘",rejected:"已排除",researching:"背调中",researched:"已完成背调",registered:"已提交分配",forwarded:"已转发业务员"}[email.processing_status]||email.processing_status||"—";
         const actions=email.trashed_at
           ? '<button id="email-detail-restore" class="ghost" type="button">恢复邮件</button>'
           : email.inquiry_id
             ? '<button id="email-detail-open-inquiry" class="primary" type="button">打开关联询盘</button>'
             : '<button id="email-detail-trash" class="ghost" type="button">移入垃圾箱</button><button id="email-detail-warmup" class="ghost" type="button">标记养号邮件</button><button id="email-detail-convert" class="primary" type="button">转为官方询盘</button>';
-        openDashboardModal("邮件详情 · "+(email.subject||"无主题"),`<div class="email-detail-meta"><div><span>发件人</span><b>${esc([email.sender_name,email.sender_email].filter(Boolean).join(" · ")||"—")}</b></div><div><span>收件人</span><b>${esc(email.recipient_email||"—")}</b></div><div><span>收件时间</span><b>${esc(fmtDate(email.received_at||email.created_at))}</b></div><div><span>当前判断</span><b>${esc(triageName+" · "+processingName)}</b></div></div>${email.trashed_at?"":emailLocalEvidenceCard(email)+(suggestion?aiTriageCard(suggestion):"")}<p class="hint">请核对原文中的公司、联系人和需求，再由人工决定业务处理。</p>${renderEmailReadableBody(email.body_text)}<div class="email-detail-actions">${actions}</div>`);
+        openDashboardModal("邮件详情 · "+(email.subject||"无主题"),`<div class="email-detail-meta"><div><span>发件人</span><b>${esc([email.sender_name,email.sender_email].filter(Boolean).join(" · ")||"—")}</b></div><div><span>收件人</span><b>${esc(email.recipient_email||"—")}</b></div><div><span>收件时间</span><b>${esc(fmtDate(email.received_at||email.created_at))}</b></div><div><span>当前判断</span><b>${esc(triageName+" · "+processingName)}</b></div></div>${mailIntentSummary(email)}${email.trashed_at?"":emailLocalEvidenceCard(email)+(suggestion?aiTriageCard(suggestion):"")}<p class="hint">请核对原文中的公司、联系人和需求，再由人工决定业务处理。</p>${renderEmailReadableBody(email.body_text)}<div class="email-detail-actions">${actions}</div>`);
         const close=()=>$("#dashboard-modal").classList.add("hidden");
         $("#email-ai-analyze")?.addEventListener("click",async event=>{const button=event.currentTarget,original=button.textContent;button.disabled=true;button.textContent="AI 分析中…";const result=await supabase.functions.invoke("email-intake-ai",{body:{email_intake_id:email.id}});let message=result.data?.error||result.error?.message;if(result.error?.context)try{message=(await result.error.context.clone().json())?.error||message}catch{}button.disabled=false;button.textContent=original;if(message)return toast("AI 分拣分析失败："+message);toast(result.data?.cached?"已读取现有 AI 分拣建议":"AI 分拣建议已生成");await openEmailIntakeDetail(email.id)});
         $$('[data-ai-triage-review]').forEach(button=>button.addEventListener("click",()=>reviewEmailTriageSuggestion(suggestion,button.dataset.aiTriageReview)));
@@ -7298,14 +7315,17 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         $("#manager-workload").innerHTML=`<h4>业务员负载</h4>${loads.length?loads.map(x=>`<div class="workload-row" data-sales-profile-name="${esc(x.name)}" role="button" tabindex="0"><span>${esc(x.name)}</span><div><div class="workload-bar"><i style="width:${Math.max(4,x.active/max*100)}%"></i></div><small>${x.late?`响应超时 ${x.late}`:"响应正常"}${x.tasks?` · 逾期任务 ${x.tasks}`:""}</small></div><b>${x.active} 条</b></div>`).join(""):'<div class="empty">暂无业务员数据</div>'}`;
         $$('[data-sales-profile-name]').forEach(row=>{const open=()=>{const member=sales.find(x=>x.full_name===row.dataset.salesProfileName);if(member)openSalesProfilePage(member.id)};row.addEventListener("click",open);row.addEventListener("keydown",event=>{if(event.key==="Enter")open()})});
       }
+      function showMarketMetrics(rows,profiles,costs){
+        mountInsights($("#mi"),{rows,stage:displayInquiryStage,country:displayCountry,costs,social:canUseOwnerAgentWorld(profile,currentAuthUser)?async()=>{
+          const {data,error}=await supabase.functions.invoke("market-summary",{body:{}});
+          if(error)throw error;return data;
+        }:null,role:profile.role,type:marketingRange().type,profiles,open:id=>openInquiryDetail(id),seo:profile.role==="owner"&&canUseOwnerAgentWorld(profile,currentAuthUser)?async()=>{await refreshSeoDashboard();return seoDashboardState}:null});
+      }
       function renderMarketingWorkbench(rows){
         showBusiness("market-business",rows);
         if(!["owner","marketing"].includes(profile?.role))return;
-        if(!dashboardHasSuccessfulLoad && !rows.length)$("#mi").textContent="正在核对官方询盘…";else mountInsights($("#mi"),{rows,costs:dashboardState.costs,social:canUseOwnerAgentWorld(profile,currentAuthUser)?async()=>{
-          const {data,error}=await supabase.functions.invoke("market-summary",{body:{}});
-          if(error)throw error;return data;
-        }:null,role:profile.role,type:marketingRange().type,profiles:dashboardState.profiles,open:id=>openInquiryDetail(id),seo:profile.role==="owner"&&canUseOwnerAgentWorld(profile,currentAuthUser)?async()=>{await refreshSeoDashboard();return seoDashboardState}:null});
-        const {type,start,end}=marketingRange(),periodLabel={today:"今日",week:"本周",month:"本月",quarter:"本季度",year:"本年度"}[type]||"所选周期";rows=rows.filter(x=>!x.excluded_from_dashboard&&inRange(x.created_at,start,end));const visibleInquiryIds=new Set(rows.map(x=>x.id)),visibleCompanyIds=new Set(rows.map(x=>x.company_id).filter(Boolean)),intakes=(dashboardState.emailIntakes||[]).filter(x=>(!x.inquiry_id||visibleInquiryIds.has(x.inquiry_id))&&inRange(x.received_at||x.created_at,start,end)),companies=(dashboardState.researchCompanies||[]).filter(x=>visibleCompanyIds.has(x.id)),periodEmails=intakes,unprocessed=intakes.filter(x=>["pending","processing","pending_review","failed"].includes(String(x.processing_status||"").toLowerCase())),validityPending=rows.filter(x=>x.validity==="pending"),researchPending=companies.filter(x=>!["completed","confirmed","done","ready"].includes(String(x.research_status||"").toLowerCase())),assignmentPending=rows.filter(x=>x.validity==="valid"&&x.status==="pending_assignment"),validDecided=rows.filter(x=>x.validity!=="pending"),validCount=validDecided.filter(x=>x.validity==="valid").length;
+        if(!dashboardHasSuccessfulLoad && !rows.length)$("#mi").textContent="正在核对官方询盘…";else showMarketMetrics(rows,dashboardState.profiles,dashboardState.costs);
+        const {type,start,end}=marketingRange(),periodLabel={today:"今日",week:"本周",month:"本月",quarter:"本季度",year:"本年度"}[type]||"所选周期";rows=rows.filter(x=>!x.excluded_from_dashboard&&inRange(x.created_at,start,end));const visibleInquiryIds=new Set(rows.map(x=>x.id));rows=rows.filter(x=>x.screenedInquiry===true);const visibleCompanyIds=new Set(rows.map(x=>x.company_id).filter(Boolean)),intakes=(dashboardState.emailIntakes||[]).filter(x=>!x.trashed_at&&(!x.inquiry_id||visibleInquiryIds.has(x.inquiry_id))&&inRange(x.received_at||x.created_at,start,end)),companies=(dashboardState.researchCompanies||[]).filter(x=>visibleCompanyIds.has(x.id)),periodEmails=intakes,unprocessed=intakes.filter(x=>!x.inquiry_id&&!x.triage_label&&["pending","processing","pending_review","failed"].includes(String(x.processing_status||"").toLowerCase())),validityPending=rows.filter(x=>x.validity==="pending"),researchPending=companies.filter(x=>!["completed","confirmed","done","ready"].includes(String(x.research_status||"").toLowerCase())),assignmentPending=rows.filter(x=>x.validity==="valid"&&x.status==="pending_assignment"),validDecided=rows.filter(x=>x.validity!=="pending"),validCount=validDecided.filter(x=>x.validity==="valid").length;
         $("#marketing-workbench-kpis").innerHTML=[[`${periodLabel}新邮件`,periodEmails.length],["待分拣邮件",unprocessed.length],["有效性待确认",validityPending.length],["背调待完成",researchPending.length],["待主管分配",assignmentPending.length]].map(([label,value],i)=>`<div class="sales-workbench-kpi"><span>${label}</span><b class="${i>0&&Number(value)>0?"danger-text":""}">${value}</b></div>`).join("");
         const tasks=[];unprocessed.forEach(x=>tasks.push({priority:1,id:x.inquiry_id,title:x.subject||x.sender_email||"新客户邮件",reason:`${x.sender_email||"未知发件人"} · 邮件尚未完成登记`,time:x.received_at||x.created_at,label:"处理邮件",view:"email"}));validityPending.forEach(x=>tasks.push({priority:2,id:x.id,title:x.title,reason:"尚未确认有效性和无效原因",time:x.created_at,label:"判断有效性",view:"inquiry"}));researchPending.forEach(x=>tasks.push({priority:3,title:x.name||"待背调公司",reason:"公司背调尚未完成",time:x.updated_at,label:"完成背调",view:"research"}));assignmentPending.forEach(x=>{if(!tasks.some(t=>t.id===x.id))tasks.push({priority:4,id:x.id,title:x.title,reason:"已登记，等待提交或主管分配",time:x.updated_at||x.created_at,label:"检查登记",view:"inquiry"})});tasks.sort((a,b)=>a.priority-b.priority||new Date(a.time)-new Date(b.time));
         $("#marketing-priority-list").innerHTML=tasks.length?tasks.slice(0,12).map((t,i)=>`<div class="sales-task-item" data-marketing-task="${i}"><div><b>${esc(t.title)}</b><small>${esc(t.reason)}</small></div><small>${fmtDate(t.time)}</small><span class="tag">${t.label}</span></div>`).join(""):'<div class="empty"><b>暂无市场待处理事项</b><small>邮件、有效性与背调流程均已处理</small></div>';
@@ -7473,7 +7493,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         const periodRows=channelPeriod.filter(x=>x.screenedInquiry===true);
         const activeScoped=scoped.filter(x=>x.validity!=="invalid"),commercialScoped=scoped.filter(x=>x.validity==="valid");
         const decided=channelPeriod.filter(x=>x.validity!=="pending"), closed=periodRows.filter(x=>x.validity==="valid"&&["won","lost"].includes(x.status)), won=scoped.filter(x=>x.validity==="valid"&&x.status==="won"&&inRange(x.won_at||x.created_at,start,end));
-        $("#dashboard-inquiry-period").textContent="统计周期："+(type==="all"?"全部历史":fmtDate(start)+" — "+fmtDate(end))+"（北京时间）；新增按创建时间统计，仅计人工确认的官方询盘，已分拣待确认有效性也计入，排除已关闭无效记录。合并原记录不重复计数。历史月度按现有记录重算，当前跟进状态不代表当月月底快照。";
+        $("#dashboard-inquiry-period").textContent="统计周期："+(type==="all"?"全部历史":fmtDate(start)+" — "+fmtDate(end))+"（北京时间）；新增按创建时间统计，计入已分拣的官方询盘（含明确采购自动转入），已分拣待确认有效性也计入，排除已关闭无效记录。合并原记录不重复计数。历史月度按现有记录重算，当前跟进状态不代表当月月底快照。";
         $("#kpi-total").textContent=periodRows.length;
         const awaiting=periodRows.filter(x=>x.validity==="pending").length;
         $("#screened-pending-count").textContent=awaiting?"其中 "+awaiting+" 条待确认有效性":"";
@@ -8088,6 +8108,9 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         }
         renderSalesAmountRankingEarly(rows, profilesResult.data||[], targetPeopleResult.data||[], exchangeRatesResult.data||[]);
         renderDashboardInquiryMetrics(rows,profilesResult.data||[]);
+        if(businessUid===profile?.id&&["owner","marketing"].includes(profile?.role)&&!dashboardHasSuccessfulLoad&&$(".nav[data-view='marketing-center']")?.classList.contains("active")){
+          showMarketMetrics(rows,profilesResult.data||[],[]);
+        }
         setDashboardLoadState("loading","核心指标已加载，正在补充邮件、历史订单和其他明细…");
         const emailInquiryIds = rows.filter((x) => x.source === "email").map((x) => x.id);
         const receivedAtByInquiry = new Map(), senderEmailByInquiry = new Map();
@@ -8119,7 +8142,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
           loadModuleRowsPaged((from,to)=>supabase.from("legacy_engineering_projects").select("legacy_project_id,country,partner_name,product_type,project_status,next_milestone_at,contract_amount_wan,legacy_owner_name,owner_id,source_created_at").range(from,to)),
           profile?.role==="owner"?loadModuleRowsPaged((from,to)=>supabase.from("historical_sales_order_lines").select("source_row,source_month,legacy_owner_name,owner_id,order_no,contract_name,order_quantity,amount_wan,ordered_at,target_stock_at,expected_stock_at,status_code").order("ordered_at",{ascending:false}).range(from,to)):Promise.resolve({data:[],error:null}),
           loadModuleRowsPaged((from,to)=>supabase.from("daily_sales_reports").select("sales_id,report_date,status,submitted_at,is_simulated").eq("report_date",chinaDate()).eq("status","submitted").eq("is_simulated",false).not("submitted_at","is",null).range(from,to)),
-          loadModuleRowsPaged((from,to)=>supabase.from("email_intake").select("id,inquiry_id,sender_email,subject,processing_status,received_at,created_at").order("created_at",{ascending:false}).range(from,to)),
+          loadModuleRowsPaged((from,to)=>supabase.from("email_intake").select("id,inquiry_id,sender_email,subject,processing_status,triage_label,trashed_at,received_at,created_at").order("created_at",{ascending:false}).range(from,to)),
           loadModuleRowsPaged((from,to)=>supabase.from("companies").select("id,name,research_status,updated_at").order("updated_at",{ascending:false}).range(from,to)),
           loadModuleRowsPaged((from,to)=>supabase.from("inquiry_retention_requests").select("id,inquiry_id,requested_by,requested_until,reason,status,created_at").order("created_at",{ascending:false}).range(from,to)),
           loadModuleRowsPaged((from,to)=>supabase.from("inquiry_marketing_touches").select("inquiry_id,channel,is_primary,touch_at,program_name,campaign_name,tactic_name,offer_name").order("touch_at",{ascending:false}).range(from,to)),

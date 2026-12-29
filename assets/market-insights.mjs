@@ -17,38 +17,103 @@ export function compute(rows,role,type,filters={},now=Date.now()){
  return tests.map(([title,test])=>({title,groups:sets.map(s=>s.filter(test))}))
 }
 const delta=(a,b)=>b?((a-b)/b*100).toFixed(1)+'%':a?'新增':'—'
-export function mountInsights(root,{rows,role,type,profiles=[],open,seo,costs=[],social}){
+const marketProgress=(r,stage)=>r.invalid_review_status==='pending'?'无效申请审核中':r.validity==='pending'?'待确认有效性':stage(r)
+export function facts(r,names,stage,country){
+ const text=v=>String(v??'').trim()
+ const owner=text(r.owner_id)
+ return {
+  product:text(r.product_category)||'品类未明确',
+  country:text(r.target_country)?country(text(r.target_country)):'国家未明确',
+  seller:owner?text(names.get(owner))||'负责人姓名不可见':text(r.external_owner_name)||'未分配',
+  progress:marketProgress(r,stage)
+ }
+}
+export function breakdown(rows,key,names,stage,country){
+ const groups=new Map()
+ for(const row of rows){
+  const title=facts(row,names,stage,country)[key]
+  const id=key==='seller'&&row.owner_id?'id:'+row.owner_id:'label:'+title
+  if(!groups.has(id))groups.set(id,{title,items:[]})
+  groups.get(id).items.push(row)
+ }
+ return [...groups.values()].sort((a,b)=>b.items.length-a.items.length||a.title.localeCompare(b.title,'zh'))
+}
+export function mountInsights(root,{rows,role,type,profiles=[],open,seo,costs=[],social,stage=r=>r.status||'阶段未明确',country=v=>v}){
  root.replaceChildren()
  if(!['marketing','owner'].includes(role))return
  function el(parent,tag,text='',cls=''){const x=document.createElement(tag);x.textContent=text;x.className=cls;if(tag==='button')x.type='button';parent.append(x);return x}
  const filters=root._marketFilters??={}
+ const visible=rows.filter(r=>r.screenedInquiry===true&&!r.excluded_from_dashboard).map(r=>({...r,progress:marketProgress(r,stage)}))
+ delete filters.status
  const top=el(root,'div','','mi-top')
  el(top,'strong','市场数据总览')
  const form=el(top,'details'),summary=el(form,'summary','筛选询盘'),controls=el(form,'div','','mi-controls')
  const grid=el(root,'div','','mi-grid')
- const names=Object.fromEntries(profiles.map(p=>[p.id,p.full_name]))
- const labels={website:'官网表单',email:'企业邮箱',organic_search:'自然搜索',meta_ads:'Meta 广告',google_ads:'Google 广告',manual:'手工',exhibition:'展会',referral:'转介绍',other:'其他',pending_assignment:'待分配',won:'成交',lost:'丢单',following:'跟进中',received:'已接收',assigned:'已分配',quoted:'已报价',negotiating:'洽谈中'}
- for(const [key,name] of Object.entries({source:'来源',target_country:'国家',owner_id:'负责人',status:'阶段',product_category:'产品'})){
+ const names=new Map(profiles.map(p=>[p.id,p.full_name]))
+ const labels={website:'官网表单',email:'企业邮箱',organic_search:'自然搜索',meta_ads:'Meta 广告',google_ads:'Google 广告',manual:'手工',exhibition:'展会',referral:'转介绍',other:'其他',pending_assignment:'待分配',won:'成交',lost:'丢单',following:'跟进中',qualified:'有效询盘',contacted:'已联系',sample_sent:'已寄样',received:'已登记',assigned:'已分配',quoted:'已报价',negotiating:'洽谈中'}
+ for(const [key,name] of Object.entries({source:'来源',target_country:'国家',owner_id:'负责人',progress:'进度',product_category:'品类'})){
   const label=el(controls,'label',name),select=el(label,'select')
   select.add(new Option('全部',''))
-  for(const v of new Set(rows.filter(r=>r.screenedInquiry&&!r.excluded_from_dashboard).map(r=>r[key]).filter(Boolean)))select.add(new Option(key==='owner_id'?names[v]||'历史负责人':labels[v]||v,v))
+  for(const v of new Set(visible.map(r=>r[key]).filter(Boolean)))select.add(new Option(key==='owner_id'?names.get(v)||'负责人姓名不可见':key==='target_country'?country(v):Object.hasOwn(labels,v)?labels[v]:v,v))
   select.value=filters[key]||'';filters[key]=select.value
   select.onchange=()=>{filters[key]=select.value;render()}
  }
  el(controls,'button','重置').onclick=()=>{controls.querySelectorAll('select').forEach(s=>s.value='');Object.keys(filters).forEach(k=>filters[k]='');render()}
+ const breakdownBox=el(root,'div','','mi-breakdown')
+ const dimensions={product:'品类',country:'国家',seller:'业务员',progress:'进度'}
+ const buttons=el(breakdownBox,'div','','mi-axis')
+ buttons.setAttribute('role','group')
+ buttons.setAttribute('aria-label','官方询盘分布')
+ const groupsBox=el(breakdownBox,'div','','mi-groups')
+ const list=el(root,'div','','mi-list')
+ list.hidden=true
+ function details(title,items,trigger){
+  list.replaceChildren()
+  list.hidden=false
+  const close=el(list,'button','关闭明细')
+  close.onclick=()=>{list.hidden=true;list.replaceChildren();trigger.focus()}
+  el(list,'strong',title+' · '+items.length+' 条')
+  for(const r of items){
+   const item=el(list,'button')
+   el(item,'b','#'+String(r.inquiry_no||'').padStart(6,'0')+'  '+(r.title||'无标题'))
+   const f=facts(r,names,stage,country)
+   el(item,'span',[f.product,f.country,f.seller,f.progress].join(' · '))
+   item.onclick=()=>open(r.id)
+  }
+  list.scrollTop=0
+  close.focus()
+ }
+ let current=[]
+ function showGroups(key){
+  root._marketAxis=key
+  list.hidden=true
+  groupsBox.replaceChildren()
+  for(const button of buttons.children)button.setAttribute('aria-pressed',String(key===button.dataset.axis))
+  if(!current.length){el(groupsBox,'p','当前条件下暂无官方询盘');return}
+  for(const {title,items} of breakdown(current,key,names,stage,country)){
+   const button=el(groupsBox,'button')
+   el(button,'span',title)
+   el(button,'b',items.length+' 条 · '+(100*items.length/current.length).toFixed(1)+'%')
+   button.onclick=()=>details(dimensions[key]+' · '+title,items,button)
+  }
+ }
+ for(const [key,title] of Object.entries(dimensions)){
+  const button=el(buttons,'button',title)
+  button.dataset.axis=key
+  button.onclick=()=>showGroups(key)
+ }
  function render(){
   grid.replaceChildren()
   const n=Object.values(filters).filter(Boolean).length;summary.textContent=n?'筛选 · '+n:'筛选询盘'
-  for(const {title,groups:[a,b,c]} of compute(rows,role,type,filters)){
+  const stats=compute(visible,role,type,filters)
+  for(const {title,groups:[a,b,c]} of stats){
    const btn=el(grid,'button')
    el(btn,'span',title);el(btn,'b',String(a.length));el(btn,'small','环比 '+delta(a.length,b.length)+'  ·  同比 '+delta(a.length,c.length))
-   btn.onclick=()=>{const list=el(root,'div','','mi-list');root.querySelector('.mi-list')?.remove();root.append(list)
-    el(list,'button','关闭明细').onclick=()=>list.remove()
-    el(list,'strong',title+' · '+a.length)
-    for(const r of a)el(list,'button','#'+String(r.inquiry_no||'').padStart(6,'0')+'  '+(r.title||'无标题')).onclick=()=>open(r.id)
-    list.querySelector('button').focus()}
+   btn.onclick=()=>details(title,a,btn)
   }
-  root.querySelector('.mi-list')?.remove()
+  current=stats[0].groups[0]
+  list.replaceChildren()
+  showGroups(root._marketAxis||'product')
  }
  render()
  el(root,'p','按北京时间统计本期新增官方询盘，环比对比上期同期，同比对比去年同期（周按 52 周）。分配与成交按当前状态。官网表单与社媒可重叠。')

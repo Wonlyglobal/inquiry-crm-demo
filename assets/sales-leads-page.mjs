@@ -1,3 +1,4 @@
+import {loadBrowserScript} from './browser-dependency.mjs?v=20261105-local1';
 import {initialLeadFollowup,bindLeadNoteRequirement} from './lead-entry-followup.mjs?v=20261216-note2';
 import {countryView,countryChoices,compareCountries} from './country-view.mjs?v=20261125-1';
 import {mountPersonalLeadWorkflow} from './personal-lead-workflow.mjs?v=20261217-leads27';
@@ -146,12 +147,12 @@ $('#estimate-form').onsubmit=e=>{e.preventDefault();action(async()=>{const row=O
 $('#contact-cancel').onclick=()=>{$('#contact-edit').hidden=true;contactTarget=null};
 $('#contact-form').onsubmit=e=>{e.preventDefault();action(async()=>{const values=Object.fromEntries(new FormData(e.target));await rpc('update_sales_lead_contact',{target_id:contactTarget,email_value:values.email,phone_value:values.phone});$('#contact-edit').hidden=true;contactTarget=null;try{await load()}catch(error){status('联系方式已保存，但列表刷新失败：'+leadRequestMessage(error))}})};
 $('#no-new').onclick=()=>action(async()=>{const reason=prompt('请说明今天无新增客户线索的原因（至少4字）');if(reason===null)return;await rpc('declare_no_sales_leads',{target_day:localDay(),reason});await load()});
-$('#refresh').onclick=()=>action(load);$('#sales').onchange=()=>{render();weeklyReview?.refresh({sales:$('#sales').value});developmentMetrics?.refresh({from:$('#from').value,to:$('#to').value,sales:$('#sales').value})};
+$('#refresh').onclick=()=>{if(!data){location.reload();return}return action(load)};$('#sales').onchange=()=>{render();weeklyReview?.refresh({sales:$('#sales').value});developmentMetrics?.refresh({from:$('#from').value,to:$('#to').value,sales:$('#sales').value})};
 $('#from').onchange=$('#to').onchange=()=>action(load);
 $('#rules-form').onsubmit=e=>{e.preventDefault();action(async()=>{const r=Object.fromEntries(new FormData(e.target));r.daily_min=Number(r.daily_min);r.weekly_day=Number(r.weekly_day);await rpc('configure_weekly_customer_rules',r);await load()})};
 $('#report-deadline-form').onsubmit=e=>{e.preventDefault();action(async()=>{await rpc('configure_daily_report_deadline',Object.fromEntries(new FormData(e.target)));await load()})};
 $('#exempt-form').onsubmit=e=>{e.preventDefault();action(async()=>{await rpc('exempt_sales_lead_day',Object.fromEntries(new FormData(e.target)));await load()})};
-async function xlsx(){return import('https://cdn.sheetjs.com/xlsx-0.20.3/package/xlsx.mjs')}
+async function xlsx(){return window.XLSX?.read?window.XLSX:loadBrowserScript('./assets/vendor/xlsx-0.20.3.full.min.js',{select:()=>window.XLSX?.read?window.XLSX:null})}
 $('#template').onclick=()=>action(async()=>{const X=await xlsx(),book=X.utils.book_new();X.utils.book_append_sheet(book,X.utils.aoa_to_sheet([['客户名称','联系人','国家','邮箱','电话','来源','需求简述','获取日期','预计金额','币种']]),'每日客户线索');X.writeFile(book,'WONLY-每日客户线索模板.xlsx')});
 function previewLeadRecords(){
  pendingRows=[];
@@ -171,11 +172,17 @@ $('#excel').onchange=()=>{const f=$('#excel').files[0];if(!f)return;action(async
 })};
 $('#import').onclick=()=>action(async()=>{if(!pendingRows.length||!confirm(`确认导入${pendingRows.length}条本人线索？`))return;const receipt=await rpc('record_sales_leads',{rows:pendingRows,entry_method:'excel'});const focusId=prepareSavedLeads(receipt);pendingRows=[];importRecords=[];selectedImportFile=null;$('#import-acquired-on').value='';$('#excel').value='';$('#import-preview').textContent='';$('#import-preview').hidden=true;renderLeadFileState(fileNodes,{state:'done'});try{await load();if(!focusId&&!isEntryView())$('#lead-details').scrollIntoView({block:'start'})}catch(error){$('#lead-details').scrollIntoView({block:'start'});status('导入已保存，但列表刷新失败。请点击刷新数据重试：'+error.message)}});
 try{
- const {createClient}=await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.57.4/+esm');db=createClient('https://plhverjihjilnuhlhlxi.supabase.co','sb_publishable_uDiOI4MTIoHbsQDAqHsH1A_4Db3Hmmw');
+ const {createClient}=await loadBrowserScript('./assets/vendor/supabase-2.57.4.js',{select:()=>window.supabase?.createClient?window.supabase:null});db=createClient('https://plhverjihjilnuhlhlxi.supabase.co','sb_publishable_uDiOI4MTIoHbsQDAqHsH1A_4Db3Hmmw');
  const {data:{user},error}=await db.auth.getUser();if(error||!user)throw Error('请先返回CRM登录，再打开此工作台');
  document.querySelectorAll('select[name=currency]').forEach(s=>{s.innerHTML=Object.entries(estimateCurrencies).map(([code,name])=>`<option value="${code}">${name} ${code}</option>`).join('')});
  $('#to').value=localDay();$('#from').value=$('#to').value.slice(0,8)+'01';const recorded=new URLSearchParams(location.search).get('recorded');if(requestedLead&&/^\d{4}-\d{2}-\d{2}$/.test(recorded||'')&&Number.isFinite(Date.parse(recorded+'T00:00:00Z'))&&new Date(recorded+'T00:00:00Z').toISOString().slice(0,10)===recorded){$('#from').value=recorded;$('#to').value=recorded;}$('#lead-form [name=acquired_on]').value=localDay();$('#lead-form [name=source]').innerHTML=Object.entries(sources).map(([k,v])=>`<option value="${k}">${v}</option>`).join('');
  for(const id of ['lead-form','contact-form','estimate-form'])rememberForm(id);
  await load();
  const destination=location.hash==='#lead-details'?$('#lead-details'):location.hash==='#entry'&&!$('#entry').hidden?$('#entry'):location.hash==='#lead-dashboard'?$('#lead-dashboard'):location.hash==='#weekly-customer'&&!$('#weekly-customer').hidden?$('#weekly-customer'):null;destination?.scrollIntoView({block:'start'});
-}catch(e){status(leadRequestMessage(e))}
+}catch(e){
+ if(!data){
+  status('线索工作台加载失败。'+leadRequestMessage(e)+'。请点击下方按钮重试。');
+  $('#refresh').textContent='重新加载线索工作台';
+  for(const id of ['from','to','sales'])$('#'+id).disabled=true;
+ }else status(leadRequestMessage(e))
+}

@@ -3263,7 +3263,7 @@ import {recoveryIntent,recoveryRedirect,cleanRecoveryUrl,observePasswordRecovery
         businessOverview(root,{rpc:(name,args)=>supabase.rpc(name,args),rows:businessRows.get(rows).items,today:chinaDate(),amount:amountCny,role:profile.role,uid:profile.id});
       }
       import {mountReporting} from "./assets/mail-reporting.mjs";
-      import {mountInsights} from "./assets/market-insights.mjs?v=4";
+      import {mountInsights} from "./assets/market-insights.mjs?v=5";
       import {officialInquiryRows,inquiryOrigins,dashboardChannelRows} from './assets/official-inquiries.mjs?v=20261229-speed';
       import {mountCustomerVisits} from "./assets/customer-visits.mjs?v=20261211-2";
       import {buildCustomerDirectory,mountCustomerDirectory,customerRecordTitle,registrationLabel} from './assets/customer-directory.mjs?v=20261216-nodes17';
@@ -7353,12 +7353,25 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         if(!dashboardHasSuccessfulLoad && !rows.length)$("#mi").textContent="正在核对官方询盘…";else showMarketMetrics(rows,dashboardState.profiles,dashboardState.costs);
         const {type,start,end}=marketingRange(),periodLabel={today:"今日",week:"本周",month:"本月",quarter:"本季度",year:"本年度"}[type]||"所选周期";rows=rows.filter(x=>!x.excluded_from_dashboard&&inRange(x.created_at,start,end));const visibleInquiryIds=new Set(rows.map(x=>x.id));rows=rows.filter(x=>x.screenedInquiry===true);const visibleCompanyIds=new Set(rows.map(x=>x.company_id).filter(Boolean)),intakes=(dashboardState.emailIntakes||[]).filter(x=>!x.trashed_at&&(!x.inquiry_id||visibleInquiryIds.has(x.inquiry_id))&&inRange(x.received_at||x.created_at,start,end)),companies=(dashboardState.researchCompanies||[]).filter(x=>visibleCompanyIds.has(x.id)),periodEmails=intakes,unprocessed=intakes.filter(x=>!x.inquiry_id&&!x.triage_label&&["pending","processing","pending_review","failed"].includes(String(x.processing_status||"").toLowerCase())),validityPending=rows.filter(x=>x.validity==="pending"),researchPending=companies.filter(x=>!["completed","confirmed","done","ready"].includes(String(x.research_status||"").toLowerCase())),assignmentPending=rows.filter(x=>x.validity==="valid"&&x.status==="pending_assignment"),validDecided=rows.filter(x=>x.validity!=="pending"),validCount=validDecided.filter(x=>x.validity==="valid").length;
         const drill=(title,items,open)=>{
-          openDashboardModal(title+" · "+items.length,items.length?items.map((x,i)=>`<button type="button" class="market-link" data-market-row="${i}"><b>${esc(x.subject||x.title||x.name||"无标题")}</b><small>${esc(x.sender_email||fmtDate(x.received_at||x.created_at||x.updated_at))} ›</small></button>`).join(""):'<p class="hint">本期暂无记录</p>');
+          const staff=new Map((dashboardState.profiles||[]).map(p=>[p.id,p.full_name]));
+          const recent=new Map();
+          for(const f of dashboardState.followups||[])if(f.created_at&&(!recent.has(f.inquiry_id)||Date.parse(f.created_at)>Date.parse(recent.get(f.inquiry_id))))recent.set(f.inquiry_id,f.created_at);
+          const fields=x=>{
+            if(open!==openInquiryDetail)return esc(x.sender_email||fmtDate(x.received_at||x.created_at||x.updated_at));
+            const source=x.primary_source||x.source;
+            const name=x.owner_id?staff.get(x.owner_id)||"姓名不可见":x.external_owner_name||"未分配";
+            const last=recent.get(x.id);
+            return [ [x.target_country?displayCountry(x.target_country):"国家未填",x.product_category||"品类待确认",sourceNames[source]||source||"来源未填"].join(" · "),
+              "业务员 "+name+" · "+displayInquiryStage(x),
+              "最近跟进 "+(last?fmtDate(last):"暂无可见记录")+(x.next_follow_up_at?" · 下次 "+fmtDate(x.next_follow_up_at):"")
+            ].map(esc).join("<br>");
+          };
+          openDashboardModal(title+" · "+items.length,items.length?items.map((x,i)=>`<button type="button" class="market-link" data-market-row="${i}"><b>${x.inquiry_no?"#"+esc(String(x.inquiry_no).padStart(6,"0"))+" ":""}${esc(x.subject||x.title||x.name||"无标题")}</b><small>${fields(x)} ›</small></button>`).join(""):'<p class="hint">本期暂无记录</p>');
           const buttons=$$("#dashboard-modal-body [data-market-row]");
           buttons.forEach((button,i)=>button.onclick=()=>{$("#dashboard-modal").classList.add("hidden");open(items[i].id)});
           (buttons[0]||$("#dashboard-modal-close")).focus();
         };
-        const groups=[[`${periodLabel}新邮件`,periodEmails,openEmailIntakeDetail],["待分拣邮件",unprocessed,openEmailIntakeDetail],["有效性待确认",validityPending,openInquiryDetail],["背调待完成",researchPending,openCompanyResearch],["待主管分配",assignmentPending,openInquiryDetail]];
+        const groups=[["询盘详情",rows,openInquiryDetail],["待分拣邮件",unprocessed,openEmailIntakeDetail],["有效性待确认",validityPending,openInquiryDetail],["背调待完成",researchPending,openCompanyResearch],["待主管分配",assignmentPending,openInquiryDetail]];
         $("#marketing-workbench-kpis").innerHTML=groups.map(([label,list],i)=>`<button type="button" class="sales-workbench-kpi market-link"><span>${label} ›</span><b class="${i&&list.length?"danger-text":""}">${list.length}</b></button>`).join("");
         $$("#marketing-workbench-kpis button").forEach((button,i)=>button.onclick=()=>drill(...groups[i]));
         const tasks=[];unprocessed.forEach(x=>tasks.push({priority:1,emailId:x.id,title:x.subject||x.sender_email||"新客户邮件",reason:`${x.sender_email||"未知发件人"} · 邮件尚未完成登记`,time:x.received_at||x.created_at,label:"处理邮件",view:"email"}));validityPending.forEach(x=>tasks.push({priority:2,id:x.id,title:x.title,reason:"尚未确认有效性和无效原因",time:x.created_at,label:"判断有效性",view:"inquiry"}));researchPending.forEach(x=>tasks.push({priority:3,companyId:x.id,title:x.name||"待背调公司",reason:"公司背调尚未完成",time:x.updated_at,label:"完成背调",view:"research"}));assignmentPending.forEach(x=>{if(!tasks.some(t=>t.id===x.id))tasks.push({priority:4,id:x.id,title:x.title,reason:"已登记，等待提交或主管分配",time:x.updated_at||x.created_at,label:"检查登记",view:"inquiry"})});tasks.sort((a,b)=>a.priority-b.priority||new Date(a.time)-new Date(b.time));

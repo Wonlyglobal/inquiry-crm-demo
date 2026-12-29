@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {compute,metricGroups} from '../assets/market-insights.mjs'
+import {compute,metricGroups,geoTotals} from '../assets/market-insights.mjs'
 test('market: screened, Shanghai boundary, matching periods and role',()=>{
  const now=Date.parse('2026-12-02T01:00:00Z')
  const a=['2026-11-30T16:00:00Z','2026-11-30T15:59:59Z','2025-12-01T00:00:00Z','2026-11-01T00:00:00Z'].map((created_at,i)=>({created_at,id:String(i),screenedInquiry:true,source:'website',primary_source:'linkedin'}))
@@ -29,4 +29,11 @@ test('四项分布与官方询盘同一口径，同名业务员分开，缺项�
  assert.equal(facts(rows[2],names,stage,country).seller,'未分配')
  assert.equal(facts(rows[0],names,stage,country).country,'国家未明确')
  assert.equal(facts(rows[1],names,stage,country).progress,'待确认有效性')
+})
+
+test('GEO shares use citations and preserve missing fields',()=>{
+ assert.deepEqual(geoTotals([{samples:5,citations:2},{samples:7,citations:1,brand_mentions:2}]),{samples:12,citations:3,brand_mentions:null,shares:['66.7%','33.3%']})
+ assert.deepEqual(geoTotals([{citations:0}]).shares,['—'])
+ assert.equal(geoTotals([{}, {citations:4}]).citations,null)
+ assert.equal(geoTotals([]).samples,null)
 })

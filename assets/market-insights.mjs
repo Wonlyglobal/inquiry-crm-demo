@@ -1,3 +1,4 @@
+import {responseText} from './response-evidence.mjs?v=20261229-replies';
 const day=86400000,offset=8*3600000
 export function ranges(type,now=Date.now()){
  const t=new Date(now+offset),y=t.getUTCFullYear(),m=t.getUTCMonth(),d=t.getUTCDate()
@@ -38,7 +39,7 @@ export function breakdown(rows,key,names,stage,country){
  }
  return [...groups.values()].sort((a,b)=>b.items.length-a.items.length||a.title.localeCompare(b.title,'zh'))
 }
-export function mountInsights(root,{rows,communications=[],role,type,profiles=[],open,seo,costs=[],social,stage=r=>r.status||'阶段未明确',country=v=>v}){
+export function mountInsights(root,{rows,communications=[],role,type,profiles=[],responses,open,seo,costs=[],social,stage=r=>r.status||'阶段未明确',country=v=>v}){
  root.replaceChildren()
  if(!['marketing','owner'].includes(role))return
  function el(parent,tag,text='',cls=''){const x=document.createElement(tag);x.textContent=text;x.className=cls;if(tag==='button')x.type='button';parent.append(x);return x}
@@ -78,6 +79,10 @@ export function mountInsights(root,{rows,communications=[],role,type,profiles=[]
    el(item,'b','#'+String(r.inquiry_no||'').padStart(6,'0')+'  '+(r.title||'无标题'))
    const f=facts(r,names,stage,country)
    el(item,'span',[f.product,f.country,f.seller,f.progress].join(' · '))
+   if(responses&&r.owner_id){
+    const status=el(item,'small','核对回复状态中…')
+    responses().then(map=>{status.textContent=responseText(r,map.get(r.id))}).catch(()=>{status.textContent='回复状态读取失败，重新打开明细可重试'})
+   }
    item.onclick=()=>open(r.id)
   }
   list.scrollTop=0

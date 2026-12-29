@@ -1833,6 +1833,17 @@
         #dashboard-inquiry-ledger .compact-inquiry-ledger table th:nth-child(3){width:21%}
         #dashboard-inquiry-ledger .compact-inquiry-ledger table th:nth-child(4){width:17%}
       }
+      #response-evidence{min-width:0;max-width:100%;background:#fff;color:#182e28;padding:14px 18px;overflow-wrap:anywhere}
+      #response-evidence[hidden]{display:none!important}
+      #response-evidence summary{cursor:pointer;line-height:1.8;padding:6px;border-radius:8px}
+      #response-evidence summary span{display:inline-block;margin-inline-start:18px;color:#426258;font-size:14px;font-weight:600}
+      #response-evidence .reassignment-notice{background:#fff4dd;border-radius:12px;padding:10px 14px;margin-bottom:8px;color:#674419}
+      #response-evidence small{display:block;margin:5px 0}
+      #response-evidence .response-line{display:grid;width:100%;min-height:46px;grid-template-columns:1fr 1fr 2fr;text-align:left;gap:10px;align-items:center;padding:10px 12px;border:1px solid #dfe9e4;background:#fafcfb;color:inherit;border-radius:10px;margin-top:6px;cursor:pointer;white-space:normal;font:inherit}
+      #response-evidence .table-action{margin:3px;min-height:40px;color:#193d30;background:white;border:1px solid #b8cabe;font-size:14px;font-weight:650}
+      #response-evidence :is(button,summary):hover{background:#e6f4ec}
+      #response-evidence :is(button,summary):focus-visible{outline:3px solid #136848;outline-offset:2px}
+      @media(max-width:720px){#response-evidence .response-line{grid-template-columns:minmax(0,1fr);gap:4px}#response-evidence summary span{display:block;margin:4px 0 0}}
       #dashboard-inquiry-ledger,#official-inquiry-detail-root,#dashboard-inquiry-overview .dashboard-chart-utilities{background:#fff;color:#222}
       #dashboard-inquiry-overview .dashboard-chart-utilities{padding:8px 12px;border-radius:12px}
       #dashboard-inquiry-ledger :is(td,h2,strong,span),#official-inquiry-detail-root :is(td,p:not(.official-detail-error),small,pre,b){color:#222}
@@ -2082,6 +2093,7 @@
             </div>
           </div>
           <div id="dashboard-load-state" class="dashboard-load-state hidden" role="status" aria-live="polite"><span id="dashboard-load-state-text"></span><button id="dashboard-retry" class="ghost" type="button">重新加载</button></div>
+          <section id="response-evidence" class="card current-dashboard-block" hidden aria-label="首联与分配核对" aria-live="polite"></section>
           <section id="dashboard-inquiry-ledger" class="card current-dashboard-block" aria-label="询盘跟进总表"><h2>询盘跟进总表</h2><p>正在按当前筛选读取询盘…</p></section>
           <section id="dashboard-inquiry-overview" class="current-dashboard-block" aria-label="询盘与跟进概况">
             <div class="dashboard-chart-utilities"><details><summary>统计口径</summary><p id="dashboard-inquiry-period" class="hint">正在读取统计周期…</p></details><div class="dashboard-inquiry-detail-shortcut"><span>官方询盘明细</span><button type="button" class="kpi-value official-count-button" id="kpi-total" disabled aria-haspopup="dialog" aria-label="查看新增官方询盘明细">—</button><small class="hint" role="status" id="screened-pending-count"></small><small id="dashboard-merge-summary" class="hint" role="status">合并数量待核对</small></div></div>
@@ -2095,7 +2107,7 @@
               <div class="kpi-value" id="kpi-pending">0</div>
             </div>
             <div class="card">
-              <div class="kpi-label">超时未响应 <button class="metric-help" data-metric="overdue_response">?</button></div>
+              <div class="kpi-label">逾期未记录首联 <button class="metric-help" data-metric="overdue_response">?</button></div>
               <div class="kpi-value danger-text" id="kpi-overdue">0</div>
             </div>
             <div class="card">
@@ -3217,7 +3229,7 @@ import {recoveryIntent,recoveryRedirect,cleanRecoveryUrl,observePasswordRecovery
       import {paintResearch} from "./assets/research-desk.mjs?v=20261228-3";
       import {mountInquiryConversation,historyBackfillQueue} from "./assets/inquiry-mail-conversation.mjs?v=20261228-3";
       import {signalCustomerEmails} from "./assets/mail-pipeline-signals.mjs?v=20261202-concise1";
-      import {loadInquiryMailReplies,mailReplyText} from "./assets/inquiry-mail-replies.mjs?v=20261207-history3-external1";
+      import {loadInquiryMailReplies,mailReplyText} from "./assets/inquiry-mail-replies.mjs?v=20261229-replies";
       import {countryView,countryChoices,compareCountries} from "./assets/country-view.mjs?v=20261130-2";
       import {inquiryCountryText,claimedInquiryCountry} from "./assets/inquiry-country-display.mjs?v=20261125-1";
       import {bindResearchGenerateEntry} from "./assets/research-generate-entry.mjs?v=20261029-1";
@@ -3253,9 +3265,10 @@ import {recoveryIntent,recoveryRedirect,cleanRecoveryUrl,observePasswordRecovery
       import {publicPoolReleaseReview} from "./assets/public-pool-release-review.mjs?v=20261208-1";
       import {inactivityReminder} from './assets/inquiry-inactivity.mjs?v=20261202-1';
       import {followupSource,followupSummaryZh} from './assets/followup-summary-zh.mjs?v=20261201-recorded5';
-      import {receiptIndex,ledgerItems} from './assets/dashboard-inquiry-ledger.mjs?v=20261228-screen1';
-      import {mountActionCharts,buildActionCharts} from "./assets/dashboard-action-charts.mjs?v=20261229-forward1";
+      import {receiptIndex,ledgerItems} from './assets/dashboard-inquiry-ledger.mjs?v=20261229-replies';
+      import {mountActionCharts,buildActionCharts} from "./assets/dashboard-action-charts.mjs?v=20261229-replies";
       import {overview as businessOverview} from "./assets/business-overview.mjs?v=1";
+      import {readSignals,mountResponsePanel} from './assets/response-evidence.mjs?v=20261229-replies';
       const businessRows=new WeakMap();
       function showBusiness(id,rows){
         const root=document.getElementById(id);
@@ -3263,7 +3276,7 @@ import {recoveryIntent,recoveryRedirect,cleanRecoveryUrl,observePasswordRecovery
         businessOverview(root,{rpc:(name,args)=>supabase.rpc(name,args),rows:businessRows.get(rows).items,today:chinaDate(),amount:amountCny,role:profile.role,uid:profile.id});
       }
       import {mountReporting} from "./assets/mail-reporting.mjs";
-      import {mountInsights} from "./assets/market-insights.mjs?v=7";
+      import {mountInsights} from "./assets/market-insights.mjs?v=20261229-replies";
       import {officialInquiryRows,inquiryOrigins,dashboardChannelRows} from './assets/official-inquiries.mjs?v=20261229-speed';
       import {mountCustomerVisits} from "./assets/customer-visits.mjs?v=20261211-2";
       import {buildCustomerDirectory,mountCustomerDirectory,customerRecordTitle,registrationLabel} from './assets/customer-directory.mjs?v=20261216-nodes17';
@@ -7165,7 +7178,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
       const dashboardMetricDefinitions = {
         new_inquiries:["新增官方询盘","统计已分拣、明确登记或确认有效的官方询盘，包括明确采购自动转入和官方邮箱转发后确认有效的询盘。","按创建时间统计，跨渠道同一需求只计一次。仅转发未确认、已关闭无效和存量沟通不计入。"],
         pending_assignment:["待分配","当前仍处于待分配阶段的询盘数。","这是当前存量，不受统计期起止限制。"],
-        overdue_response:["超时未响应","分配后超过 30 分钟仍未完成首次有效联系。","首次有效联系必须由业务员明确记录；旧数据不推断。"],
+        overdue_response:["逾期未记录首联","分配后超过 30 分钟仍未完成首次有效联系。","以人工确认或已核实的对客邮件为准。邮箱未接入或同步不全时，需核对其他渠道。"],
         valid_rate:["有效询盘率","官方渠道有效记录数 ÷ 已完成有效性判断的渠道记录数。","衡量来件质量，包含已判无效记录，排除待确认，分母与新增官方询盘不同。"],
         response_rate:["首次响应率","分配后 30 分钟内完成首次有效联系的询盘数 ÷ 已分配询盘数。","转交后仍归属首位完成有效联系者。"],
         avg_response:["平均首次响应时长","首次有效联系时间减分配时间的平均值。","仅统计两个时间均有记录的询盘，越低越好。"],
@@ -7342,7 +7355,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         $$('[data-sales-profile-name]').forEach(row=>{const open=()=>{const member=sales.find(x=>x.full_name===row.dataset.salesProfileName);if(member)openSalesProfilePage(member.id)};row.addEventListener("click",open);row.addEventListener("keydown",event=>{if(event.key==="Enter")open()})});
       }
       function showMarketMetrics(rows,profiles,costs){
-        mountInsights($("#mi"),{rows,communications:businessRows.get(rows)?.uid===profile.id?businessRows.get(rows).communications:[],stage:displayInquiryStage,country:displayCountry,costs,social:canUseOwnerAgentWorld(profile,currentAuthUser)?async()=>{
+        mountInsights($("#mi"),{rows,responses:businessRows.get(rows)?.uid===profile.id?businessRows.get(rows).evidence?.read:null,communications:businessRows.get(rows)?.uid===profile.id?businessRows.get(rows).communications:[],stage:displayInquiryStage,country:displayCountry,costs,social:canUseOwnerAgentWorld(profile,currentAuthUser)?async()=>{
           const {data,error}=await supabase.functions.invoke("market-summary",{body:{}});
           if(error)throw error;return data;
         }:null,role:profile.role,type:marketingRange().type,profiles,open:id=>openInquiryDetail(id),seo:profile.role==="owner"&&canUseOwnerAgentWorld(profile,currentAuthUser)?async()=>{await refreshSeoDashboard();return seoDashboardState}:null});
@@ -7596,6 +7609,13 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         const observationMonth=$("#dashboard-email-observation-month")?.value||chinaDate().slice(0,7);
         if(["owner","sales_manager","sales"].includes(profile?.role)&&!dashboardState.emailObservationSummary.month&&!dashboardState.emailObservationSummary.loading)loadDashboardEmailObservationSummary(observationMonth);
         const {type,start,end,previousStart,previousEnd,selectedTeam,selectedSales,selectedSource,selectedCountry,selectedProduct,selectedDealType,allowedProfiles,allowedIds,scoped,periodRows,channelPeriod,activeScoped,commercialScoped,decided,closed,won,assigned,responded,fast,overdue,validPeriod,quotedStages}=renderDashboardInquiryMetrics(rows,profiles);
+        const responseScope=businessRows.get(rows);
+        void mountResponsePanel($("#response-evidence"),{
+          source:responseScope?.uid===profile?.id&&['owner','sales_manager','sales'].includes(profile?.role)?responseScope.evidence:null,
+          current:()=>profile?.id===responseScope?.uid&&dashboardState.rows===rows,
+          people:profiles,open:id=>openInquiryDetail(id),
+          scope:{start,end,matches:r=>(!selectedTeam&&!selectedSales||allowedIds.has(r.owner_id))&&(!selectedSource||(r.primary_source||r.source)===selectedSource)&&(!selectedCountry||r.target_country===selectedCountry)&&(!selectedProduct||r.product_category===selectedProduct)&&(!selectedDealType||(r.deal_type||'first_order')===selectedDealType)}
+        });
         const includeImportedOrders=$("#dashboard-data-scope")?.value!=="legacy",historicalCny=includeImportedOrders?historicalOrdersForFilters().filter(x=>x.ordered_at&&inRange(x.ordered_at,start,end)).reduce((sum,x)=>sum+Number(x.amount_wan||0)*10000,0):0,wonCny=sumWonCny(won)+historicalCny,usdCny=fxToCny("USD")||0;
         $("#hero-sales-label").textContent=includeImportedOrders?"销售额（CRM成交＋导入订单）":"团队总销售额";
         $("#kpi-won-cny").textContent=money(wonCny,"CNY"); $("#kpi-won-usd").textContent=usdCny?money(wonCny/usdCny,"USD"):"汇率待更新";
@@ -8158,6 +8178,13 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
           const byId = new Map(dashboardFields.map(x => [x.id, x]));
           rows.forEach(x => Object.assign(x, byId.get(x.id) || {}));
         }
+        const timings=new Map((dashboardFields||[]).map(r=>[r.id,r]));
+        const targets=(data||[]).filter(r=>r.owner_id&&r.validity!=="invalid"&&!r.excluded_from_dashboard).map(r=>({...r,...timings.get(r.id)}));
+        let responseRequest;
+        businessRows.get(rows).evidence={rows:targets,fields:Boolean(dashboardFields),read:()=>{
+          if(profile?.id!==businessUid)return Promise.reject(Error('changed user'));
+          return responseRequest??=readSignals(supabase,targets).catch(error=>{responseRequest=null;throw error});
+        }};
         renderSalesAmountRankingEarly(rows, profilesResult.data||[], targetPeopleResult.data||[], exchangeRatesResult.data||[]);
         renderDashboardInquiryMetrics(rows,profilesResult.data||[]);
         if(businessUid===profile?.id&&["owner","marketing"].includes(profile?.role)&&!dashboardHasSuccessfulLoad&&$(".nav[data-view='marketing-center']")?.classList.contains("active")){

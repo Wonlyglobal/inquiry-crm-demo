@@ -13,7 +13,7 @@ export function summarizeInquiryMail(inquiry,{messages=[],connections=[],people=
  const boxes=connections.filter(c=>c.user_id===inquiry.owner_id&&c.mailbox_kind==='personal');
  const emails=new Set([...boxes.map(c=>addr(c.email)),...people.filter(p=>p.id===inquiry.owner_id).map(p=>addr(p.email))].filter(Boolean));
  const internal=new Set([...connections.map(c=>addr(c.email)),...people.map(p=>addr(p.email))].filter(Boolean));
- const external=e=>e&&!internal.has(e)&&!/@(?:[^@.]+\.)*wonlyglobal\.com$/i.test(e);
+ const external=e=>e&&!internal.has(e)&&!/@(?:[^@.]+\.)*(?:wonlyglobal\.com|wonly\.net|wangligroup\.com|wonlygroup\.com)$/i.test(e);
  const cutoff=instant(asOf)??Date.now();
  const rows=messages.filter(m=>m.inquiry_id===inquiry.id&&m.association_status==='matched');
  const received=rows.filter(m=>m.direction==='inbound'&&external(addr(m.sender_email))&&instant(m.received_at)!==null&&instant(m.received_at)<=cutoff);
@@ -26,11 +26,12 @@ export function summarizeInquiryMail(inquiry,{messages=[],connections=[],people=
  const threadRows=new Map();for(const m of rows){const id=header(m.message_id);if(id){const group=threadRows.get(id)||[];group.push(m);threadRows.set(id,group)}}
  const customerAncestors=m=>{const pending=parents(m),seen=new Set(),found=new Map();let budget=500;while(pending.length&&budget-->0){const id=pending.pop();if(seen.has(id))continue;seen.add(id);const customer=byHeader.get(id);if(customer)found.set(id,customer);for(const row of threadRows.get(id)||[])pending.push(...parents(row))}return found};
  const assigned=instant(inquiry.assigned_at);
- const ownerSent=rows.filter(m=>m.direction==='outbound'&&!/draft|草稿|outbox|发件箱/i.test(m.folder||'')&&(emails.has(addr(m.sender_email))||m.historical&&m.mailbox_owner_id===inquiry.owner_id)&&instant(m.sent_at)!==null&&instant(m.sent_at)<=cutoff);
+ const verified=m=>['verified_owner_copy','verified_owner_sent'].includes(m.association_method)&&boxes.some(b=>b.id===m.mailbox_connection_id);
+ const ownerSent=rows.filter(m=>m.direction==='outbound'&&!/draft|草稿|outbox|发件箱/i.test(m.folder||'')&&(verified(m)||emails.has(addr(m.sender_email))||m.historical&&m.mailbox_owner_id===inquiry.owner_id)&&instant(m.sent_at)!==null&&instant(m.sent_at)<=cutoff);
  const outbound=ownerSent.filter(m=>assigned===null||instant(m.sent_at)>=assigned);
  const isCustomerReply=m=>{
   if(/^\s*(?:fw|fwd|转发|转寄)\s*[:：]/i.test(m.subject||''))return false;
-  return [...customerAncestors(m).values()].some(parent=>(m.recipient_emails||[]).some(to=>addr(to)===addr(parent.sender_email)));
+  return verified(m)||[...customerAncestors(m).values()].some(parent=>(m.recipient_emails||[]).some(to=>addr(to)===addr(parent.sender_email)));
  };
  const replies=outbound.filter(isCustomerReply);
  const historicalReplies=ownerSent.filter(m=>assigned!==null&&instant(m.sent_at)<assigned&&isCustomerReply(m));
@@ -88,7 +89,7 @@ export async function loadInquiryMailReplies(client,inquiries,{role,actorId,page
   }
   for(let start=0;start<activeIds.length;start+=200){
    for(let page=0;page<maxPages;page++){
-    const result=await client.from('email_messages').select('id,inquiry_id,mailbox_connection_id,message_id,in_reply_to,reference_ids,direction,sender_email,recipient_emails,subject,folder,sent_at,received_at,association_status').in('inquiry_id',activeIds.slice(start,start+200)).eq('association_status','matched').order('created_at',{ascending:false}).order('id',{ascending:false}).range(page*pageSize,(page+1)*pageSize-1);
+    const result=await client.from('email_messages').select('id,inquiry_id,mailbox_connection_id,message_id,in_reply_to,reference_ids,direction,sender_email,recipient_emails,subject,folder,sent_at,received_at,association_status,association_method').in('inquiry_id',activeIds.slice(start,start+200)).eq('association_status','matched').order('created_at',{ascending:false}).order('id',{ascending:false}).range(page*pageSize,(page+1)*pageSize-1);
     if(result.error)throw Error('metadata_read_failed');messages.push(...(result.data||[]));
     if((result.data||[]).length<pageSize)break;
     if(page===maxPages-1)partial=true;

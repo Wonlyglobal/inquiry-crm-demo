@@ -40,6 +40,60 @@ function failureKind(error){
  if(['ECONNRESET','ECONNREFUSED','EPIPE','EAI_AGAIN','ENETUNREACH','NoConnection'].includes(error?.code))return 'transport';
  return 'read_failed';
 }
+const threadHeaders=['Message-ID','In-Reply-To','References'];
+function hasExactThreadHeader(raw,anchors){
+ const lines=Buffer.from(raw).toString('utf8').replace(/\r?\n[ \t]+/g,' ').split(/\r?\n/);
+ for(const line of lines){
+  if(!line)break;
+  const field=/^(?:message-id|in-reply-to|references):\s*(.*)$/i.exec(line);
+  if(field&&(field[1].match(/<[^<>\s]+>/g)||field[1].split(/\s+/)).some(id=>anchors.includes(header(id))))return true;
+ }
+ return false;
+}
+
+// Opt-in only via the private, leased job. No request-body flag can enable this.
+// Keep only progress counts and matching UIDs, never unrelated headers or UIDs.
+async function compareThreadHeaders({client,claim,range,anchors,cursor,read,deadline,now,counts}){
+ const ids=await read(()=>client.search(range,{uid:true}),'date_search');
+ if(!Array.isArray(ids))throw Error('invalid_search_result');
+ if(ids.length>10000)return 'limit';
+ if(!ids.every(id=>Number.isSafeInteger(id)&&id>0))throw Error('invalid_uid');
+ ids.sort((a,b)=>a-b);
+ if(cursor.batchSize!==ids.length)cursor.batchOffset=0;
+ cursor.batchSize=ids.length;
+ cursor.batchOffset ||=0;
+ while(cursor.batchOffset<ids.length){
+  if(now()>=deadline)return 'resume';
+  const batch=ids.slice(cursor.batchOffset,cursor.batchOffset+100);
+  // SEARCH dates are day-granular. Filter by the precise authorized window
+  // before fetching even the three thread identifiers. Never use INTERNALDATE
+  // as an event time or evidence of a reply.
+  const dates=await read(()=>client.fetchAll(batch.join(','),{uid:true,internalDate:true},{uid:true}),'date_filter');
+  const expected=new Set(batch);
+  const eligible=[];
+  for(const row of dates){
+   const t=Date.parse(row.internalDate);
+   if(!expected.delete(row.uid)||!Number.isFinite(t))throw Error('invalid_history_date');
+   if(t>=Date.parse(claim.window_from)&&t<=Date.parse(claim.window_to))eligible.push(row.uid);
+  }
+  if(expected.size)throw Error('missing_history_date');
+  const rows=eligible.length?await read(()=>client.fetchAll(eligible.join(','),{uid:true,headers:threadHeaders},{uid:true}),'thread_headers'):[];
+  const pending=new Set(eligible);
+  const matching=[];
+  for(const row of rows){
+   if(!pending.delete(row.uid)||!row.headers?.length)throw Error('missing_thread_headers');
+   if(hasExactThreadHeader(row.headers,anchors))matching.push(row.uid);
+  }
+  if(pending.size)throw Error('incomplete_thread_headers');
+  cursor.uids=[...new Set([...cursor.uids,...matching])].sort((a,b)=>a-b);
+  cursor.batchOffset+=batch.length;
+ }
+ counts.searched+=anchors.length-cursor.anchorIndex;
+ cursor.anchorIndex=anchors.length;
+ delete cursor.batchOffset;
+ delete cursor.batchSize;
+ return 'done';
+}
 async function checked(query){const bounded=typeof query.abortSignal==='function'?query.abortSignal(AbortSignal.timeout(10000)):query;const result=await bounded;if(result.error)throw Error('read_failed');return result.data}
 export async function processHistoryChunk({admin,userClient,actorId,requestId,ImapFlow,simpleParser,now=()=>Date.now(),ioTimeoutMs=12000,connectTimeoutMs=Math.min(18000,ioTimeoutMs*1.5)}){
  const claim=await checked(admin.rpc('claim_inquiry_mail_history',{actor_id:actorId,request_key:requestId}));
@@ -96,26 +150,45 @@ export async function processHistoryChunk({admin,userClient,actorId,requestId,Im
    let terminal=false;
    try{
     const validity=String(client.mailbox.uidValidity||'');
-    if(cursor.validity&&cursor.validity!==validity){cursor.anchorIndex=0;cursor.uidIndex=0;cursor.uids=[]}cursor.validity=validity;
+    if(cursor.validity&&cursor.validity!==validity){cursor.anchorIndex=0;cursor.uidIndex=0;cursor.uids=[];delete cursor.batchOffset;delete cursor.batchSize}cursor.validity=validity;
 
+    const range={since:new Date(claim.window_from),before:new Date(new Date(claim.window_to).getTime()+86400000)};
     while(cursor.anchorIndex<anchors.length&&searches<4&&now()<deadline){
      const id=anchors[cursor.anchorIndex];
-     const range={since:new Date(claim.window_from),before:new Date(new Date(claim.window_to).getTime()+86400000)};
      const or=[{header:{'message-id':id}},{header:{'in-reply-to':id}},{header:{references:id}}];
      const search=async query=>{
-      const result=await read(()=>client.search({...range,...query},{uid:true}),'search');
-      if(!Array.isArray(result))throw Error('invalid_search_result');
-      return result;
+      try{
+       const result=await read(()=>client.search({...range,...query},{uid:true}),'search');
+       if(result===false)return null;
+       if(!Array.isArray(result))throw Error('invalid_search_result');
+       return result;
+      }catch(error){
+       if(error?.responseStatus==='BAD')return null;
+       throw error;
+      }
      };
-     let found;
-     try{found=await search({or})}catch(error){
-      if(error?.responseStatus!=='BAD')throw error;
-      found=[];
+     let found=[];
+     if(!cursor.compareHeaders||cursor.allow_header_fallback!==true){
+      found=await search({or});
+      if(!found?.length){
+       found=[];
+       for(const condition of or){
+        const part=await search(condition);
+        if(!part){
+         if(cursor.allow_header_fallback!==true)throw Error('header_search_unavailable');
+         cursor.compareHeaders=true;
+         break;
+        }
+        found=found.concat(part);
+       }
+      }
      }
-     // Some providers return empty results for nested OR. Repeat only the
-     // same three exact header criteria. Never scan by subject or customer.
-     if(!found.length){
-      for(const condition of or)found=found.concat(await search(condition));
+     if(cursor.compareHeaders&&cursor.allow_header_fallback===true){
+      const scan=await compareThreadHeaders({client,claim,range,anchors,cursor,read,deadline,now,counts});
+      if(scan==='limit')return await finish('partial','scan_limit');
+      if(scan==='resume')return await finish('queued');
+      searches++;
+      break;
      }
      cursor.uids=[...new Set([...cursor.uids,...found])].sort((a,b)=>a-b);cursor.anchorIndex++;searches++;counts.searched++;
      if(cursor.uids.length>10000){terminal=true;break}
@@ -125,7 +198,7 @@ export async function processHistoryChunk({admin,userClient,actorId,requestId,Im
     let processed=0;
     while(cursor.uidIndex<cursor.uids.length&&processed<5&&now()<deadline){
      const uid=cursor.uids[cursor.uidIndex];
-     const metadata=await read(()=>client.fetchOne(uid,{uid:true,envelope:true,internalDate:true,size:true,bodyStructure:true,headers:['Message-ID','In-Reply-To','References']},{uid:true}),'headers');
+     const metadata=await read(()=>client.fetchOne(uid,{uid:true,envelope:true,internalDate:true,size:true,bodyStructure:true,headers:threadHeaders},{uid:true}),'headers');
      if(!metadata){cursor.uidIndex++;counts.skipped++;counts.headers_incomplete=(counts.headers_incomplete||0)+1;continue}
      phase='parse';
      const parsedHeaders=await simpleParser(metadata.headers||Buffer.from(''));
@@ -147,7 +220,7 @@ export async function processHistoryChunk({admin,userClient,actorId,requestId,Im
      const inserted=await checked(admin.rpc('append_inquiry_mail_history',{job_key:job.id,lease_key:job.lease_token,message_data:record}));
      counts.matched++;counts.stored+=inserted?1:0;cursor.uidIndex++;processed++;
     }
-    if(cursor.uidIndex>=cursor.uids.length){cursor.folderIndex++;cursor.anchorIndex=0;cursor.uidIndex=0;cursor.uids=[];delete cursor.validity;}
+    if(cursor.uidIndex>=cursor.uids.length){cursor.folderIndex++;cursor.anchorIndex=0;cursor.uidIndex=0;cursor.uids=[];delete cursor.validity;delete cursor.compareHeaders;}
     if(processed||cursor.uidIndex<cursor.uids.length)break;
     // Empty folder: reuse the authenticated session for Sent when time permits.
    }finally{lock.release()}

@@ -12,3 +12,19 @@ test('origin batches cover all pages and failure does not silently show all impo
  assert.equal(result.length,401);assert.equal(calls,3);
  await assert.rejects(()=>officialInquiryRows(rows,async()=>({error:{message:'unavailable'}})),/核对失败/);
 });
+test('parallel provenance stays bounded, isolated and ordered',async()=>{
+ const rows=Array.from({length:1251},(_,n)=>({id:String(n)}))
+ let active=0,peak=0,calls=0
+ const result=await officialInquiryRows([...rows,rows[0]],async(name,{target_ids})=>{
+  assert.equal(name,'get_inquiry_channel_origins')
+  assert.ok(target_ids.length<=200)
+  ++calls
+  peak=Math.max(peak,++active)
+  await new Promise(resolve=>setTimeout(resolve,target_ids[0]==='0'?5:1))
+  --active
+  return {data:[...target_ids.map(id=>({id,origin:'official'})),{id:target_ids.includes('0')?'201':'0',origin:'personal'}]}
+ })
+ assert.equal(peak,3)
+ assert.equal(calls,7)
+ assert.deepEqual(result,[...rows,rows[0]])
+})

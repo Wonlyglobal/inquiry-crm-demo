@@ -149,7 +149,10 @@ export function mountInsights(root,{rows,communications=[],role,type,profiles=[]
  for(const {title,items} of groups){
  el(area,'h4',title)
  if(!items.length)el(area,'p','平台未返回该项')
- for(const {name,values} of items){
+ const geo=title.startsWith('GEO')&&items.length?geoTotals(data.geo):null
+ if(geo)el(area,'p','已返回平台合计 · 样本 '+(geo.samples??'—')+' · 品牌提及 '+(geo.brand_mentions??'—')+' · 引用 '+(geo.citations??'—'))
+ for(const [index,{name,values}] of items.entries()){
+ if(geo)values.push(['引用占比',geo.shares[index]])
  const card=el(area,'section','','mi-platform')
  el(card,'strong',name)
  const metrics=el(card,'div')
@@ -177,4 +180,15 @@ export function metricGroups(data){
  {title:'社媒平台',items:rows(data.platforms,'platform',{posts:'发布帖子',impressions:'曝光',followers:'粉丝',interactions:'互动'})},
  {title:'GEO · 生成式搜索',items:rows(data.geo,'engine',{samples:'样本',brand_mentions:'品牌提及',citations:'引用'})}
  ]
+}
+
+export function geoTotals(rows){
+ const sum=key=>{
+  if(!rows.length||!rows.every(r=>Number.isSafeInteger(r[key])&&r[key]>=0))return null
+  const total=rows.reduce((n,r)=>n+r[key],0)
+  return Number.isSafeInteger(total)?total:null
+ }
+ const citations=sum('citations')
+ return {samples:sum('samples'),brand_mentions:sum('brand_mentions'),citations,
+  shares:rows.map(r=>citations?(100*r.citations/citations).toFixed(1)+'%':'—')}
 }

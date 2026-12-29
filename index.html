@@ -3249,7 +3249,7 @@ import {recoveryIntent,recoveryRedirect,cleanRecoveryUrl,observePasswordRecovery
       import {receiptIndex,ledgerItems} from './assets/dashboard-inquiry-ledger.mjs?v=20261228-screen1';
       import {mountActionCharts,buildActionCharts} from "./assets/dashboard-action-charts.mjs?v=20261228-screen1";
       import {overview as businessOverview} from "./assets/business-overview.mjs?v=1";
-      const businessRows=new WeakMap(),communicationRows=new WeakMap();
+      const businessRows=new WeakMap();
       function showBusiness(id,rows){
         const root=document.getElementById(id);
         if(!profile?.id||!businessRows.has(rows)||businessRows.get(rows).uid!==profile.id){root.replaceChildren();root.hidden=true;return}
@@ -7331,7 +7331,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         $$('[data-sales-profile-name]').forEach(row=>{const open=()=>{const member=sales.find(x=>x.full_name===row.dataset.salesProfileName);if(member)openSalesProfilePage(member.id)};row.addEventListener("click",open);row.addEventListener("keydown",event=>{if(event.key==="Enter")open()})});
       }
       function showMarketMetrics(rows,profiles,costs){
-        mountInsights($("#mi"),{rows,communications:communicationRows.get(rows)?.uid===profile.id?communicationRows.get(rows).items:[],stage:displayInquiryStage,country:displayCountry,costs,social:canUseOwnerAgentWorld(profile,currentAuthUser)?async()=>{
+        mountInsights($("#mi"),{rows,communications:businessRows.get(rows)?.uid===profile.id?businessRows.get(rows).communications:[],stage:displayInquiryStage,country:displayCountry,costs,social:canUseOwnerAgentWorld(profile,currentAuthUser)?async()=>{
           const {data,error}=await supabase.functions.invoke("market-summary",{body:{}});
           if(error)throw error;return data;
         }:null,role:profile.role,type:marketingRange().type,profiles,open:id=>openInquiryDetail(id),seo:profile.role==="owner"&&canUseOwnerAgentWorld(profile,currentAuthUser)?async()=>{await refreshSeoDashboard();return seoDashboardState}:null});
@@ -8116,8 +8116,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
           for(const item of result.data||[])if(["official","personal"].includes(item.origin))businessIds.add(item.id);
           return result;
         });
-        communicationRows.set(rows,{uid:businessUid,items:(data||[]).filter(r=>commIds.has(r.id))});
-        businessRows.set(rows,{uid:businessUid,items:(data||[]).filter(x=>businessIds.has(x.id)).map(({id,owner_id,target_country,created_at,validity,status,won_amount,won_currency,won_exchange_rate,won_at})=>({id,owner_id,target_country,created_at,validity,status,won_amount,won_currency,won_exchange_rate,won_at}))});
+        businessRows.set(rows,{uid:businessUid,communications:(data||[]).filter(r=>commIds.has(r.id)),items:(data||[]).filter(x=>businessIds.has(x.id)).map(({id,owner_id,target_country,created_at,validity,status,won_amount,won_currency,won_exchange_rate,won_at})=>({id,owner_id,target_country,created_at,validity,status,won_amount,won_currency,won_exchange_rate,won_at}))});
         // Optional dashboard fields retain the existing graceful fallback.
         if (dashboardFields) {
           const byId = new Map(dashboardFields.map(x => [x.id, x]));

@@ -211,12 +211,18 @@ async function processOutbox(edge=false){
   }
 }
 
+const staffAddress = address => /@(?:[a-z0-9-]+\.)*(?:wonlyglobal\.com|wonly\.net|wangligroup\.com|wonlygroup\.com)$/i.test(String(address||'').trim());
+function internalDelivery(message){
+  const to=[...(message.recipient_emails||[]),...(message.cc_emails||[])];
+  return staffAddress(message.sender_email) && to.length>0 && to.every(staffAddress);
+}
+
 async function matchInquiry(message, connection){
   // A provider sends submissions for unrelated buyers. Only the exact original
   // Message-ID can reuse a submission; sender, subject and reference headers
   // must never collapse a new shared-inbox form into an earlier buyer's lead.
   if(connection.mailbox_kind==='shared_inquiry'&&message.direction==='inbound'&&
-    (isWebsiteFormServiceDomain(message.sender_email)||parseWebsiteFormMessage(message))){
+    (isWebsiteFormServiceDomain(message.sender_email)||(!internalDelivery(message)&&parseWebsiteFormMessage(message)))){
     const originalId=headerId(message.message_id);
     if(originalId){
       const {data:intakes,error}=await db.from('email_intake').select('inquiry_id,id').eq('message_id',originalId).limit(1);
@@ -228,12 +234,32 @@ async function matchInquiry(message, connection){
     }
     return {id:null,method:'website_new_submission'};
   }
+  // Internal mailboxes relay unrelated buyers. The database resolves quoted
+  // originals and the central router alone decides validity and ownership.
+  if(internalDelivery(message)){
+    const refs=[message.in_reply_to,...(message.reference_ids||[])].flatMap(x=>String(x||'').split(/[<>,\s]+/)).filter(Boolean);
+    if(/^(?:fw|fwd|转发|回复|re)\s*[:：]/i.test((message.subject||'').trim()) && message.body_text){
+      const {data,error}=await db.rpc('resolve_mail_handoff',{
+        p_subject:message.subject,p_body:message.body_text,p_refs:refs,p_at:message.sent_at||message.received_at||null
+      });
+      if(error)throw error;
+      if(data)return {id:data,method:'mail_handoff_quote'};
+    }
+    return {id:null,method:'internal_delivery_review'};
+  }
   const ids=[message.in_reply_to,...message.reference_ids,message.message_id].map(headerId).filter(Boolean);
   if(ids.length){
-    const {data:prior}=await db.from('email_messages').select('inquiry_id').in('message_id',ids).not('inquiry_id','is',null).limit(1);
-    if(prior?.[0]?.inquiry_id)return {id:prior[0].inquiry_id,method:'thread_header'};
-    const {data:intake}=await db.from('email_intake').select('inquiry_id').in('message_id',ids).not('inquiry_id','is',null).limit(1);
-    if(intake?.[0]?.inquiry_id)return {id:intake[0].inquiry_id,method:'original_message_id'};
+    const links=new Set();
+    let messageThread=false;
+    for(const table of ['email_messages','email_intake']){
+      const {data,error}=await db.from(table).select('inquiry_id').in('message_id',ids).not('inquiry_id','is',null).limit(101);
+      if(error)throw error;
+      if(data?.length>=101)return {id:null,method:'thread_review'};
+      for(const row of data||[])if(row.inquiry_id)links.add(row.inquiry_id);
+      if(links.size>1)return {id:null,method:'thread_review'};
+      if(table==='email_messages' && links.size)messageThread=true;
+    }
+    if(links.size===1)return {id:[...links][0],method:messageThread?'thread_header':'original_message_id'};
     const {data:draft}=await db.from('outreach_drafts').select('inquiry_id').in('message_id',ids).limit(1);
     if(draft?.[0]?.inquiry_id)return {id:draft[0].inquiry_id,method:'outreach_message_id'};
     for(const messageId of ids){
@@ -242,12 +268,15 @@ async function matchInquiry(message, connection){
     }
   }
   const counterpart=message.direction==='inbound'?message.sender_email:message.recipient_emails[0];
-  if(counterpart){
+  if(counterpart && !staffAddress(counterpart) && !/^(?:no[._-]?reply|postmaster|mailer-daemon)@/i.test(counterpart)){
     let q=db.from('email_intake').select('inquiry_id,inquiries!inner(id,owner_id,title,created_at)').eq('sender_email',counterpart).not('inquiry_id','is',null).order('created_at',{ascending:false}).limit(10);
-    const {data}=await q;
+    const {data,error}=await q;
+    if(error)throw error;
+    if(data?.length>=10)return {id:null,method:'contact_review'};
     const candidates=(data||[]).filter(x=>message.direction==='inbound'||x.inquiries?.owner_id===connection.user_id);
-    const exact=candidates.find(x=>normalizeSubject(x.inquiries?.title)===normalizeSubject(message.subject));
-    if(exact?.inquiry_id)return {id:exact.inquiry_id,method:'email_and_subject'};
+    const subject=normalizeSubject(message.subject);
+    const exact=new Set(candidates.filter(x=>subject && normalizeSubject(x.inquiries?.title)===subject).map(x=>x.inquiry_id));
+    if(exact.size===1)return {id:[...exact][0],method:'email_and_subject'};
     if(candidates.length===1)return {id:candidates[0].inquiry_id,method:'unique_contact_email'};
   }
   return {id:null,method:null};
@@ -261,23 +290,19 @@ async function reconcileMessageCopies(row){
     .not('inquiry_id','is',null);
   if(error)throw error;
   if(!copies||copies.length<2||copies.some(isProvider))return row;
-  // The sender's Sent copy is the authoritative CRM association. Shared-mailbox
-  // delivery can be synchronized at the same moment and otherwise fall back to
-  // an unrelated inquiry that happens to use the same internal email address.
-  const canonical=copies.find(copy=>copy.direction==='outbound')||copies[0];
+  // A second mailbox is not proof of ownership. Never overwrite a manual
+  // association, nor move derived records across inquiries based on sync order.
+  if(copies.some(copy=>copy.inquiry_id!==row.inquiry_id))return row;
   const duplicateIds=copies.map(copy=>copy.id);
   const {error:updateError}=await db.from('email_messages')
-    .update({inquiry_id:canonical.inquiry_id,association_status:'matched',association_method:'duplicate_message_id'})
-    .in('id',duplicateIds);
+    .update({inquiry_id:row.inquiry_id,association_status:'matched',association_method:'duplicate_message_id'})
+    .in('id',duplicateIds).eq('inquiry_id',row.inquiry_id)
+    .in('association_method',['thread_header','duplicate_message_id','unique_contact_email','email_and_subject']);
   if(updateError)throw updateError;
-  // A faster mailbox worker may already have created derived records using the
-  // temporary match. Keep those records attached to the same canonical inquiry.
-  await db.from('follow_ups').update({inquiry_id:canonical.inquiry_id}).in('email_message_id',duplicateIds);
-  await db.from('communication_summaries').update({inquiry_id:canonical.inquiry_id}).in('source_message_id',duplicateIds);
-  return {...row,inquiry_id:canonical.inquiry_id,association_status:'matched',association_method:'duplicate_message_id'};
+  return row;
 }
 
-async function createInquiryFromShared(message, connection, { junkFolder = false, freshDelivery = false, automated = false } = {}){
+async function createInquiryFromShared(message, connection, { junkFolder = false, freshDelivery = false, automated = false, internalMail = false } = {}){
   if(connection.mailbox_kind!=='shared_inquiry'||message.direction!=='inbound')return null;
   if(message.message_id){
     const {data:existing,error}=await db.from('email_intake').select('id,inquiry_id').eq('message_id',message.message_id).limit(1).maybeSingle();
@@ -287,7 +312,7 @@ async function createInquiryFromShared(message, connection, { junkFolder = false
   const creator=connection.created_by;
   // Junk-folder content must always enter the human triage queue as-is. Do not
   // auto-create companies/inquiries or invoke website-form conversion here.
-  const websiteForm=junkFolder||isCentralMailbox(connection)?null:parseWebsiteFormMessage(message);
+  const websiteForm=junkFolder||isCentralMailbox(connection)||internalMail?null:parseWebsiteFormMessage(message);
   const customerEmail=websiteForm?.email||message.sender_email;
   const receivedAt=message.received_at||new Date().toISOString();
   if(!websiteForm){
@@ -416,6 +441,7 @@ async function syncFolder(connection,password,folder,{edge=false,maxMessages=Inf
         let match=receipt || (systemNotice?{id:null,method:'system_notice_filter'}:nurturing?{id:null,method:'instantly_warmup_filter'}:junkFolder&&connection.mailbox_kind==='shared_inquiry'?{id:null,method:'shared_mailbox_junk_pending_triage'}:await matchInquiry(record,connection));
         if(!receipt&&!systemNotice&&!nurturing&&!match.id)match=await createInquiryFromShared(record,connection,{
           junkFolder:junkFolder&&connection.mailbox_kind==='shared_inquiry',
+          internalMail:internalDelivery(record),
           freshDelivery:!!cursor&&cursor.uid_validity===uidValidity&&!!record.received_at,
           automated:Boolean(parsed.headers?.has('list-unsubscribe')||parsed.headers?.has('list-id')||
             /bulk|list|junk/i.test(parsed.headers?.get('precedence')||'')||
@@ -434,9 +460,10 @@ async function syncFolder(connection,password,folder,{edge=false,maxMessages=Inf
           if(attachmentError)console.error(edge?'Attachment record failed':`Attachment record ${storagePath}: ${attachmentError.message}`);
         }
         const routed=await applyCentralForwardRoute(db,storedRow,connection);
-        const row=routed.internalForward?routed.message:await reconcileMessageCopies(routed.message);
+        const internal=routed.internalForward || internalDelivery(storedRow);
+        const row=internal?routed.message:await reconcileMessageCopies(routed.message);
         // A new automatic intake is not a reply or sales follow-up.
-        if(!match.screened){
+        if(!match.screened&&!internalDelivery(row)){
           if(row?.inquiry_id&&!routed.internalForward)await applyMatchedMessage(row,connection,{triggerAi:!edge});
         }
         processed++;

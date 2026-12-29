@@ -157,7 +157,11 @@ export function mountInsights(root,{rows,communications=[],role,type,profiles=[]
  el(card,'strong',name)
  const metrics=el(card,'div')
  for(const [label,value] of values){
- const item=el(metrics,'span');el(item,'small',label);el(item,'b',value)
+ const item=el(metrics,'span')
+ const monthly=data.period.from.endsWith('-01')&&data.period.from.slice(0,7)===data.period.to.slice(0,7)
+ const field={曝光:monthly?'月曝光':'期间曝光',粉丝:'总粉丝数',互动:'互动量',发布帖子:'发帖数量'}
+ el(item,'small',website?label:field[label]||label);el(item,'b',value)
+ if(!website)el(item,'small','同比 — · 缺少去年同期数据')
  }
  }
  }

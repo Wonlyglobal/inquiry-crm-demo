@@ -3186,7 +3186,7 @@
     <script type="module">
       import {initRegistration,mountReview,syncBrief,showBrief,verifyBrief} from "./assets/inquiry-review.mjs?v=20261228-1";
       import {mountOperations} from "./assets/operations-review.mjs?v=20261228-2";
-      import {mountBoard} from "./assets/outreach-board.mjs?v=20261229-mail";
+      import {mountBoard} from "./assets/outreach-board.mjs?v=20261229-report2";
       let unmountOutreach;
       import {canReview,mountUsage,report,trackEntry,usageHelp} from "./assets/sales-usage.mjs?v=20261228-4";
       import {inquiryOwnerName} from "./assets/inquiry-external-owner.mjs?v=20261207-external1";
@@ -3309,6 +3309,10 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
       function readOnlyRequestAllowed(input, method, init = {}) {
         const url = new URL(typeof input === "string" ? input : input.url, location.href);
         if (url.pathname.startsWith("/auth/v1/")) return true;
+        if (method === "POST" && url.pathname === "/rest/v1/rpc/export_mail_connection_report") {
+          // Fixed-scope report. The RPC rechecks identity, risk controls and audit.
+          return profile?.role === "marketing" && typeof init.body === "string" && /^\s*\{\s*\}\s*$/.test(init.body);
+        }
         if(method==="POST"&&["/rest/v1/rpc/outreach_board","/rest/v1/rpc/outreach_conversion"].includes(url.pathname)){
           try{return profile?.role==="marketing"&&["read","xlsx"].includes(JSON.parse(init.body).operation)}catch{return false}
         }
@@ -3323,6 +3327,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         return method === "POST" && ["/rest/v1/rpc/member_account_creation_workspace", "/rest/v1/rpc/get_inquiry_channel_origins", "/rest/v1/rpc/get_dashboard_inquiry_origins", "/rest/v1/rpc/customer_visit_workspace", "/rest/v1/rpc/customer_visit_details", "/rest/v1/rpc/company_export_workspace", "/rest/v1/rpc/get_shared_inquiry_mailbox_status", "/rest/v1/rpc/finish_initial_password_change", "/rest/v1/rpc/finish_readonly_initial_password_change", "/rest/v1/rpc/get_my_sales_360_workspace", "/rest/v1/rpc/submit_sales_360_evaluation"].includes(url.pathname);
       }
       function readOnlyMutationControl(button) {
+        if (button.dataset?.act === "connection-image" && button.closest("#outreach-board-page") && profile?.role === "marketing") return false;
         if(customerImportWorkspace.can_import===true&&customerImportWorkspace.can_supplement_imported===true&&button.closest("#detail-estimate,#quick-estimate"))return false;
         if(button.id==="app-dialog-confirm"&&button.dataset?.importArchive==="true"){
           return !(customerImportWorkspace.can_import===true&&customerImportWorkspace.can_archive_imported===true);

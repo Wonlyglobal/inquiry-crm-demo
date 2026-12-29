@@ -60,13 +60,16 @@ export function connection(p){
  if(p.has_mail===false)return '未绑定个人邮箱';
  return p.sync_at||p.other_connected?'仅连其他邮箱':'未连接或已断开';
 }
-function coverage(rows){
+function coverage(rows,role){
  const inactive=rows.filter(p=>p.inactive).length;
  rows=rows.filter(p=>!p.inactive);
  const linked=rows.filter(p=>p.sales_connected),none=rows.filter(p=>!p.sales_connected&&!p.other_connected&&!p.sync_at);
  const other=rows.filter(p=>!p.sales_connected&&(p.other_connected||p.sync_at));
  const names=a=>a.map(p=>esc(p.label)).join('、')||'无';
- return '<h2>Sales 邮箱接入情况</h2><p>已停用历史发信人 '+inactive+' 人　在岗 '+rows.length+' 人　已连接 '+linked.length+' 人　未连接 '+(rows.length-linked.length)+' 人　已识别开发信 '+rows.filter(p=>p.sent).length+' 人</p>'+
+ const canExport=role==='owner'||role==='marketing'
+ const action=canExport?'<button type="button" data-act="connection-image" class="ob-main" aria-describedby="connection-scope">导出邮箱连接长图</button>':''
+ const scope=canExport?'<div><small id="connection-scope">长图包含全部在用销售账号，不受日期和人员筛选影响，仅供内部核对。</small></div><div role="status" data-img-status></div>':''
+ return '<div class="ob-between"><h2>Sales 邮箱接入情况</h2>'+action+'</div>'+scope+'<p>已停用历史发信人 '+inactive+' 人　在岗 '+rows.length+' 人　已连接 '+linked.length+' 人　未连接 '+(rows.length-linked.length)+' 人　已识别开发信 '+rows.filter(p=>p.sent).length+' 人</p>'+
  '<p><strong>未连接任何个人邮箱（'+none.length+'）</strong>　'+names(none)+'</p><p><strong>仅连其他邮箱（'+other.length+'）</strong>　'+names(other)+'</p>'+
  '<p><strong>已连接 Sales（'+linked.length+'）</strong>　'+names(linked)+'</p><p>'+missing+'</p><p>'+steps+'</p><small>'+policy+'</small>';
 }
@@ -195,8 +198,7 @@ export function mountBoard(root,client,loadXlsx){
   get('[data-person]').value=filters.person||'';
   const cards=[['已识别开发信',r.sent||'—',r.sent?'Sales 发信 '+r.sales_sent+' 封':'尚无可核实记录'],['可追踪打开',r.tracked,'覆盖率 '+ratio(r.tracked,r.sent)],['打开次数',number(r.opens,r.tracked),'打开 '+number(r.opened,r.tracked)+' 封，打开率 '+ratio(r.opened,r.tracked)],['点击次数',number(r.clicks,r.linked),'含追踪链接 '+r.linked+' 封，点击率 '+ratio(r.clicked,r.linked)]];
   get('[data-results]').innerHTML=`<div class="ob-cards">${cards.map(([k,v,s])=>'<section>'+k+'<b>'+v+'</b><small>'+s+'</small></section>').join('')}</div>
-  <section>${filters.history?'<p>仅列出期间实际识别到的发信人。查看原文和申请 PDF 请切换至当前在岗。</p>':''}${coverage(rows)}</section>
-  ${['owner','marketing'].includes(data.role)?'<section class="ob-between"><span>当前全部在用销售账号 · 不受日期和人员筛选影响 · 仅供内部核对</span><button type="button" data-act="connection-image" class="ob-main">导出邮箱连接长图</button><small role="status" data-img-status></small></section>':''}
+  <section>${filters.history?'<p>仅列出期间实际识别到的发信人。查看原文和申请 PDF 请切换至当前在岗。</p>':''}${coverage(rows,data.role)}</section>
   <section data-conversion></section>
   <section><div class="ob-between"><h2>发送趋势</h2><span data-bininfo>选择柱形查看该批邮件的互动</span></div>${r.sent?trend(daily,filters.start_day,filters.end_day,root.clientWidth):'<p>所选范围没有已识别的开发信，请核对邮箱同步日期。</p>'}</section>
   <section><div class="ob-between"><h2>业务员明细</h2><button data-act="xlsx" class="ob-main">导出统计 Excel</button></div>

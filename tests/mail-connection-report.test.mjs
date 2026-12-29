@@ -55,3 +55,29 @@ test('server grants, isolation, deduplication, audit and risk blocks',{skip:!pro
  await assert.rejects(render,/permission denied/)
  }finally{await db.close()}
 })
+
+for(const page of ['index.html','grace.html']){
+ test(page+' marketing read-only controls permit just the board image and its parameterless request',async()=>{
+  const {runInNewContext}=await import('node:vm')
+  const html=read(page)
+  const ctx={URL,location:{href:'https://crm.example.test/'},profile:{role:'marketing'},
+   customerImportWorkspace:{},memberAccountWorkspace:{},memberCreateRequestAllowed:()=>false,customerImportRequestAllowed:()=>false}
+  runInNewContext(html.slice(html.indexOf('      function readOnlyRequestAllowed'),html.indexOf('      function applyReadOnlyControls')),ctx)
+  const btn={textContent:'导出邮箱连接长图',dataset:{act:'connection-image'},matches:()=>false,closest:s=>s==='#outreach-board-page'}
+  const path='/rest/v1/rpc/export_mail_connection_report'
+  const allowed=(body='{}',method='POST')=>ctx.readOnlyRequestAllowed(path,method,{body})
+  assert.equal(ctx.readOnlyMutationControl(btn),false)
+  assert.equal(allowed(),true)
+  assert.equal(allowed('{"user_id":"other"}'),false)
+  assert.equal(allowed('not json'),false)
+  assert.equal(allowed('{}','PATCH'),false)
+  assert.equal(ctx.readOnlyRequestAllowed(path+'_other','POST',{body:'{}'}),false)
+  assert.equal(ctx.readOnlyMutationControl({...btn,closest:()=>false}),true)
+  assert.equal(ctx.readOnlyMutationControl({...btn,textContent:'连接邮箱',dataset:{act:'connect'}}),true)
+  for(const role of ['sales','sales_manager','owner']){
+   ctx.profile.role=role
+   assert.equal(ctx.readOnlyMutationControl(btn),true)
+   assert.equal(allowed(),false)
+  }
+ })
+}

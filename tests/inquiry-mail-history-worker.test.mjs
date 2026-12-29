@@ -56,3 +56,67 @@ test('only consecutive read failures exhaust retry budget, independent of succes
  for(let n=1;n<=3;n++){const result=await processHistoryChunk(h.args);assert.equal(result.progress.status,n<3?'queued':'failed');assert.equal(h.finishes.at(-1).new_cursor.read_failures,n);h.job.cursor=h.finishes.at(-1).new_cursor;}
  const successful=harness();successful.job.cursor={read_failures:2};await processHistoryChunk(successful.args);assert.equal(successful.finishes.at(-1).new_cursor.read_failures,0);
 });
+
+test('transient startup failure uses a new socket and reuses it for empty folders',async()=>{
+ const h=harness();let sockets=0,closed=0;
+ h.args.ImapFlow=class extends h.args.ImapFlow{
+  async connect(){if(++sockets===1)throw Object.assign(Error('sensitive detail'),{code:'ECONNRESET'})}
+  close(){closed++}
+  async search(){return []}
+ };
+ const r=await processHistoryChunk(h.args);
+ assert.equal(r.progress.status,'completed');assert.equal(sockets,2);assert.equal(closed,2);
+ assert.deepEqual(h.calls.filter(c=>c[0]==='lock').map(c=>c[1]),['INBOX','Sent']);
+ assert.deepEqual(h.finishes[0].new_cursor.last_failure,{phase:'connect',code:'transport'});
+ assert.equal(JSON.stringify(h.finishes).includes('sensitive detail'),false);
+ assert.equal(h.writes.length,0);
+});
+test('credentials rejected: stop immediately and never expose arbitrary server text',async()=>{
+ const h=harness();let attempts=0;
+ h.args.ImapFlow=class extends h.args.ImapFlow{
+  async connect(){attempts++;throw Object.assign(Error('private data'),{authenticationFailed:true})}
+ };
+ const r=await processHistoryChunk(h.args);
+ assert.equal(attempts,1);assert.equal(r.progress.status,'failed');
+ assert.equal(h.finishes[0].new_cursor.last_failure.code,'authentication');
+ assert.doesNotMatch(JSON.stringify(h.finishes),/private data/);
+});
+test('missing sent folder stays partial, unsuccessful searches cannot count as empty',async()=>{
+ let h=harness();
+ h.args.ImapFlow=class extends h.args.ImapFlow{async list(){return [{path:'INBOX'}]}async search(){return []}};
+ assert.equal((await processHistoryChunk(h.args)).progress.status,'partial');
+ h=harness();
+ h.args.ImapFlow=class extends h.args.ImapFlow{async search(){return false}};
+ assert.equal((await processHistoryChunk(h.args)).progress.status,'queued');
+ assert.equal(h.finishes[0].new_cursor.anchorIndex,0);
+ assert.equal(h.finishes[0].new_cursor.last_failure.phase,'search');
+});
+test('fallback searches the same headers and dates, deduplicates UIDs and rejects substring hits',async()=>{
+ for(const unsupported of [true,false]){
+  const h=harness();
+  h.args.ImapFlow=class extends h.args.ImapFlow{
+   async search(q,opts){
+    assert.equal(opts.uid,true);assert.equal(q.since.toISOString(),'2026-08-29T00:00:00.000Z');
+    assert.equal(q.before.toISOString(),'2026-11-28T00:00:00.000Z');
+    if(q.or){if(unsupported)throw Object.assign(Error(),{responseStatus:'BAD'});return []}
+    assert.ok(['message-id','in-reply-to','references'].includes(Object.keys(q.header)[0]));
+    return [1,2];
+   }
+  };
+  const r=await processHistoryChunk(h.args);
+  assert.equal(r.progress.counts.stored,1);assert.equal(r.progress.counts.skipped,1);
+  assert.equal(h.calls.filter(c=>c[0]==='download').length,1);
+ }
+});
+test('a failed Sent scan resumes without searching the Inbox again',async()=>{
+ const h=harness();let folder,fail=true;
+ h.args.ImapFlow=class extends h.args.ImapFlow{
+  async getMailboxLock(path,opts){folder=path;return super.getMailboxLock(path,opts)}
+  async search(){if(folder==='Sent'&&fail)throw Error('unavailable');return []}
+ };
+ assert.equal((await processHistoryChunk(h.args)).progress.status,'queued');
+ h.job.cursor=h.finishes[0].new_cursor;h.job.counts=h.finishes[0].new_counts;fail=false;
+ assert.equal(h.job.cursor.folderIndex,1);
+ assert.equal((await processHistoryChunk(h.args)).progress.status,'completed');
+ assert.deepEqual(h.calls.filter(c=>c[0]==='lock').map(c=>c[1]),['INBOX','Sent','Sent']);
+});

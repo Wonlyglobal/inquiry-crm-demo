@@ -16,3 +16,17 @@ test('source-only counts keep missing separate from measured zero',()=>{
  assert.deepEqual(geo.items[0].values.map(x=>x[1]),['—','4','0'])
  assert.throws(()=>metricGroups({status:'pending'}))
 })
+import {breakdown,facts} from '../assets/market-insights.mjs'
+test('四项分布与官方询盘同一口径，同名业务员分开，缺项不推断',()=>{
+ const names=new Map([['a','示例'],['b','示例']]),stage=r=>r.status,country=x=>x
+ const rows=['a','b',null].map((owner_id,i)=>({id:String(i),created_at:new Date().toISOString(),owner_id,screenedInquiry:true,product_category:i?'锁':'门',target_country:i?'西班牙':'',validity:i?'pending':'valid',status:'已报价'}))
+ const selected=compute([...rows,{...rows[0],id:'unscreened',screenedInquiry:false},rows[0]],'marketing','month')[0].groups[0]
+ for(const key of ['seller','product','progress','country']){
+  const groups=breakdown(selected,key,names,stage,country)
+  assert.equal(groups.flatMap(g=>g.items).length,3)
+  assert.equal(groups.length,key==='seller'?3:2)
+ }
+ assert.equal(facts(rows[2],names,stage,country).seller,'未分配')
+ assert.equal(facts(rows[0],names,stage,country).country,'国家未明确')
+ assert.equal(facts(rows[1],names,stage,country).progress,'待确认有效性')
+})

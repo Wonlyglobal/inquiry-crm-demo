@@ -196,6 +196,7 @@ export function mountBoard(root,client,loadXlsx){
   const cards=[['已识别开发信',r.sent||'—',r.sent?'Sales 发信 '+r.sales_sent+' 封':'尚无可核实记录'],['可追踪打开',r.tracked,'覆盖率 '+ratio(r.tracked,r.sent)],['打开次数',number(r.opens,r.tracked),'打开 '+number(r.opened,r.tracked)+' 封，打开率 '+ratio(r.opened,r.tracked)],['点击次数',number(r.clicks,r.linked),'含追踪链接 '+r.linked+' 封，点击率 '+ratio(r.clicked,r.linked)]];
   get('[data-results]').innerHTML=`<div class="ob-cards">${cards.map(([k,v,s])=>'<section>'+k+'<b>'+v+'</b><small>'+s+'</small></section>').join('')}</div>
   <section>${filters.history?'<p>仅列出期间实际识别到的发信人。查看原文和申请 PDF 请切换至当前在岗。</p>':''}${coverage(rows)}</section>
+  ${['owner','marketing'].includes(data.role)?'<section class="ob-between"><span>当前全部在用销售账号 · 不受日期和人员筛选影响 · 仅供内部核对</span><button type="button" data-act="connection-image" class="ob-main">导出邮箱连接长图</button><small role="status" data-img-status></small></section>':''}
   <section data-conversion></section>
   <section><div class="ob-between"><h2>发送趋势</h2><span data-bininfo>选择柱形查看该批邮件的互动</span></div>${r.sent?trend(daily,filters.start_day,filters.end_day,root.clientWidth):'<p>所选范围没有已识别的开发信，请核对邮箱同步日期。</p>'}</section>
   <section><div class="ob-between"><h2>业务员明细</h2><button data-act="xlsx" class="ob-main">导出统计 Excel</button></div>
@@ -221,6 +222,18 @@ export function mountBoard(root,client,loadXlsx){
     if(!filters.start_day||!filters.end_day||filters.end_day<filters.start_day||filters.end_day>today||Date.parse(filters.end_day)-Date.parse(filters.start_day)>365*86400000)throw Error('请选择有效日期，结束日期不能晚于今天，最多 366 天。');
     data=await call('read');render();if(data.role!=='marketing'&&!filters.history)await queue();
     status('已查询 '+filters.start_day+' 至 '+filters.end_day+'，按发送日期统计。');return;
+   }
+   if(op==='connection-image'){
+    const button=get('[data-act="connection-image"]'),feedback=get('[data-img-status]')
+    button.disabled=true;feedback.textContent='正在核对全部在用销售账号…'
+    try{
+     const {saveConnectionImage}=await import('./mail-connection-report.mjs?v=20261229-1')
+     if(!alive)return
+     const count=await saveConnectionImage(client,()=>alive)
+     if(alive)feedback.textContent='已生成 '+count+' 个在用销售账号的 PNG 长图。'
+    }catch(e){if(alive)feedback.textContent='导出未完成，请重试。'+e.message}
+    finally{button.disabled=false;if(alive)status(feedback.textContent)}
+    return
    }
    if(op==='xlsx'){
     const lib=await loadXlsx();if(!alive)return;

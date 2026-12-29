@@ -277,7 +277,7 @@ async function reconcileMessageCopies(row){
   return {...row,inquiry_id:canonical.inquiry_id,association_status:'matched',association_method:'duplicate_message_id'};
 }
 
-async function createInquiryFromShared(message, connection, { junkFolder = false } = {}){
+async function createInquiryFromShared(message, connection, { junkFolder = false, freshDelivery = false, automated = false } = {}){
   if(connection.mailbox_kind!=='shared_inquiry'||message.direction!=='inbound')return null;
   if(message.message_id){
     const {data:existing,error}=await db.from('email_intake').select('id,inquiry_id').eq('message_id',message.message_id).limit(1).maybeSingle();
@@ -297,8 +297,20 @@ async function createInquiryFromShared(message, connection, { junkFolder = false
       if(existing)return {id:null,method:junkFolder?'shared_mailbox_junk_already_in_triage':'shared_mailbox_already_in_triage',intakeId:existing.id};
     }
     const parsedData={detected_source:'email',...(junkFolder?{mailbox_folder:message.folder,triage_reason:'ali_mail_junk_folder'}:{})};
+    if(!junkFolder && message.folder==='INBOX' && cleanEmail(connection.email)==='inquiry@wonlyglobal.com'){
+      Object.assign(parsedData,{intent_route:'shared_inbox_v1',mailbox_id:connection.id,mailbox_folder:message.folder,
+        fresh_delivery:freshDelivery,reply:Boolean(message.in_reply_to||message.reference_ids?.length),automated});
+    }
     const {data:intake,error:intakeError}=await db.from('email_intake').insert({message_id:message.message_id||null,sender_email:customerEmail,sender_name:null,recipient_email:connection.email,subject:message.subject,body_text:message.body_text||'',received_at:receivedAt,parsed_data:parsedData,processing_status:'pending_review',inquiry_id:null,created_by:creator,created_at:receivedAt}).select('id').single();
     if(intakeError)throw intakeError;
+    if(parsedData.intent_route){
+      // INSERT RETURNING precedes the AFTER trigger. Read the committed decision.
+      const {data:decision,error}=await db.from('email_intake').select('inquiry_id,triage_label').eq('id',intake.id).single();
+      if(error)throw error;
+      if(decision.inquiry_id||decision.triage_label==='classified'){
+        return {id:decision.inquiry_id||null,method:'shared_mailbox_existing_intake',intakeId:intake.id,screened:true};
+      }
+    }
     const {data:markets}=await db.from('profiles').select('id').eq('role','marketing').eq('active',true);
     if(markets?.length)await db.from('notifications').insert(markets.map(p=>({recipient_id:p.id,inquiry_id:null,type:'new_inquiry_email',title:'收到待分拣邮件',body:`${customerEmail} · ${message.subject||'无主题'}`})));
     return {id:null,method:'shared_mailbox_pending_triage',intakeId:intake.id};
@@ -402,7 +414,13 @@ async function syncFolder(connection,password,folder,{edge=false,maxMessages=Inf
         const receipt = !systemNotice && !nurturing && !junkFolder && !isCentralMailbox(connection)
           ? await receiveP7(db,record,connection) : null;
         let match=receipt || (systemNotice?{id:null,method:'system_notice_filter'}:nurturing?{id:null,method:'instantly_warmup_filter'}:junkFolder&&connection.mailbox_kind==='shared_inquiry'?{id:null,method:'shared_mailbox_junk_pending_triage'}:await matchInquiry(record,connection));
-        if(!receipt&&!systemNotice&&!nurturing&&!match.id)match=await createInquiryFromShared(record,connection,{junkFolder:junkFolder&&connection.mailbox_kind==='shared_inquiry'})||match;
+        if(!receipt&&!systemNotice&&!nurturing&&!match.id)match=await createInquiryFromShared(record,connection,{
+          junkFolder:junkFolder&&connection.mailbox_kind==='shared_inquiry',
+          freshDelivery:!!cursor&&cursor.uid_validity===uidValidity&&!!record.received_at,
+          automated:Boolean(parsed.headers?.has('list-unsubscribe')||parsed.headers?.has('list-id')||
+            /bulk|list|junk/i.test(parsed.headers?.get('precedence')||'')||
+            String(parsed.headers?.get('auto-submitted')||'no').toLowerCase()!=='no')
+        })||match;
         const {data:storedRow,error}=await db.from('email_messages').upsert({...record,inquiry_id:match.id,association_status:systemNotice||nurturing?'ignored':match.id?'matched':'pending',association_method:match.method},{onConflict:'mailbox_connection_id,folder,uid'}).select('*').single();
         if(error)throw error;
         // Junk messages are untrusted; keep their body for human review but do
@@ -417,7 +435,10 @@ async function syncFolder(connection,password,folder,{edge=false,maxMessages=Inf
         }
         const routed=await applyCentralForwardRoute(db,storedRow,connection);
         const row=routed.internalForward?routed.message:await reconcileMessageCopies(routed.message);
-        if(row?.inquiry_id&&!routed.internalForward)await applyMatchedMessage(row,connection,{triggerAi:!edge});
+        // A new automatic intake is not a reply or sales follow-up.
+        if(!match.screened){
+          if(row?.inquiry_id&&!routed.internalForward)await applyMatchedMessage(row,connection,{triggerAi:!edge});
+        }
         processed++;
       }
       const {error:cursorError}=await db.from('email_sync_cursors').upsert({mailbox_connection_id:connection.id,folder,uid_validity:uidValidity,last_uid:maxUid,last_synced_at:new Date().toISOString(),last_error:null},{onConflict:'mailbox_connection_id,folder'});

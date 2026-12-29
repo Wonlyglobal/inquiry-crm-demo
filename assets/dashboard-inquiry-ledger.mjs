@@ -25,6 +25,7 @@ function followupText(item,context){
  }
  const state=ledgerFollowup(item,context);
  if(state.followupError)return '跟进记录读取失败';
+ if(state.mail?.lastReply&&['incoming','replied'].includes(state.mail.code))return state.mail.code==='incoming'?'已核实对客回复，客户再次来信待跟进':'已核实对客邮件回复';
  const manual=state.history.map(f=>followupSummaryZh(f)).find(s=>s.source.kind==='manual');
  if(manual)return '手动备注：'+(manual.text.length>90?manual.text.slice(0,90)+'…':manual.text);
  const synced=state.history.map(f=>followupSummaryZh(f)).filter(s=>s.source.kind==='email');

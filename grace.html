@@ -1887,7 +1887,7 @@
       .origin-review .input,.origin-choice select.input{box-sizing:border-box;width:100%;min-width:0;border:1px solid #bbb;border-radius:9px;background-color:white;color:#171717}
       .origin-review small,.brief-check small,.origin-choice small{display:block;margin-top:4px;color:#494949;line-height:1.55}
     </style>
-  </head>
+  <link rel="stylesheet" href="./assets/market-insights.css?v=1"></head>
   <body>
     <section id="boot" class="boot-shell">
       <div class="boot-card"><span class="boot-spinner"></span><span>Grace 正在准备…</span></div>
@@ -2220,6 +2220,7 @@
           </section>
           <section id="marketing-workbench" class="dashboard-panel manager-workbench hidden">
             <div class="sales-workbench-head"><div><b>官方询盘分拣与分配</b><p>登录账号与公共邮箱相互独立；这里处理 inquiry@wonlyglobal.com 的来信</p></div><div class="sales-workbench-actions"><button id="marketing-connect-inquiry" class="ghost">公共邮箱状态</button><button id="marketing-open-email" class="ghost">进入邮件分拣</button><button id="marketing-open-research" class="ghost">客户背调</button></div></div>
+            <div id="mi"></div>
             <div id="marketing-workbench-kpis" class="sales-workbench-kpis"></div>
             <div class="manager-workbench-body"><div><div class="panel-title"><b>市场待处理事项</b><span class="dashboard-scope-note">按流程优先级排列</span></div><div id="marketing-priority-list" class="manager-priority-list"></div></div><div id="marketing-source-overview" class="manager-workload"></div></div>
           </section>
@@ -3233,6 +3234,7 @@ import {recoveryIntent,recoveryRedirect,cleanRecoveryUrl,observePasswordRecovery
       import {followupSource,followupSummaryZh} from './assets/followup-summary-zh.mjs?v=20261201-recorded5';
       import {receiptIndex,ledgerItems} from './assets/dashboard-inquiry-ledger.mjs?v=20261228-screen1';
       import {mountActionCharts,buildActionCharts} from "./assets/dashboard-action-charts.mjs?v=20261228-screen1";
+      import {mountInsights} from "./assets/market-insights.mjs?v=1";
       import {officialInquiryRows,inquiryOrigins,dashboardChannelRows} from './assets/official-inquiries.mjs?v=20261228-screen1';
       import {mountCustomerVisits} from "./assets/customer-visits.mjs?v=20261211-2";
       import {buildCustomerDirectory,mountCustomerDirectory,customerRecordTitle,registrationLabel} from './assets/customer-directory.mjs?v=20261216-nodes17';
@@ -7289,6 +7291,10 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
       }
       function renderMarketingWorkbench(rows){
         if(!["owner","marketing"].includes(profile?.role))return;
+        if(!dashboardHasSuccessfulLoad && !rows.length)$("#mi").textContent="正在核对官方询盘…";else mountInsights($("#mi"),{rows,costs:dashboardState.costs,social:canUseOwnerAgentWorld(profile,currentAuthUser)?async kind=>{
+          const {data,error}=await supabase.rpc("read_agent_private_intelligence",{p_kind:kind,p_from:null,p_to:null,p_key:null,p_limit:1});
+          if(error)throw error;return data?.documents?.[0]?.document;
+        }:null,role:profile.role,type:marketingRange().type,profiles:dashboardState.profiles,open:id=>openInquiryDetail(id),seo:profile.role==="owner"&&canUseOwnerAgentWorld(profile,currentAuthUser)?async()=>{await refreshSeoDashboard();return seoDashboardState}:null});
         const {type,start,end}=marketingRange(),periodLabel={today:"今日",week:"本周",month:"本月",quarter:"本季度",year:"本年度"}[type]||"所选周期";rows=rows.filter(x=>!x.excluded_from_dashboard&&inRange(x.created_at,start,end));const visibleInquiryIds=new Set(rows.map(x=>x.id)),visibleCompanyIds=new Set(rows.map(x=>x.company_id).filter(Boolean)),intakes=(dashboardState.emailIntakes||[]).filter(x=>(!x.inquiry_id||visibleInquiryIds.has(x.inquiry_id))&&inRange(x.received_at||x.created_at,start,end)),companies=(dashboardState.researchCompanies||[]).filter(x=>visibleCompanyIds.has(x.id)),periodEmails=intakes,unprocessed=intakes.filter(x=>["pending","processing","pending_review","failed"].includes(String(x.processing_status||"").toLowerCase())),validityPending=rows.filter(x=>x.validity==="pending"),researchPending=companies.filter(x=>!["completed","confirmed","done","ready"].includes(String(x.research_status||"").toLowerCase())),assignmentPending=rows.filter(x=>x.validity==="valid"&&x.status==="pending_assignment"),validDecided=rows.filter(x=>x.validity!=="pending"),validCount=validDecided.filter(x=>x.validity==="valid").length;
         $("#marketing-workbench-kpis").innerHTML=[[`${periodLabel}新邮件`,periodEmails.length],["待分拣邮件",unprocessed.length],["有效性待确认",validityPending.length],["背调待完成",researchPending.length],["待主管分配",assignmentPending.length]].map(([label,value],i)=>`<div class="sales-workbench-kpi"><span>${label}</span><b class="${i>0&&Number(value)>0?"danger-text":""}">${value}</b></div>`).join("");
         const tasks=[];unprocessed.forEach(x=>tasks.push({priority:1,id:x.inquiry_id,title:x.subject||x.sender_email||"新客户邮件",reason:`${x.sender_email||"未知发件人"} · 邮件尚未完成登记`,time:x.received_at||x.created_at,label:"处理邮件",view:"email"}));validityPending.forEach(x=>tasks.push({priority:2,id:x.id,title:x.title,reason:"尚未确认有效性和无效原因",time:x.created_at,label:"判断有效性",view:"inquiry"}));researchPending.forEach(x=>tasks.push({priority:3,title:x.name||"待背调公司",reason:"公司背调尚未完成",time:x.updated_at,label:"完成背调",view:"research"}));assignmentPending.forEach(x=>{if(!tasks.some(t=>t.id===x.id))tasks.push({priority:4,id:x.id,title:x.title,reason:"已登记，等待提交或主管分配",time:x.updated_at||x.created_at,label:"检查登记",view:"inquiry"})});tasks.sort((a,b)=>a.priority-b.priority||new Date(a.time)-new Date(b.time));
@@ -7950,7 +7956,9 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         setDashboardLoadState("loading", dashboardHasSuccessfulLoad ? "正在更新看板数据…" : "正在加载看板数据…");
         try {
           const result = await loadInquiriesUnsafe();
-          dashboardHasSuccessfulLoad = true;agentDataRefreshFailed=false;worldIntelligence?.refreshContext();
+          dashboardHasSuccessfulLoad = true;agentDataRefreshFailed=false;
+          if($(".nav[data-view='marketing-center']")?.classList.contains("active"))renderMarketingWorkbench(dashboardState.rows);
+          worldIntelligence?.refreshContext();
           dashboardRetryCount = 0;
           if (dashboardRetryTimer) clearTimeout(dashboardRetryTimer);
           dashboardRetryTimer = null;
@@ -7958,7 +7966,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
           return result;
         }
         catch (error) {
-          console.error("经营看板加载异常", error);agentDataRefreshFailed=true;worldIntelligence?.refreshContext();
+          if($("#mi"))$("#mi").textContent="市场数据读取失败，请刷新后重试";console.error("经营看板加载异常", error);agentDataRefreshFailed=true;worldIntelligence?.refreshContext();
           renderDashboardUnavailable();
           const network = /failed to fetch|networkerror|load failed/i.test(String(error?.message || error));
           setDashboardLoadState("error", dashboardHasSuccessfulLoad ? "本次更新失败，已保留上一次有效数据。" : "看板数据加载失败，当前数字不代表真实业务数据。");

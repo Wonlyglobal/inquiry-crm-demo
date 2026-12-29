@@ -312,7 +312,7 @@ async function createInquiryFromShared(message, connection, { junkFolder = false
   const creator=connection.created_by;
   // Junk-folder content must always enter the human triage queue as-is. Do not
   // auto-create companies/inquiries or invoke website-form conversion here.
-  const websiteForm=junkFolder||isCentralMailbox(connection)||internalMail?null:parseWebsiteFormMessage(message);
+  const websiteForm=internalMail||junkFolder||isCentralMailbox(connection)?null:parseWebsiteFormMessage(message);
   const customerEmail=websiteForm?.email||message.sender_email;
   const receivedAt=message.received_at||new Date().toISOString();
   if(!websiteForm){

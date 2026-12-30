@@ -1,4 +1,5 @@
 import test from "node:test";
+import vm from "node:vm";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
@@ -25,7 +26,8 @@ test("login submission always re-enables the submit button", () => {
 
 test("a transient profile fetch failure preserves the authenticated session", () => {
   assert.match(html, /await loadProfileWithRetry\(data\.user\)/);
-  assert.match(html, /账号档案暂时无法加载，登录状态已保留，请刷新或稍后重试/);
+  assert.match(html, /else showSessionRetry\(\);/);
+  assert.match(html, /登录状态仍保留，账号资料暂时加载失败/);
   assert.match(html, /if \(permanentProfileFailure\) await supabase\.auth\.signOut\(\)/);
 });
 
@@ -34,5 +36,47 @@ for (const page of ["index.html", "grace.html"]) {
     const source = await readFile(new URL(`../${page}`, import.meta.url), "utf8");
     assert.match(source, /email: \$\("#login-email"\)\.value\.trim\(\)\.toLowerCase\(\)/);
     assert.match(source, /password: \$\("#login-password"\)\.value,/);
+  });
+}
+
+for (const page of ["index.html", "grace.html"]) {
+  test(page + " retries only the profile, starts access checks concurrently and opens once", async () => {
+    const source = await readFile(new URL("../" + page, import.meta.url), "utf8");
+    const fragment = source.slice(source.indexOf("async function readLoginProfile"), source.indexOf("async function loadMyRiskControls"));
+    const user = { id: "sales" };
+    let attempts = 0, opened = 0;
+    const checks = [], pending = [], signals = [];
+    const waitForCheck = name => () => new Promise(resolve => {
+      checks.push(name);
+      pending.push(resolve);
+    });
+    const query = {
+      select() { return this; }, eq() { return this; },
+      abortSignal(signal) { signals.push(signal); return this; },
+      single() { return ++attempts === 1 ? { error: new Error("temporary") } : { data: { ...user, active: true } }; },
+    };
+    const noop = () => {};
+    const context = vm.createContext({
+      AbortController, setTimeout: fn => fn(), withTimeout: async value => value,
+      supabase: { from: () => query }, profile: null, clearOutreachBoard: noop, clearOperations: noop,
+      clearCompetitors: noop, clearUsagePage: noop, emptyMemberWorkspace: () => ({}),
+      $: () => ({removeAttribute: noop}), showApp: () => opened++,
+      loadMemberCreationWorkspace: waitForCheck("member"), loadCustomerImportWorkspace: waitForCheck("import"),
+      loadGraceMemberAccess: waitForCheck("grace"),
+    });
+    vm.runInContext(fragment, context);
+    const run = context.loadProfileWithRetry(user);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(checks, ["member", "import", "grace"]);
+    assert.ok(signals[0].aborted && !signals[1].aborted);
+    assert.equal(opened, 0);
+    pending.forEach(resolve => resolve());
+    await run;
+    assert.equal(opened, 1);
+    assert.equal(attempts, 2);
+    query.single = () => ({ error: { code: "PGRST116" } });
+    await assert.rejects(context.loadProfileWithRetry(user), /PGRST116/);
+    assert.equal(signals.length, 3);
+    assert.equal(opened, 1);
   });
 }

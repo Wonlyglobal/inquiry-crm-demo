@@ -1643,6 +1643,14 @@
         color: var(--muted);
         font-size: 14px;
       }
+      #boot .boot-card { max-width:min(380px,calc(100vw - 40px)); line-height:1.65; justify-content:center; }
+      #boot .boot-card:has(button) { flex-direction:column; text-align:center; }
+      #session-wait { max-width:min(380px,calc(100vw - 40px)); text-align:center; line-height:1.65; font-size:14px; }
+      #boot button.primary { min-height:44px; padding:10px 22px; border-radius:24px; }
+      #boot button.primary:hover:not(:disabled) { filter:brightness(1.12); }
+      #boot button.primary:focus-visible { outline:3px solid #4385cf; outline-offset:4px; }
+      html[data-grace-entry] #boot .boot-card { color:#eeeadf; }
+      html[data-grace-entry] #boot button.primary { background:#eeeadf; color:#222321; }
       .boot-spinner {
         width: 22px;
         height: 22px;
@@ -1917,7 +1925,13 @@
   <link rel="stylesheet" href="./assets/market-insights.css?v=3"></head>
   <body>
     <section id="boot" class="boot-shell">
-      <div class="boot-card"><span class="boot-spinner"></span><span>Grace 正在准备…</span></div>
+      <div>
+        <div class="boot-card"><span class="boot-spinner"></span><span>Grace 正在准备…</span></div>
+        <div id="session-wait" class="hidden" role="status">
+          <p>登录状态恢复较慢，完成后会自动继续。请保存其他 CRM 或 Grace 标签页中的内容并关闭那些标签页，保留本页。</p>
+          <button id="session-reload" class="primary" type="button">重新加载</button>
+        </div>
+      </div>
     </section>
     <section id="login" class="login-shell hidden">
 
@@ -3187,10 +3201,12 @@
           const title=document.createElement("strong");title.textContent="CRM 暂时无法打开";
           const text=document.createElement("span");text.textContent=message;
           const status=document.createElement("small");status.textContent=`${labels[stage]||labels.resources} · ${code}`;
-          const retry=document.createElement("button");retry.type="button";retry.className="primary";retry.textContent="重新加载";retry.onclick=()=>location.reload();
+          const retry=document.createElement("button");retry.type="button";retry.className="primary";retry.textContent="重新加载";retry.onclick=()=>{retry.disabled=true;retry.textContent="正在重新加载…";location.reload()};
           card.append(title,text,status,retry);box.append(card);
         }
-        const timer=setTimeout(()=>fail("startup_timeout","连接时间较长，请检查网络后重新加载；已保存的登录状态不会被清除。"),90000);
+        const timer=setTimeout(()=>fail("startup_timeout",stage==="session"
+          ? "恢复登录状态超时。请保存并关闭其他 CRM 或 Grace 标签页，再重新加载。如仍未恢复，请尝试无痕窗口。"
+          : "连接时间较长，请检查网络后重新加载；已保存的登录状态不会被清除。"),90000);
         window.crmBoot={stage(value){if(!labels[value]||ready)return;stage=value;const box=boot();if(box&&!failed&&!box.classList.contains("hidden")){const text=box.querySelector(".boot-card span:last-child");if(text)text.textContent=labels[value]+"…"}},ready(){ready=true;clearTimeout(timer)},fail};
         window.addEventListener("error",event=>{
           if(ready)return;
@@ -3254,7 +3270,8 @@ import {recoveryIntent,recoveryRedirect,cleanRecoveryUrl,observePasswordRecovery
         card.querySelector('.brand-mark').innerHTML='<span class="grace-login-eyes"><i></i><i></i></span>';
         card.querySelector('.brand-mark').title='Grace';
         card.querySelector('button[type="submit"]').textContent='登录 Grace';
-        document.querySelector('#boot').textContent='Grace 正在准备…';
+        const bootLabel=document.querySelector('#boot .boot-card span:last-child');
+        if(bootLabel)bootLabel.textContent='Grace 正在准备…';
       }
       import {savedWebsiteSignals,signalFieldText,signalSaveFields,generatedWebsiteSignals,renderWebsiteSignalEvidence} from './assets/website-english-signals.mjs?v=20261204-business2-20261102-en1';
       import {trendPeriod} from "./assets/dashboard-trend-period.mjs?v=20261201-period1";
@@ -11902,15 +11919,40 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         recoveryActive = true;
         openRecoveryPassword();
       });
+      // A slow SDK lock or refresh must not race a second password login.
+      async function restoreLoginSession() {
+        const wait = $("#session-wait");
+        const reload = $("#session-reload");
+        const retry = () => {
+          reload.disabled = true;
+          reload.textContent = "正在重新加载…";
+          location.reload();
+        };
+        reload?.addEventListener("click", retry);
+        const hint = setTimeout(() => wait?.classList.remove("hidden"), 8000);
+        try {
+          return await supabase.auth.getSession();
+        } finally {
+          clearTimeout(hint);
+          wait?.classList.add("hidden");
+          reload?.removeEventListener("click", retry);
+        }
+      }
+      function sessionFailureMessage(error) {
+        if (/管理员禁用/.test(error?.message)) return "该成员账号已被管理员禁用，请联系管理员。";
+        if (/PGRST116|0 rows/i.test(error?.message)) return "未找到账号档案，请联系管理员。";
+        if (error?.status === 429) return "登录请求过于频繁，请稍后重试。";
+        if (["refresh_token_not_found", "refresh_token_already_used", "session_not_found", "session_expired"].includes(error?.code)) {
+          return "登录状态已失效，请重新登录。";
+        }
+        return "未能恢复登录状态，请重新登录。如仍失败，请使用无痕窗口重试。";
+      }
       let session = null;
       let sessionError = null;
       let preservedSessionFailure = false;
       try {
         window.crmBoot?.stage("session");
-        const sessionResult = await Promise.race([
-          supabase.auth.getSession(),
-          new Promise((_, reject) => setTimeout(() => reject(new Error("认证服务连接超时")), 15000)),
-        ]);
+        const sessionResult = await restoreLoginSession();
         session = sessionResult.data?.session || null;
         sessionError = sessionResult.error || null;
       } catch (error) {
@@ -11940,7 +11982,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
       if (preservedSessionFailure) {
         $("#login").classList.remove("hidden");
         showSessionRetry();
-      } else if (sessionError) $("#login-error").textContent = "数据服务暂时无法连接，请检查网络后重试";
+      } else if (sessionError) $("#login-error").textContent = sessionFailureMessage(sessionError);
       if (recoveryRequested && !recoveryActive) {
         $("#login-error").textContent = sessionError
           ? "重置链接验证暂未完成，请检查网络后重新打开邮件链接。"

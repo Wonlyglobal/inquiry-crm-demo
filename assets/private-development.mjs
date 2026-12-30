@@ -83,7 +83,7 @@ export async function mountDevelopment(client,actor,grace=false,compose=null){
  <h3>具名联系人 · ${(x.people||[]).length}</h3>
  ${(x.people||[]).map(p=>`<div class="card"><b>${esc(p.name)} · ${esc(p.role)}</b><p>${badges(p)}</p><p>${esc(p.evidence)}</p><small>来源 · ${esc(p.source)}</small></div>`).join('')||'<p>尚无具名记录</p>'}
  <h3>公司背调 · 本地调研</h3><p>${esc(x.summary)}</p><small>${x.sources.map(esc).join(' · ')}</small>
- <h3>联系方式 · ${x.contacts.length}</h3>${x.contacts.map(c=>`<div class="card"><b>${esc(c.name||'团队或待核')} · WhatsApp 尾号 ${esc(c.tail)}</b> <span class="tag">${c.preferred?'首选':'备用冻结'}</span><p>${esc(c.role)} · ${(x.people||[]).some(p=>p.wa_verified&&p.whatsapp_refs?.includes(c.contact_id))?'官网署名':'号码归属待核'}</p><small>${esc(c.source)}</small>${c.planned_body?`<details><summary>查看待审预案 · 不自动发送</summary><p>${esc(c.planned_channel)} · ${esc(when(c.planned_at))}</p><p class="text">${esc(c.planned_body)}</p><p class="text">${esc(c.planned_body_zh)}</p></details>`:''}</div>`).join('')}
+ <button id="reveal">查看完整号码和邮箱</button><section id="full" aria-live="polite" style="overflow-wrap:anywhere"></section><h3>联系方式 · ${x.contacts.length}</h3>${x.contacts.map(c=>`<div class="card"><b>${esc(c.name||'团队或待核')} · WhatsApp 尾号 ${esc(c.tail)}</b> <span class="tag">${c.preferred?'首选':'备用冻结'}</span><p>${esc(c.role)} · ${(x.people||[]).some(p=>p.wa_verified&&p.whatsapp_refs?.includes(c.contact_id))?'官网署名':'号码归属待核'}</p><small>${esc(c.source)}</small>${c.planned_body?`<details><summary>查看待审预案 · 不自动发送</summary><p>${esc(c.planned_channel)} · ${esc(when(c.planned_at))}</p><p class="text">${esc(c.planned_body)}</p><p class="text">${esc(c.planned_body_zh)}</p></details>`:''}</div>`).join('')}
  <h3>下一步 · ${esc(x.next_action||'待核对')}</h3><p>${esc(when(x.next_at))} · 建议时间，不自动执行</p>
  <h3>CRM 邮件</h3><p>草稿 ${x.email_draft?'有':'无'} · 已发 ${x.email_sent_count||0} · 收到 ${x.email_received_count||0} · 引用回信 ${x.email_reply_count||0}</p>
  <p>记录打开 ${x.open_count||0} 次 · 点击 ${x.click_count||0} 次 · 最近发信追踪${x.tracking_enabled==null?'暂无记录':x.tracking_enabled?'已开启':'未匹配'}</p>
@@ -95,7 +95,7 @@ export async function mountDevelopment(client,actor,grace=false,compose=null){
  }
  let updated='',last='';
  async function load(auto=false){
- const id=++seq;const key=code;
+ conceal();const id=++seq;const key=code;
  $('reload').disabled=true;
  if(!auto){$('status').textContent='正在核对访问权限和数据…';$('results').replaceChildren();$('pager').replaceChildren()}
  $('filters').hidden=!!code;$('back').hidden=!code;
@@ -114,6 +114,22 @@ export async function mountDevelopment(client,actor,grace=false,compose=null){
  $('back').onclick=()=>{code=null;seq++;$('reload').disabled=false;$('filters').hidden=false;$('back').hidden=true;render();root.querySelector('[data-code="'+CSS.escape(last)+'"]')?.focus()};
  root.addEventListener('click',e=>{
  const b=e.target.closest('button');if(!b)return;
+ if(b.id==='reveal'&&code){
+   const box=$('full'), k=code;
+   if(box.dataset.open){conceal();return}
+   b.disabled=true;box.textContent='正在核对权限…';
+   void (async()=>{
+    try{
+     const {data,error}=await client.rpc('private_development_reveal',{company_code:k});
+     if(error||data?.code!==k||!Array.isArray(data.channels))throw Error();
+     if(!box.isConnected||document.hidden||box!==$('full')||code!==k||box.textContent==='')return;
+     box.dataset.open='1';b.textContent='收起联系方式';
+     box.innerHTML='<p>最多显示 60 秒，切换页面即收起。署名仅表示来源明确，未试发。</p>'+data.channels.map(c=>'<div class="card"><b>'+esc(c.kind==='email'?'邮箱':'WhatsApp')+' · '+esc(c.value)+'</b><p>'+esc(c.name||'公司渠道')+' · '+(c.verified?'有署名':'归属待核')+'</p><small>'+esc(c.source)+'</small></div>').join('')+(data.channels.some(c=>c.kind==='email')?'':'<p>暂无可显示的业务邮箱</p>');
+     hideTimer=setTimeout(conceal,60000);
+    }catch{if(box.isConnected&&!document.hidden)box.textContent='未能查看，请核对权限或稍后重试。'}
+    finally{b.disabled=false}
+   })();return
+ }
  if(b.dataset.draft&&code&&compose){
    const k=code,ref=b.dataset.draft;
    dialog.addEventListener('close',()=>{if(alive)void compose(k,ref)},{once:true});
@@ -123,10 +139,15 @@ export async function mountDevelopment(client,actor,grace=false,compose=null){
  if(b.dataset.page){page+=Number(b.dataset.page);render();dialog.scrollTop=0}
  if(b.dataset.code){last=code=b.dataset.code;load();dialog.scrollTop=0;$('back').focus()}
  });
- const resume=()=>{if(document.visibilityState==='visible'&&host===drawer&&!$('reload').disabled)load(true)};
+ let hideTimer;
+ function conceal(){
+   clearTimeout(hideTimer);const box=$('full');
+   if(box){box.replaceChildren();delete box.dataset.open;$('reveal').textContent='查看完整号码和邮箱'}
+ }
+ const resume=()=>{conceal();if(document.visibilityState==='visible'&&host===drawer&&!$('reload').disabled)load(true)};
  document.addEventListener('visibilitychange',resume);
 
- dialog.addEventListener('close',()=>document.removeEventListener('visibilitychange',resume),{once:true});
+ window.addEventListener('pagehide',conceal);dialog.addEventListener('close',()=>{conceal();window.removeEventListener('pagehide',conceal);document.removeEventListener('visibilitychange',resume)},{once:true});
  dialog.showModal();load();timer=setInterval(()=>{if(!document.hidden&&!$('reload').disabled)load(true)},60000)
  };
 }

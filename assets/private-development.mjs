@@ -114,7 +114,7 @@ export async function mountDevelopment(client,actor,grace=false,compose=null){
  $('back').onclick=()=>{code=null;seq++;$('reload').disabled=false;$('filters').hidden=false;$('back').hidden=true;render();root.querySelector('[data-code="'+CSS.escape(last)+'"]')?.focus()};
  root.addEventListener('click',e=>{
  const b=e.target.closest('button');if(!b)return;
- if(b.id==='reveal'&&code){
+ if(b.id==='reveal'&&code&&e.isTrusted&&!document.hidden){
    const box=$('full'), k=code;
    if(box.dataset.open){conceal();return}
    b.disabled=true;box.textContent='正在核对权限…';

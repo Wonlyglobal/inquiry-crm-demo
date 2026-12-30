@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex,nofollow">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self' https://plhverjihjilnuhlhlxi.supabase.co; base-uri 'none'; form-action 'none'">
+<title>登录自检 · WONLY CRM</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;padding:clamp(14px,4vw,48px);background:#eff4f2;color:#172a23;font:15px/1.6 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif}
+main{max-width:560px;margin:auto;background:white;padding:clamp(17px,4vw,32px);border:1px solid #dfe7e3;border-radius:22px;box-shadow:0 10px 36px #193d3010}
+header,li,footer{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+header,small,p{color:#52635c;font-size:13px}header{letter-spacing:.06em}
+h1{font-size:26px;margin:12px 0 0;letter-spacing:.02em}
+p{margin:6px 0 12px}
+ul{list-style:none;padding:0;margin:12px 0}
+li{border-bottom:1px solid #e5ebe8;padding:10px 0}
+li b{font-size:14px;font-weight:600;overflow-wrap:anywhere}
+[data-state=ok]{color:#166540}
+[data-state=warn]{color:#974407}
+section{padding:14px;background:#eff6f1;border-radius:12px;margin:16px 0;overflow-wrap:anywhere}
+section p{margin:3px 0 0;color:#314e42;font-size:14px}
+footer{margin-bottom:12px}
+button,a{display:inline-flex;align-items:center;justify-content:center;border-radius:26px;min-height:46px;color:#193c30;cursor:pointer;font:inherit;font-weight:600;text-decoration:none;background:white;border:1px solid #b6ccc2;padding:8px 18px;flex:1 1 128px}
+a{background:#173c30;color:white;border-color:#173c30}
+button:hover:enabled{background:#eef5f2}a:hover{background:#2e5748}
+:is(button,a):focus-visible{outline:3px solid #256bbd;outline-offset:3px}
+button:disabled{opacity:.65;cursor:wait}
+small{display:block}
+</style>
+</head>
+<body>
+<main>
+<header><strong>WONLY / CRM</strong><span id="stamp">本机检测</span></header>
+<h1>登录自检</h1>
+<p>无需输入密码。检测结果只在本页显示，请将结果截图发给管理员。</p>
+<noscript>浏览器未运行脚本，无法检测。请向管理员反馈。</noscript>
+<ul id="checks" aria-label="连接情况">
+<li>登录页面版本<b id="page">等待检测</b></li>
+<li>登录组件<b id="sdk">等待检测</b></li>
+<li>浏览器存储<b id="store">等待检测</b></li>
+<li>登录状态占用<b id="lock">等待检测</b></li>
+<li>认证服务入口<b id="auth">等待检测</b></li>
+<li>资料服务入口<b id="data">等待检测</b></li>
+</ul>
+<section role="status" aria-live="polite"><strong id="summary">准备检测</strong><p id="hint">如果本页一直没有变化，请反馈此画面。</p></section>
+<footer><button type="button" id="retry" disabled>重新检测</button><a id="login" href="./index.html">打开 CRM</a></footer>
+<small>仅验证浏览器环境与匿名连接，不读取登录凭据，也不验证账号权限或密码。</small>
+</main>
+<script>
+"use strict";
+const el = id => document.getElementById(id);
+const service = "https://plhverjihjilnuhlhlxi.supabase.co";
+const ok = label => ({state:"ok", label});
+const warn = label => ({state:"warn", label});
+function testStorage() {
+  const key = "crm-check-" + Math.random().toString(36).slice(2);
+  try {
+    localStorage.setItem(key,"1");
+    return localStorage.getItem(key)==="1" ? ok("可用") : warn("读取失败");
+  } finally {
+    localStorage.removeItem(key);
+  }
+}
+async function testLock() {
+  if (!navigator.locks?.query) return {state:"skip",label:"浏览器不支持检测"};
+  const name = "lock:sb-plhverjihjilnuhlhlxi-auth-token";
+  const free = async () => !(await navigator.locks.query()).held.some(lock => lock.name === name);
+  if (await free()) return ok("未占用");
+  await new Promise(resolve => setTimeout(resolve,1500));
+  return await free() ? ok("已释放") : warn("两次检测均占用");
+}
+async function request(url,signal,method="GET") {
+  return fetch(url,{method,cache:"no-store",credentials:"omit",redirect:"error",referrerPolicy:"no-referrer",signal});
+}
+async function pageCheck(signal) {
+  const response = await request("./index.html?check="+Date.now(),signal);
+  if (!response.ok) return warn("HTTP "+response.status);
+  const html = await response.text();
+  if (html.includes('id="session-reload"') && html.includes('function restoreLoginSession()')) return ok("支持延迟恢复");
+  return warn(html.includes('id="login-form"') ? "旧版或版本不符" : "页面异常");
+}
+async function sdkCheck(signal) {
+  const response = await request("./assets/vendor/supabase-2.57.4.js",signal);
+  if (!response.ok) return warn("HTTP "+response.status);
+  const body = await response.text();
+  return body.includes("signInWithPassword") && body.includes("createClient") && !/^\s*</.test(body) ? ok("已下载") : warn("内容异常");
+}
+async function gateway(route,signal) {
+  // Anonymous HEAD returns 401 at the gateway. This proves reachability only.
+  const response = await request(service+route,signal,"HEAD");
+  if (response.status===401 && response.headers.get("content-type")?.includes("application/json")) return ok("可连接");
+  return warn("响应异常 "+response.status);
+}
+const tests = {
+  page:pageCheck, sdk:sdkCheck, store:testStorage, lock:testLock,
+  auth:signal=>gateway("/auth/v1/health",signal),
+  data:signal=>gateway("/rest/v1/profiles?select=id&limit=0",signal)
+};
+async function check(id,run) {
+  let timer;
+  const controller = new AbortController();
+  try {
+    return await Promise.race([
+      run(controller.signal),
+      new Promise(resolve => {
+        timer = setTimeout(() => { resolve(warn("超时")); controller.abort(); },12000);
+      })
+    ]);
+  } catch {
+    return warn(id==="store" ? "不可用" : id==="lock" ? "无法检测" : "连接失败");
+  } finally {
+    clearTimeout(timer);
+  }
+}
+function advice(issues) {
+  if (issues.includes("store")) return "浏览器无法保存登录状态。请在允许本站保存数据的浏览器中打开 CRM。";
+  if (issues.includes("page") || issues.includes("sdk")) return "登录页或组件未正常加载。请将本页截图发给管理员核对版本和访问线路。";
+  if (issues.includes("auth") || issues.includes("data")) return "请在同一设备切换到手机热点后重新检测，对比两次结果。无需输入密码。";
+  if (issues.includes("lock")) return "保存工作后关闭其他 CRM 和 Grace 标签页，再点重新检测。";
+  return "本次未发现连接异常。如果登录仍失败，请反馈登录时的具体提示和时间，遮住账号与密码。";
+}
+let running = false;
+async function runChecks() {
+  if (running) return;
+  running = true;
+  const retry = el("retry");
+  retry.disabled = true;
+  retry.textContent = "检测中…";
+  el("stamp").textContent = new Date().toLocaleTimeString("zh-CN",{hour12:false});
+  el("summary").textContent = "正在检测";
+  el("hint").textContent = "约需几秒，无需登录。";
+  el("login").href="./index.html?fresh="+Date.now();
+  try {
+    const issues = [];
+    const skipped = [];
+    await Promise.all(Object.entries(tests).map(async ([id,run])=>{
+      const output = el(id);
+      output.textContent = "检测中…";
+      output.dataset.state = "";
+      const result = await check(id,run);
+      output.dataset.state = result.state;
+      output.textContent = result.label;
+      if (result.state==="warn") issues.push(id);
+      if (result.state==="skip") skipped.push(id);
+    }));
+    el("summary").textContent = issues.length ? issues.length+" 项需要核对" : skipped.length ? "部分项目未检测" : "基础连接正常";
+    el("hint").textContent = advice(issues);
+  } catch {
+    el("summary").textContent="检测未完成";
+    el("hint").textContent="请将此画面反馈给管理员。";
+  } finally {
+    retry.disabled=false;
+    retry.textContent="重新检测";
+    running=false;
+  }
+}
+el("retry").addEventListener("click",runChecks);
+runChecks();
+</script>
+</body>
+</html>

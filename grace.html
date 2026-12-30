@@ -3829,6 +3829,9 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
           }
           $('#login').classList.add('hidden');$('#password-modal').classList.add('hidden');$('#app').classList.remove('hidden');
           restoreAgentLocation();
+          void import('./assets/private-development.mjs?v=1').then(({mountDevelopment})=>{
+            if(currentAuthUser?.id===profile.id)mountDevelopment(supabase,profile.id,true);
+          }).catch(()=>{});
           // Shared local business analysis still receives the same permitted data;
           // unrelated CRM startup never blocks the Grace interface.
           void Promise.allSettled([loadInquiries(),loadDashboardPreferences(),loadMyRiskControls()]);
@@ -3849,6 +3852,9 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         $$(".nav[data-view]").forEach(nav => nav.classList.toggle("hidden", !canAccessView(nav.dataset.view, role)));
         $('.nav[data-view="sales-leads"]').href='#view=sales-leads';
         initializeSidebarNavigation();
+        void import('./assets/private-development.mjs?v=1').then(({mountDevelopment})=>{
+          if(currentAuthUser?.id===profile.id)mountDevelopment(supabase,profile.id);
+        }).catch(()=>{});
         $("#world-switch").classList.toggle("hidden",!canUseAgentWorld(profile,currentAuthUser));
         if(canUseAgentWorld(profile,currentAuthUser))$('.nav[data-view="ai-advisor"]')?.classList.add("hidden");
         const roleGuideNav=$('.nav[data-view="sop"]');

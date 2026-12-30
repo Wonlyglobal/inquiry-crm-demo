@@ -1,0 +1,15 @@
+#personal-week{box-sizing:border-box;width:min(620px,94vw);max-height:88dvh;margin:auto;padding:clamp(14px,3vw,25px);border:none;border-radius:20px;color:var(--ink,#222);background:#f7f6f2;overflow:auto;overscroll-behavior:contain}
+#personal-week::backdrop{background:#14182066}
+#personal-week>div{display:flex;align-items:center;gap:8px;justify-content:space-between;flex-wrap:wrap;margin-block:10px}
+#personal-week :is(h2,h3){margin:12px 0;font-size:18px}
+#personal-week :is(p,small){display:block;white-space:pre-wrap;overflow-wrap:anywhere;margin:10px 0;line-height:1.6}
+#personal-week label{display:grid;gap:6px;grid-template-columns:minmax(0,1fr);margin:14px 0}
+#personal-week :is(button,input,select,textarea){box-sizing:border-box;min-height:44px;border:1px solid #dfded8;border-radius:12px;padding:10px 13px;color:#222;background:white;font:inherit;white-space:pre-wrap;overflow-wrap:anywhere;max-width:100%}
+#personal-week :is(input,select,textarea,.week-item){width:100%;min-width:0;text-align:left}
+#personal-week textarea{min-height:108px;resize:vertical}
+#personal-week .week-item{display:block;margin-bottom:9px;line-height:1.7}
+#personal-week .primary{background:#222;color:white}
+#personal-week button:enabled:hover{border-color:#a7771d;box-shadow:0 1px 6px #78531526;cursor:pointer}
+#personal-week :focus-visible{outline:3px solid #996914;outline-offset:2px}
+#personal-week :disabled{opacity:.58;cursor:wait}
+#personal-week [role=alert]{color:#932813}

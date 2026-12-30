@@ -38,7 +38,7 @@ export async function mountDevelopment(client,actor,grace=false,compose=null){
  dialog::backdrop{background:#10282490}header,.bar,.line{display:flex;align-items:center;gap:10px;flex-wrap:wrap}header{position:sticky;top:0;background:#123e36;color:white;padding:18px 24px;z-index:1}
  h2,h3,p{margin:0}h2{font-size:20px;letter-spacing:1px}h3{font-size:16px;margin:16px 0 6px}header small{color:#c2e6d6}main{padding:20px 24px}
  button,select,input{font:inherit;border:1px solid #c9d9d4;border-radius:10px;padding:8px 12px;cursor:pointer;color:#15463c;background:white;max-width:100%;min-width:0}
- button:hover:not(:disabled){background:#e0eee7;border-color:#468777}button:disabled{opacity:.55;cursor:default}
+ summary{cursor:pointer;color:#15594c;padding:8px 0}button:hover:not(:disabled){background:#e0eee7;border-color:#468777}button:disabled{opacity:.55;cursor:default}
  :focus-visible{outline:3px solid #d19031;outline-offset:2px}input{cursor:text;flex:1;min-width:155px}
  .push{margin-left:auto}.grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin:16px 0}
  .grid button{text-align:left;padding:12px 9px;font-size:12px}.grid b{display:block;font-size:24px;font-variant-numeric:tabular-nums}
@@ -51,26 +51,39 @@ export async function mountDevelopment(client,actor,grace=false,compose=null){
  @media(max-width:850px){.grid{grid-template-columns:repeat(4,1fr)}.item{grid-template-columns:1fr 1fr}}
  @media(max-width:550px){main,header{padding:12px}header{gap:6px}header button{padding:7px 10px}.grid{grid-template-columns:repeat(2,1fr);gap:6px}.grid b{font-size:20px}.grid button{padding:8px}.item{padding:12px;gap:6px}.bar{gap:6px}.bar input{flex-basis:100%}h2{font-size:17px}}
  </style><dialog aria-label="客户开发"><header><div><h2>客户开发</h2><small>非洲经销商 · 仅本人可见</small></div><button class="push" id="reload">刷新</button><button id="close">关闭</button></header><main>
- <section id="filters"><div class="bar"><input id="search" type="search" aria-label="查找公司" placeholder="公司、编号或类目"><select id="country" aria-label="国家"><option value="">全部国家</option></select><button id="reset">重置</button></div><div id="metrics" class="grid"></div><p class="note">按公司去重，号码含备用。具名线索未经本人确认。背调为本地调研，非正式询盘报告。</p></section>
+ <section id="filters"><div class="bar"><input id="search" type="search" aria-label="查找公司" placeholder="公司、编号、姓名或职务"><select id="country" aria-label="国家"><option value="">全部国家</option></select><button id="reset">重置</button></div><div id="metrics" class="grid"></div><p class="note">具名联系人按公司和姓名去重。管理岗位不代表签约权限。署名渠道不代表个人独用或已送达。</p></section>
  <button hidden id="back">← 返回公司列表</button><div role="status" id="status"></div><div id="results"></div><div class="line" id="pager"></div></main></dialog>`;
  const $=id=>root.getElementById(id),dialog=root.querySelector('dialog');
  const when=v=>v?new Date(v).toLocaleString():'待安排';
  const states=x=>x.email_blocked?'暂停联系':x.replied?'已回信':x.incoming?'来信待核':x.linked?'已建联':x.sent?'已发出':x.email_draft?'邮件草稿':'暂无沟通记录';
- const stageDefs=[['公司','',()=>true],['WhatsApp','phones',x=>x.phones],['具名线索','named',x=>x.named],['已核联系人','verified',x=>x.verified],['有调研','research',x=>x.research],['已发出','sent',x=>x.sent],['已建联','linked',x=>x.linked],['回复记录','replied',x=>x.replied],['收到消息','incoming',x=>x.incoming],['公海候选','pool',x=>x.pool.includes('公海')],['有邮箱候选','mail',x=>!!x.email_candidates],['有邮件草稿','draft',x=>!!x.email_draft],['已发邮件','mailed',x=>x.email_sent_count>0],['邮件回信','reply',x=>x.email_reply_count>0],['收到邮件','inbox',x=>x.email_received_count>0]];
+ const stageDefs=[['公司','',()=>true],['WhatsApp','phones',x=>x.phones],['有调研','research',x=>x.research],['已发出','sent',x=>x.sent],['已建联公司','linked',x=>x.linked],['回复记录','replied',x=>x.replied],['收到消息','incoming',x=>x.incoming],['公海候选','pool',x=>x.pool.includes('公海')],['有邮箱候选','mail',x=>!!x.email_candidates],['有邮件草稿','draft',x=>!!x.email_draft],['已发邮件','mailed',x=>x.email_sent_count>0],['邮件回信','reply',x=>x.email_reply_count>0],['收到邮件','inbox',x=>x.email_received_count>0]];
+ const personFilters=[['具名联系人','named',()=>true],['身份有据','verified',p=>p.identity_verified],['管理岗位候选','candidate',p=>p.decision_candidate&&!p.decision_verified],['已核关键岗位','leader',p=>p.decision_verified],['署名 WhatsApp','direct',p=>p.wa_verified],['署名工作邮箱','email',p=>p.email_verified],['已建联人数','engaged',p=>p.linked],['身份待核','unverified',p=>!p.identity_verified]];
+ const badges=p=>[p.identity_verified?'身份有据':'身份待核',p.decision_verified?'已核关键岗位':p.decision_candidate?'关键岗位待核':'',p.wa_verified?'署名 WhatsApp':'',p.email_verified?'署名邮箱':'',p.linked?'已建联':''].filter(Boolean).join(' · ');
  function render(){
  const query=$('search').value.trim().toLowerCase(),country=$('country').value;
- const all=rows.filter(x=>(!country||x.country===country)&&[x.name,x.code,x.category].join(' ').toLowerCase().includes(query));
- $('metrics').innerHTML=stageDefs.map(([label,key,f])=>`<button data-key="${key}" aria-pressed="${key===stage}">${label}<b>${all.reduce((v,x)=>v+Number(f(x)),0)}</b></button>`).join('');
- const filtered=all.filter(stageDefs.find(x=>x[1]===stage)[2]),pages=Math.max(1,Math.ceil(filtered.length/12));page=Math.min(page,pages-1);
- $('status').textContent=`筛选结果 ${filtered.length} 家 · 更新于 ${updated} · 每分钟刷新`;
- $('results').innerHTML=filtered.slice(page*12,page*12+12).map(x=>`<button class="item" data-code="${esc(x.code)}"><span><b>${esc(x.name)}</b><small>${esc(x.country)} · ${esc(x.category)} · ${esc(x.code)}</small></span><span>${x.phones} 个号码<small>${x.named} 条具名线索</small></span><span>${esc(x.pool)}<small>${x.email_candidates||0} 个邮箱候选</small></span><span><span class="tag">${states(x)} ›</span><small>${esc(x.next_action)}${x.next_at?' · '+esc(when(x.next_at)):''}</small></span></button>`).join('')||'<p class="card">没有符合条件的公司。请更换条件或重置。</p>';
+ const all=rows.filter(x=>!country||x.country===country).map(x=>{
+   const org=[x.name,x.code,x.category].join(' ').toLowerCase().includes(query);
+   const people=(x.people||[]).filter(p=>org||[p.name,p.role].join(' ').toLowerCase().includes(query));
+   return org||people.length?{...x,people}:null;
+ }).filter(Boolean);
+ const person=personFilters.find(f=>f[1]===stage);
+ const items=all.flatMap(x=>x.people.map(p=>({x,p})));
+ const metric=([label,key],count)=>`<button data-key="${key}" aria-pressed="${key===stage}">${label}<b>${count}</b></button>`;
+ $('metrics').innerHTML=personFilters.map(f=>metric(f,items.filter(({p})=>f[2](p)).length)).join('')+stageDefs.map(f=>metric(f,all.reduce((v,x)=>v+Number(f[2](x)),0))).join('');
+ const filtered=person?items.filter(({p})=>person[2](p)):all.filter(stageDefs.find(x=>x[1]===stage)[2]),pages=Math.max(1,Math.ceil(filtered.length/12));page=Math.min(page,pages-1);
+ $('status').textContent=`筛选结果 ${filtered.length} ${person?'人':'家'} · 更新于 ${updated} · 每分钟刷新`;
+ if(person)$('results').innerHTML=filtered.slice(page*12,page*12+12).map(({x,p})=>`<button class="item" data-code="${esc(x.code)}"><span><b>${esc(p.name)}</b><small>${esc(p.role)}</small></span><span>${esc(x.name)}<small>${esc(x.country)} · ${esc(x.code)}</small></span><span>${badges(p)}</span><span class="tag">查看核验依据 ›</span></button>`).join('')||'<p class="card">暂无符合条件的联系人</p>';
+ else  $('results').innerHTML=filtered.slice(page*12,page*12+12).map(x=>`<button class="item" data-code="${esc(x.code)}"><span><b>${esc(x.name)}</b><small>${esc(x.country)} · ${esc(x.category)} · ${esc(x.code)}</small></span><span>${x.phones} 个号码<small>${x.named} 条具名线索</small></span><span>${esc(x.pool)}<small>${x.email_candidates||0} 个邮箱候选</small></span><span><span class="tag">${states(x)} ›</span><small>${esc(x.next_action)}${x.next_at?' · '+esc(when(x.next_at)):''}</small></span></button>`).join('')||'<p class="card">没有符合条件的公司。请更换条件或重置。</p>';
  $('pager').innerHTML=`<button data-page="-1" ${page===0?'disabled':''}>上一页</button> ${page+1} / ${pages} <button data-page="1" ${page+1===pages?'disabled':''}>下一页</button>`
  }
  function details(x){
  $('status').textContent='更新于 '+updated+' · 每分钟刷新';
  $('results').innerHTML=`<article class="card"><h2>${esc(x.name)}</h2><p>${esc(x.country)} · ${esc(x.category)} · ${esc(x.pool)}</p>
+ <p>规模线索 · ${esc(x.company_size||'待核')}　主营 · ${esc(x.main_business||x.category)}</p>
+ <h3>具名联系人 · ${(x.people||[]).length}</h3>
+ ${(x.people||[]).map(p=>`<div class="card"><b>${esc(p.name)} · ${esc(p.role)}</b><p>${badges(p)}</p><p>${esc(p.evidence)}</p><small>来源 · ${esc(p.source)}</small></div>`).join('')||'<p>尚无具名记录</p>'}
  <h3>公司背调 · 本地调研</h3><p>${esc(x.summary)}</p><small>${x.sources.map(esc).join(' · ')}</small>
- <h3>联系方式 · ${x.contacts.length}</h3>${x.contacts.map(c=>`<div class="card"><b>${esc(c.name||'团队或待核')} · WhatsApp 尾号 ${esc(c.tail)}</b> <span class="tag">${c.preferred?'首选':'备用冻结'}</span><p>${esc(c.role)} · ${c.verified?'已核实':'本人身份待核'}</p><small>${esc(c.source)}</small></div>`).join('')}
+ <h3>联系方式 · ${x.contacts.length}</h3>${x.contacts.map(c=>`<div class="card"><b>${esc(c.name||'团队或待核')} · WhatsApp 尾号 ${esc(c.tail)}</b> <span class="tag">${c.preferred?'首选':'备用冻结'}</span><p>${esc(c.role)} · ${(x.people||[]).some(p=>p.wa_verified&&p.whatsapp_refs?.includes(c.contact_id))?'官网署名':'号码归属待核'}</p><small>${esc(c.source)}</small>${c.planned_body?`<details><summary>查看待审预案 · 不自动发送</summary><p>${esc(c.planned_channel)} · ${esc(when(c.planned_at))}</p><p class="text">${esc(c.planned_body)}</p><p class="text">${esc(c.planned_body_zh)}</p></details>`:''}</div>`).join('')}
  <h3>下一步 · ${esc(x.next_action||'待核对')}</h3><p>${esc(when(x.next_at))} · 建议时间，不自动执行</p>
  <h3>CRM 邮件</h3><p>草稿 ${x.email_draft?'有':'无'} · 已发 ${x.email_sent_count||0} · 收到 ${x.email_received_count||0} · 引用回信 ${x.email_reply_count||0}</p>
  <p>记录打开 ${x.open_count||0} 次 · 点击 ${x.click_count||0} 次 · 最近发信追踪${x.tracking_enabled==null?'暂无记录':x.tracking_enabled?'已开启':'未匹配'}</p>

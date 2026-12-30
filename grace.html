@@ -1923,6 +1923,14 @@
     </style>
   <link rel="stylesheet" href="./assets/business-overview.css?v=1">
   <link rel="stylesheet" href="./assets/market-insights.css?v=3"><link rel="stylesheet" href="./assets/personal-week.css?v=1">
+      <style>
+      @media(max-width:600px){
+        #mail-compose-form>.detail-grid{grid-template-columns:minmax(0,1fr);align-items:start}
+        #mail-compose-form>.detail-grid>.field{min-width:0}
+        #mail-compose-form #mail-template-name{min-width:0;flex:1}
+        #mail-compose-form select.input{width:100%;max-width:100%;height:auto;min-height:42px}
+      }
+    </style>
   </head>
   <body>
     <section id="boot" class="boot-shell">
@@ -3829,7 +3837,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
           }
           $('#login').classList.add('hidden');$('#password-modal').classList.add('hidden');$('#app').classList.remove('hidden');
           restoreAgentLocation();
-          void import('./assets/private-development.mjs?v=1').then(({mountDevelopment})=>{
+          void import('./assets/private-development.mjs?v=3').then(({mountDevelopment})=>{
             if(currentAuthUser?.id===profile.id)mountDevelopment(supabase,profile.id,true);
           }).catch(()=>{});
           // Shared local business analysis still receives the same permitted data;
@@ -3852,8 +3860,8 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         $$(".nav[data-view]").forEach(nav => nav.classList.toggle("hidden", !canAccessView(nav.dataset.view, role)));
         $('.nav[data-view="sales-leads"]').href='#view=sales-leads';
         initializeSidebarNavigation();
-        void import('./assets/private-development.mjs?v=1').then(({mountDevelopment})=>{
-          if(currentAuthUser?.id===profile.id)mountDevelopment(supabase,profile.id);
+        void import('./assets/private-development.mjs?v=3').then(({mountDevelopment})=>{
+          if(currentAuthUser?.id===profile.id)mountDevelopment(supabase,profile.id,false,openDevelopmentDraft);
         }).catch(()=>{});
         $("#world-switch").classList.toggle("hidden",!canUseAgentWorld(profile,currentAuthUser));
         if(canUseAgentWorld(profile,currentAuthUser))$('.nav[data-view="ai-advisor"]')?.classList.add("hidden");
@@ -4559,12 +4567,29 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
       import {pictureEditor} from "./assets/mail-picture-editor.mjs?v=20261221b";
       const mailPictures=pictureEditor($("#mail-compose-body"),$("#mail-compose-scheduled-at"));
       const composeNotes=mailNotes(supabase,$,trackingChoice,()=>mailAiDraftId,value=>{mailAiDraftId=value;mailFactCheckState=null;renderMailFactCheck()},()=>{$("#mail-delivery-mode").value="auto";$("#mail-file-days").value="30";$("#mail-compose-files").value="";selectedMaterialAttachments=[];renderSelectedMaterialAttachments();updateMailAttachmentSummary()},mailPictures);
-      async function openMailComposer(message=null,lead=null,quotation=false){
+      async function openDevelopmentDraft(company_code,recipient_ref){
+        const actor=profile.id;
+        if(crmReadOnly||currentAuthUser?.id!==actor)return toast("当前账号无法写信");
+        if(!await appConfirm("仅在你已核对业务邮箱来源、联系授权及禁联状态后继续。将记录本次查看，并打开本人邮箱编辑器。不会自动发送。",{title:"核对候选收件人",confirmText:"已核对，打开写信"}))return;
+        try{
+          const {data,error}=await supabase.rpc("private_development_compose",{company_code,recipient_ref});
+          if(error||!data?.address||!data.mailbox||currentAuthUser?.id!==actor)return toast("邮箱候选已变化、暂停联系或暂不可用，请刷新复核");
+          await openMailComposer(null,null,false,{...data,actor});
+        }catch{toast("打开邮件失败，请稍后重试")}
+      }
+      async function openMailComposer(message=null,lead=null,quotation=false,development=null){
         const {data:sendBoxes,error:sendBoxError}=await supabase.from("mailbox_connections").select("id,email,status").eq("user_id",profile.id).eq("mailbox_kind","personal").eq("status","connected").order("created_at");
         if(sendBoxError||!sendBoxes?.length)return toast("请先连接本人邮箱");
         const from=$("#mail-compose-from");from.replaceChildren(...sendBoxes.map(b=>new Option(b.email,b.id)));
         if(sendBoxes.some(b=>b.id===message?.mailbox_connection_id))from.value=message.mailbox_connection_id;
 
+        if(development){
+          if(currentAuthUser?.id!==development.actor||!sendBoxes.some(b=>b.id===development.mailbox))return toast("本人邮箱状态已变化");
+          from.value=development.mailbox;
+          const note=await supabase.rpc("personal_mail_note",{box_id:development.mailbox,note_key:"new",operation:"read"});
+          if(note.error||currentAuthUser?.id!==development.actor)return toast("请先核对本人草稿箱");
+          if(note.data&&Object.keys(note.data).length&&note.data.to?.trim().toLowerCase()!==development.address)return toast("已有其他草稿，请先在我的邮箱处理。原稿已保留");
+        }
         const replying=Boolean(message);
         const replyingInArabic=/[\u0600-\u06ff\u0750-\u077f\u08a0-\u08ff]/u.test(`${message?.subject||""}\n${message?.body_text||""}`);
         mailComposerMessage=message;
@@ -4586,6 +4611,13 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         $("#close-mail-compose").setAttribute("aria-label",quotation?"关闭写邮件":"保存草稿并关闭");
         await composeNotes.start(quotation?null:lead?"lead:"+lead.id:message?"reply:"+message.id:"new");
         await loadMailTemplates();$("#mail-template-select").value="";
+        if(development){
+          const field=$("#mail-compose-to");
+          if(currentAuthUser?.id!==development.actor||from.value!==development.mailbox||(field.value&&field.value.trim().toLowerCase()!==development.address))return toast("草稿或账号已变化，请重新核对");
+          field.value=development.address;
+          trackingChoice.reset(true);
+          $("#mail-compose-title").textContent="客户开发 · 请复核收件人";
+        }
         $("#mail-compose-modal").classList.remove("hidden");
         setTimeout(()=>$(lead?"#mail-compose-subject":replying?"#mail-compose-body":"#mail-compose-to").focus(),0);
       }

@@ -1874,6 +1874,11 @@
       .official-detail-table tbody tr:nth-child(even){background:#f7faf8}.official-detail-table button{padding:7px 10px;font-size:13px;white-space:normal}.official-demand-text{margin:0 0 5px}.official-summary-note{display:block;font-size:11px;color:#63766c}
       .official-detail-row details{margin-top:6px}.official-detail-row summary{cursor:pointer;color:#8c480b}.official-detail-row pre{font:inherit;white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0;max-height:320px;overflow:auto}.official-detail-toolbar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:14px 0}.official-detail-error{color:#a34438}
       @media(max-width:600px){.official-detail-backdrop > .modal{width:calc(100vw - 20px)}.official-detail-table{font-size:13px}.official-detail-table th,.official-detail-table td{padding:10px 8px}}
+      #login-form.login-card #login-error:not(:empty){font-size:14px;line-height:1.6;color:#a52925}
+      html[data-grace-entry] #login-form.login-card :is(h1,p,label,.ghost){color:#eeeade}
+      html[data-grace-entry] #login-form.login-card #login-error:not(:empty){color:#ffc6b9}
+      html[data-grace-entry] #login-form.login-card button.primary:hover{color:#171717;background:#fff}
+      html[data-grace-entry] #login-form.login-card :is(input,button):focus-visible{outline:2px solid #fff;outline-offset:3px}
     </style>
   <link rel="stylesheet" href="./assets/agent-world.css?v=20261020-layout4" />
   <link rel="stylesheet" href="./assets/ui-contrast.css?v=20261201-controls1" />
@@ -1944,7 +1949,7 @@
         <p class="login-guide">请用公司邮箱地址和 CRM 密码登录。阿里邮箱网页登录密码用于阿里邮箱，第三方客户端密码仅用于连接邮箱。忘记 CRM 密码可在下方重置。</p>
         <button id="forgot-password" class="ghost" type="button" style="width:100%;margin-top:10px">忘记密码</button>
         <button id="session-retry" class="primary hidden" type="button" style="width:100%;margin-top:10px">重新加载账号</button>
-        <div id="login-error" class="error"></div>
+        <div id="login-error" class="error" role="status" aria-live="polite"></div>
       </form>
     </section>
     <div id="app" class="app hidden">
@@ -3392,7 +3397,9 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
           return new Response(JSON.stringify({code:"42501",message:"市场部只读账号不能执行此操作",error:"市场部只读账号不能执行此操作"}), {status:403,headers:{"Content-Type":"application/json"}});
         }
         const retryable = method === "GET" || method === "HEAD";
-        const attempts = retryable ? 3 : 1;
+        // Profile startup owns its retry budget. Avoid nested GET retries.
+        const managedProfile = init.signal && /\/rest\/v1\/profiles\?/.test(requestUrl);
+        const attempts = retryable && !managedProfile ? 3 : 1;
         // DeepSeek analysis can legitimately take longer than an ordinary mutation.
         // Keep the client timeout above the Edge Function's model timeout so
         // the UI receives the structured result instead of a FunctionsFetchError.
@@ -3711,12 +3718,31 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
           if(!error && data?.grace_member===true && currentAuthUser?.id===user.id && profile?.id===user.id)graceMemberAccountId = user.id;
         } catch {}
       }
-      async function loadMemberCreationWorkspace(){
-        const {data,error}=await supabase.rpc("member_account_creation_workspace");
+      async function loadMemberCreationWorkspace(startup=false){
+        const request=supabase.rpc("member_account_creation_workspace");
+        const {data,error}=await (startup?withTimeout(request,4000,"成员创建授权读取超时"):request);
         memberAccountWorkspace=!error&&data?.actor_id===currentAuthUser?.id?data:emptyMemberWorkspace();
         applyReadOnlyControls();return {data:memberAccountWorkspace,error};
       }
-      async function loadProfile(user) {
+      async function readLoginProfile(user, attempts) {
+        for (let attempt = 1; ; attempt++) {
+          const controller = new AbortController();
+          try {
+            const query = supabase.from("profiles").select("*").eq("id", user.id)
+              .abortSignal(controller.signal).single();
+            const { data, error } = await withTimeout(query, 15000, "用户资料加载超时");
+            if (error) throw error;
+            if (!data || data.id !== user.id) throw new Error("账号档案不匹配");
+            return data;
+          } catch (error) {
+            controller.abort();
+            if (error?.code === "PGRST116") throw new Error("PGRST116 未找到账号档案");
+            if (attempt >= attempts || /管理员禁用|PGRST116|0 rows/i.test(String(error?.message || error))) throw error;
+            await new Promise(resolve => setTimeout(resolve, attempt * 600));
+          }
+        }
+      }
+      async function loadProfileWithRetry(user, attempts = 3) {
         clearOutreachBoard();
         clearOperations();
         clearCompetitors();
@@ -3726,12 +3752,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         customerImportWorkspace={can_import:false,batches:[]};
         currentAuthUser = user;
         crmReadOnly = user.app_metadata?.crm_read_only === true;
-        const { data, error } = await supabase
-          .from("profiles")
-          .select("*")
-          .eq("id", user.id)
-          .single();
-        if (error) throw error;
+        const data = await readLoginProfile(user, attempts);
         if (!data.active) {
           await withTimeout(supabase.auth.signOut(), 5000, "账号状态清理超时");
           throw new Error("该成员账号已被管理员禁用");
@@ -3745,22 +3766,13 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
           $("#password-modal").classList.remove("hidden");
           return;
         }
-        try{await withTimeout(loadMemberCreationWorkspace(),4000,"成员创建授权读取超时")}catch{memberAccountWorkspace=emptyMemberWorkspace()}
-        try{await withTimeout(loadCustomerImportWorkspace(),4000,"客户导入授权读取超时")}catch{customerImportWorkspace={can_import:false,batches:[]}}
-        await loadGraceMemberAccess(user);
-        showApp();
-      }
-      async function loadProfileWithRetry(user, attempts = 3) {
-        let lastError;
-        for (let attempt = 1; attempt <= attempts; attempt += 1) {
-          try { return await withTimeout(loadProfile(user), 15000, "用户资料加载超时"); }
-          catch (error) {
-            lastError = error;
-            if (/管理员禁用|PGRST116|0 rows/i.test(String(error?.message || error))) throw error;
-            if (attempt < attempts) await new Promise((resolve) => setTimeout(resolve, attempt * 600));
-          }
-        }
-        throw lastError;
+        // These checks are independent. Failed checks retain the restrictive defaults.
+        await Promise.allSettled([
+          loadMemberCreationWorkspace(true),
+          loadCustomerImportWorkspace(true),
+          loadGraceMemberAccess(user),
+        ]);
+        if (currentAuthUser?.id === user.id && profile?.id === user.id) showApp();
       }
       async function loadMyRiskControls(){
         const {data,error}=await supabase.rpc("get_my_risk_controls");
@@ -5247,8 +5259,8 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         const insufficientNote=replyInsufficient.length?`<div class="dashboard-scope-note" style="padding:10px 14px">样本不足（未进入排名）：${replyInsufficient.map(row=>`${esc(row.name)} ${row.mature_7d_sent}/5 封`).join("；")}</div>`:"";
         root.innerHTML=renderMailTypeRankings(people,summary.mailTypes,month,dashboardState.mailTypeCategory||'new_inquiry',dashboardState.mailTypeBasis||'confirmed')+renderMailboxRankings(mailboxRows,month)+sendBoard+(replyEligible.length?`<section class="leaderboard"><div class="leaderboard-head"><b>7 天开发信回复率榜</b><span class="dashboard-scope-note">${esc(month)} · 仅统计发送满 7 天的邮件；至少 5 封成熟样本才参与排名</span></div><div class="leaderboard-table-scroll"><table><thead><tr><th>名次</th><th>成员</th><th>7 天回复率</th><th>成熟样本 / 团队参考</th></tr></thead><tbody>${replyBody}</tbody></table></div>${insufficientNote}</section>`:`<section class="leaderboard"><div class="leaderboard-head"><b>7 天开发信回复率</b></div><p class="hint" style="padding:0 14px">当前没有成员达到5封成熟样本，暂不排名。</p><details style="padding:0 14px 14px"><summary>查看样本覆盖</summary>${insufficientNote}</details></section>`);
         if(profile.role==="sales")root.querySelectorAll('[data-mail-type-sales],[data-mail-review-open]').forEach(button=>button.remove());
-        root.querySelector('[data-mail-type-category]').onchange=event=>{dashboardState.mailTypeCategory=event.target.value;renderDashboardEmailActivityLeaderboards(profiles)};
-        root.querySelector('[data-mail-type-basis]').onchange=event=>{dashboardState.mailTypeBasis=event.target.value;renderDashboardEmailActivityLeaderboards(profiles)};
+        root.querySelector('[data-mail-type-category]')?.addEventListener('change',event=>{dashboardState.mailTypeCategory=event.target.value;renderDashboardEmailActivityLeaderboards(profiles)});
+        root.querySelector('[data-mail-type-basis]')?.addEventListener('change',event=>{dashboardState.mailTypeBasis=event.target.value;renderDashboardEmailActivityLeaderboards(profiles)});
         root.querySelectorAll('[data-mail-type-sales]').forEach(button=>button.onclick=()=>{const person=people.find(p=>p.id===button.dataset.mailTypeSales);if(person)openSalesMailTypes(person,month)});
         root.querySelector('[data-mail-review-open]')?.addEventListener('click',()=>openSalesMailReviewQueue(people,month));
       }
@@ -5496,7 +5508,10 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
           onCustomer:openCustomerRecord,onInquiry:openInquiryDetail,onFollowup:id=>openInquiryDetail(id,{fromCustomerList:true}),canFollowup:inquiry=>!crmReadOnly&&(profile.role==="owner"||profile.role==="sales"&&inquiry.owner_id===profile.id),
           onView:view=>{const nav=$(`.nav[data-view="${view}"]`);if(nav)nav.click()},canEnterLeads:profile.role==="sales"});
       }
-      async function loadCustomerImportWorkspace(){const result=await supabase.rpc("customer_table_import_workspace");customerImportWorkspace=!result.error&&result.data?.actor_id===currentAuthUser?.id?result.data:{can_import:false,batches:[]};applyReadOnlyControls();return result;}
+      async function loadCustomerImportWorkspace(startup=false){
+        const request=supabase.rpc("customer_table_import_workspace");
+        const result=await (startup?withTimeout(request,4000,"客户导入授权读取超时"):request);
+        customerImportWorkspace=!result.error&&result.data?.actor_id===currentAuthUser?.id?result.data:{can_import:false,batches:[]};applyReadOnlyControls();return result;}
       let customerImportXlsxPromise=null;
       function loadCustomerImportXlsx(){
         const ready=()=>typeof window.XLSX?.read==="function"&&window.XLSX?.utils?.sheet_to_json?window.XLSX:null;
@@ -9055,10 +9070,22 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
           errorBox.style.removeProperty("color");
         });
       });
+      function showSessionRetry() {
+        $("#login-password").value = "";
+        $("#login-form").querySelectorAll(".field, button[type='submit'], #forgot-password, .login-guide").forEach(element => element.classList.add("hidden"));
+        $("#login-form > p").textContent = "身份验证已通过，无需再次输入密码。";
+        $("#login-error").textContent = "登录状态仍保留，账号资料暂时加载失败。请检查网络后重新加载。";
+        const retry = $("#session-retry");
+        retry.classList.remove("hidden");
+        retry.focus();
+      }
       $("#login-form").addEventListener("submit", async (e) => {
         e.preventDefault();
-        const btn = e.submitter;
+        const btn = e.submitter || e.currentTarget.querySelector('button[type="submit"]');
+        if (btn.disabled || !$("#session-retry").classList.contains("hidden")) return;
+        const label = btn.textContent;
         btn.disabled = true;
+        btn.textContent = "正在验证…";
         const errorBox = $("#login-error");
         errorBox.textContent = "";
         errorBox.style.removeProperty("color");
@@ -9073,6 +9100,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
             return;
           }
           data = result.data;
+          btn.textContent = "正在加载账号…";
           await loadProfileWithRetry(data.user);
           if(profile?.id===data.user.id&&!profile.must_change_password)recordUsage("login_success");
         } catch (err) {
@@ -9081,13 +9109,13 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
             errorBox.textContent = formatLoginError(err);
           } else {
             const permanentProfileFailure = /管理员禁用|PGRST116|0 rows/i.test(String(err?.message || err));
-            errorBox.textContent = permanentProfileFailure
-              ? "账号档案未配置：" + err.message
-              : "账号档案暂时无法加载，登录状态已保留，请刷新或稍后重试";
+            if (permanentProfileFailure) errorBox.textContent = "账号档案未配置：" + err.message;
+            else showSessionRetry();
             if (permanentProfileFailure) await supabase.auth.signOut();
           }
         } finally {
           btn.disabled = false;
+          btn.textContent = label;
         }
       });
       document.addEventListener("click", (event) => {
@@ -9120,7 +9148,11 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         $("#forgot-password-modal").classList.remove("hidden");
       }
       $("#forgot-password").addEventListener("click", () => openPasswordResetRequest("login"));
-      $("#session-retry").addEventListener("click", () => location.reload());
+      $("#session-retry").addEventListener("click", ({currentTarget}) => {
+        currentTarget.disabled = true;
+        currentTarget.textContent = "正在重新加载…";
+        location.reload();
+      });
       $("#change-password").addEventListener("click", () => openPasswordResetRequest("account"));
       $("#close-forgot-password").addEventListener("click", () => {
         $("#forgot-password-modal").classList.add("hidden");
@@ -11906,9 +11938,8 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
       window.crmBoot?.ready();
       $("#boot").classList.add("hidden");
       if (preservedSessionFailure) {
-        $("#login-error").textContent = "登录状态仍保留，账号资料暂时加载失败。请点击重新加载，无需再次输入密码。";
-        $("#login-form").querySelectorAll(".field, button[type='submit'], #forgot-password").forEach((element) => element.classList.add("hidden"));
-        $("#session-retry").classList.remove("hidden");
+        $("#login").classList.remove("hidden");
+        showSessionRetry();
       } else if (sessionError) $("#login-error").textContent = "数据服务暂时无法连接，请检查网络后重试";
       if (recoveryRequested && !recoveryActive) {
         $("#login-error").textContent = sessionError

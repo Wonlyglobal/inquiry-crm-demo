@@ -1922,7 +1922,8 @@
       .origin-review small,.brief-check small,.origin-choice small{display:block;margin-top:4px;color:#494949;line-height:1.55}
     </style>
   <link rel="stylesheet" href="./assets/business-overview.css?v=1">
-  <link rel="stylesheet" href="./assets/market-insights.css?v=3"></head>
+  <link rel="stylesheet" href="./assets/market-insights.css?v=3"><link rel="stylesheet" href="./assets/personal-week.css?v=1">
+  </head>
   <body>
     <section id="boot" class="boot-shell">
       <div>
@@ -2034,7 +2035,7 @@
           <i data-lucide="chart-no-axes-column"></i><span>业务员使用分析</span>
         </button><button class="nav" data-view="settings">
           <i data-lucide="settings"></i><span>系统设置</span>
-        </button><button class="nav bottom" data-view="sop">
+        </button><button type="button" id="personal-week-open" class="nav hidden"><i data-lucide="calendar-check"></i><span>我的周计划</span></button><button class="nav bottom" data-view="sop">
           <i data-lucide="list-checks"></i><span>角色操作指南</span>
         </button>
       </aside>
@@ -3464,6 +3465,21 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         $ = (s) => document.querySelector(s),
         $$ = (s) => [...document.querySelectorAll(s)];
       const recoveryFlow = observePasswordRecovery(supabase.auth, recoveryRequested);
+      const weekTrigger=document.getElementById("personal-week-open");
+      const weekActor=()=>!document.getElementById("app").classList.contains("hidden")&&!crmReadOnly&&profile?.active&&!profile.must_change_password&&profile.id===currentAuthUser?.id&&["owner","marketing","sales_manager","sales"].includes(profile.role)?profile.id:null;
+      import("./assets/personal-week.mjs?v=1").then(({mountWeek})=>{
+        const closeWeek=mountWeek({trigger:weekTrigger,client:supabase,actor:weekActor});
+        let previous=null;
+        const syncWeekEntry=()=>{
+          if(previous!==weekActor())closeWeek();
+          previous=weekActor();
+          weekTrigger.classList.toggle("hidden",!weekActor());
+        };
+        const observer=new MutationObserver(syncWeekEntry);
+        observer.observe(document.getElementById("app"),{attributes:true,attributeFilter:["class"]});
+        observer.observe(document.getElementById("user-name"),{childList:true});
+        syncWeekEntry();
+      }).catch(()=>weekTrigger.classList.add("hidden"));
       let profile = null, currentAuthUser = null, riskControlState = {export_suspended:false,download_suspended:false,sensitive_reveal_suspended:false}, dashboardLayoutEditing = false, dashboardPreferenceState = null, dashboardPreferenceSaveTimer = null, dashboardPreferenceSaveQueue = Promise.resolve(), dashboardPreferencesApplying = false, detailTabsEditing = false, detailTabsSaveTimer = null;
       let returnToDailyAfterLeadCreate = false;
       let dailySection = "report";

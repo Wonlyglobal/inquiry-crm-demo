@@ -76,6 +76,7 @@ export async function mountDevelopment(client,actor,grace=false,compose=null){
  else  $('results').innerHTML=filtered.slice(page*12,page*12+12).map(x=>`<button class="item" data-code="${esc(x.code)}"><span><b>${esc(x.name)}</b><small>${esc(x.country)} · ${esc(x.category)} · ${esc(x.code)}</small></span><span>${x.phones} 个号码<small>${x.named} 条具名线索</small></span><span>${esc(x.pool)}<small>${x.email_candidates||0} 个邮箱候选</small></span><span><span class="tag">${states(x)} ›</span><small>${esc(x.next_action)}${x.next_at?' · '+esc(when(x.next_at)):''}</small></span></button>`).join('')||'<p class="card">没有符合条件的公司。请更换条件或重置。</p>';
  $('pager').innerHTML=`<button data-page="-1" ${page===0?'disabled':''}>上一页</button> ${page+1} / ${pages} <button data-page="1" ${page+1===pages?'disabled':''}>下一页</button>`
  }
+ const waStatus=c=>'<p>开通状态 · '+esc(c.registration_label||'当前未复验')+'</p><p>本人使用 · '+esc(c.ownership_label||'尚无本人使用证据')+'</p>';
  function details(x){
  $('status').textContent='更新于 '+updated+' · 每分钟刷新';
  $('results').innerHTML=`<article class="card"><h2>${esc(x.name)}</h2><p>${esc(x.country)} · ${esc(x.category)} · ${esc(x.pool)}</p>
@@ -83,7 +84,7 @@ export async function mountDevelopment(client,actor,grace=false,compose=null){
  <h3>具名联系人 · ${(x.people||[]).length}</h3>
  ${(x.people||[]).map(p=>`<div class="card"><b>${esc(p.name)} · ${esc(p.role)}</b><p>${badges(p)}</p><p>${esc(p.evidence)}</p><small>来源 · ${esc(p.source)}</small></div>`).join('')||'<p>尚无具名记录</p>'}
  <h3>公司背调 · 本地调研</h3><p>${esc(x.summary)}</p><small>${x.sources.map(esc).join(' · ')}</small>
- <button id="reveal">查看完整号码和邮箱</button><section id="full" aria-live="polite" style="overflow-wrap:anywhere"></section><h3>联系方式 · ${x.contacts.length}</h3>${x.contacts.map(c=>`<div class="card"><b>${esc(c.name||'团队或待核')} · WhatsApp 尾号 ${esc(c.tail)}</b> <span class="tag">${c.preferred?'首选':'备用冻结'}</span><p>${esc(c.role)} · ${(x.people||[]).some(p=>p.wa_verified&&p.whatsapp_refs?.includes(c.contact_id))?'官网署名':'号码归属待核'}</p><small>${esc(c.source)}</small>${c.planned_body?`<details><summary>查看待审预案 · 不自动发送</summary><p>${esc(c.planned_channel)} · ${esc(when(c.planned_at))}</p><p class="text">${esc(c.planned_body)}</p><p class="text">${esc(c.planned_body_zh)}</p></details>`:''}</div>`).join('')}
+ <button id="reveal">查看完整号码和邮箱</button><section id="full" aria-live="polite" style="overflow-wrap:anywhere"></section><h3>联系方式 · ${x.contacts.length}</h3>${x.contacts.map(c=>`<div class="card"><b>${esc(c.name||'团队或待核')} · WhatsApp 尾号 ${esc(c.tail)}</b> <span class="tag">${c.preferred?'首选':'备用冻结'}</span><p>${esc(c.role)}</p>${waStatus(c)}<small>${esc(c.source)}</small>${c.planned_body?`<details><summary>查看待审预案 · 不自动发送</summary><p>${esc(c.planned_channel)} · ${esc(when(c.planned_at))}</p><p class="text">${esc(c.planned_body)}</p><p class="text">${esc(c.planned_body_zh)}</p></details>`:''}</div>`).join('')}
  <h3>下一步 · ${esc(x.next_action||'待核对')}</h3><p>${esc(when(x.next_at))} · 建议时间，不自动执行</p>
  <h3>CRM 邮件</h3><p>草稿 ${x.email_draft?'有':'无'} · 已发 ${x.email_sent_count||0} · 收到 ${x.email_received_count||0} · 引用回信 ${x.email_reply_count||0}</p>
  <p>记录打开 ${x.open_count||0} 次 · 点击 ${x.click_count||0} 次 · 最近发信追踪${x.tracking_enabled==null?'暂无记录':x.tracking_enabled?'已开启':'未匹配'}</p>
@@ -124,7 +125,7 @@ export async function mountDevelopment(client,actor,grace=false,compose=null){
      if(error||data?.code!==k||!Array.isArray(data.channels))throw Error();
      if(!box.isConnected||document.hidden||box!==$('full')||code!==k||box.textContent==='')return;
      box.dataset.open='1';b.textContent='收起联系方式';
-     box.innerHTML='<p>最多显示 60 秒，切换页面即收起。署名仅表示来源明确，未试发。</p>'+data.channels.map(c=>'<div class="card"><b>'+esc(c.kind==='email'?'邮箱':'WhatsApp')+' · '+esc(c.value)+'</b><p>'+esc(c.name||'公司渠道')+' · '+(c.verified?'有署名':'归属待核')+'</p><small>'+esc(c.source)+'</small></div>').join('')+(data.channels.some(c=>c.kind==='email')?'':'<p>暂无可显示的业务邮箱</p>');
+     box.innerHTML='<p>最多显示 60 秒，切换页面即收起。署名仅表示来源明确，未试发。</p>'+data.channels.map(c=>'<div class="card"><b>'+esc(c.kind==='email'?'邮箱':'WhatsApp')+' · '+esc(c.value)+'</b><p>'+esc(c.name||'公司渠道')+' · '+(c.kind==='whatsapp'?'WhatsApp':c.verified?'有署名':'归属待核')+'</p>'+(c.kind==='whatsapp'?waStatus(c):'')+'<small>'+esc(c.source)+'</small></div>').join('')+(data.channels.some(c=>c.kind==='email')?'':'<p>暂无可显示的业务邮箱</p>');
      hideTimer=setTimeout(conceal,60000);
     }catch{if(box.isConnected&&!document.hidden)box.textContent='未能查看，请核对权限或稍后重试。'}
     finally{b.disabled=false}

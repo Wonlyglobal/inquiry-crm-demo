@@ -3845,7 +3845,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
           }
           $('#login').classList.add('hidden');$('#password-modal').classList.add('hidden');$('#app').classList.remove('hidden');
           restoreAgentLocation();
-          void import('./assets/private-development.mjs?v=5').then(({mountDevelopment})=>{
+          void import('./assets/private-development.mjs?v=7').then(({mountDevelopment})=>{
             if(currentAuthUser?.id===profile.id)mountDevelopment(supabase,profile.id,true);
           }).catch(()=>{});
           // Shared local business analysis still receives the same permitted data;
@@ -3868,7 +3868,7 @@ import {renderReviewControls,renderReviewItems,renderReviewOriginal,createReview
         $$(".nav[data-view]").forEach(nav => nav.classList.toggle("hidden", !canAccessView(nav.dataset.view, role)));
         $('.nav[data-view="sales-leads"]').href='#view=sales-leads';
         initializeSidebarNavigation();
-        void import('./assets/private-development.mjs?v=5').then(({mountDevelopment})=>{
+        void import('./assets/private-development.mjs?v=7').then(({mountDevelopment})=>{
           if(currentAuthUser?.id===profile.id)mountDevelopment(supabase,profile.id,false,openDevelopmentDraft);
         }).catch(()=>{});
         $("#world-switch").classList.toggle("hidden",!canUseAgentWorld(profile,currentAuthUser));
